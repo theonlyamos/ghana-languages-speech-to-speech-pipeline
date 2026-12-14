@@ -905,10 +905,11 @@ class _FakeCV:
             yield {"tts_speech": torch.full((1, n), 0.1)}
 
 
-def _cv_run(tmp_path, monkeypatch, plan, *extra, ref=True):
+def _cv_run(tmp_path, monkeypatch, plan, *extra, ref=True, model=None):
     pytest.importorskip("torch")
     _FakeCV.plan = [list(p) for p in plan]
-    monkeypatch.setattr(C, "load_model", lambda repo, model_dir: _FakeCV())
+    model = _FakeCV() if model is None else model
+    monkeypatch.setattr(C, "load_model", lambda repo, model_dir: model)
     argv = ["--out", str(tmp_path), "--quick", "--en-ref-text", "Hi."]
     if ref:
         argv += ["--en-ref", _wav(tmp_path / "en.wav")]
@@ -922,6 +923,21 @@ def test_cosyvoice_ttfa_ignores_empty_chunks_and_records_device(tmp_path, monkey
     assert res["rows"][0]["chunks"] == 2 and res["rows"][0]["empty_chunks"] == 1
     assert res["rows"][0]["audio_secs"] == pytest.approx(0.2) and res["ttfa_cold_secs"] is not None
     assert res["device"] == "cpu" and res["gpu_name"] is None and res["is_l4"] is False
+
+
+@pytest.mark.parametrize("frontend, expected", [("wetext", "wetext"), ("ttsfrd", "ttsfrd"), ("", ""),
+                                                 ("no-attr", None), ("no-frontend", None)])
+def test_cosyvoice_records_text_frontend(tmp_path, monkeypatch, frontend, expected):
+    from types import SimpleNamespace
+
+    model = _FakeCV()
+    if frontend == "no-attr":
+        model.frontend = SimpleNamespace()
+    elif frontend != "no-frontend":
+        model.frontend = SimpleNamespace(text_frontend=frontend)
+    rc, res = _cv_run(tmp_path, monkeypatch, [[2400], [2400]], model=model)
+    assert rc == 0 and res["status"] == "ok"
+    assert "text_frontend" in res and res["text_frontend"] == expected
 
 
 @pytest.mark.parametrize("plan", [[[0, 0]], [[]]])
@@ -1096,3 +1112,23 @@ def test_notebook_cosyvoice_success_path_runs_only_in_venv(tmp_path, monkeypatch
     assert "--require-cuda" in run[0] and str(tmp_path / "out" / "quick" / "cosyvoice3" / "basic_ref_en.wav") in run[0]
     assert (tmp_path / "out" / "quick" / "cosyvoice3" / "basic_ref_en.wav").read_bytes() == b"RIFFfake"
     assert res["status"] == "error" and res["stage"] == "run" and res["returncode"] == 7  # died without results.json
+
+
+def test_notebook_cosyvoice_overrides_wetext_pin(tmp_path, monkeypatch):
+    """CosyVoice pins wetext==0.0.4 (ModelScope download at load); pip_reqs must override it with a bundled-FST wheel."""
+    import shlex
+
+    cmds, _, work = _run_cell14(tmp_path, monkeypatch, fail_stage="run")
+    reqs = [c for c in cmds if "requirements.txt" in c]
+    assert len(reqs) == 1
+    argv = shlex.split(reqs[0])
+    assert argv.count("--override") == 1 and argv.count("-r") == 1 and argv.count("-b") == 1
+    override = Path(argv[argv.index("--override") + 1])
+    assert override == work / "cv3_overrides.txt"
+    assert override.read_text(encoding="utf-8") == "wetext==0.2.1\n"
+    assert Path(argv[argv.index("-b") + 1]).read_text(encoding="utf-8") == "setuptools<81\n"
+    assert argv[argv.index("-r") + 1] == str(work / "CosyVoice" / "requirements.txt")
+    assert not any(a.startswith("wetext") for a in argv)  # a direct wetext arg would conflict with the pinned -r
+    assert "setuptools<81" in argv and "transformers==4.51.3" in argv
+    src = _cell(_nb(), "cell-14")
+    assert "wetext==0.0.4" in src and "ModelScope" in src and "403" in src  # the why stays next to the fix

@@ -9,10 +9,11 @@ For each English sentence it calls inference_zero_shot(..., stream=True) with an
 reference clip and its transcript, and measures time to first audio (cold = first
 sentence, warm = the rest), full real-time factor and peak VRAM. WAVs and
 <out>/cosyvoice3/results.json are written atomically; results.json records the device,
-GPU name and whether it is an L4. Any validation, load, synthesis or save failure
-(including a sentence that yields no audio) is written to results.json as
-{"status": "error", "stage", "error", "traceback", "versions"} and the script exits
-with code 1. --require-cuda makes a CPU-only run an error instead of a slow "ok".
+GPU name, whether it is an L4, and CosyVoice's active text normalizer (text_frontend:
+"wetext", "ttsfrd", "" for none, or null if the model has no frontend). Any validation,
+load, synthesis or save failure (including a sentence that yields no audio) is written
+to results.json as {"status": "error", "stage", "error", "traceback", "versions"} and
+the script exits with code 1. --require-cuda makes a CPU-only run an error instead of a slow "ok".
 
 Example:
   /content/cv3venv/bin/python scripts/phase0_cosyvoice3.py --cosyvoice-repo /content/CosyVoice \\
@@ -140,6 +141,8 @@ def run(args, out: Path, state: dict) -> dict:
     t0 = time.perf_counter()
     model = load_model(Path(args.cosyvoice_repo), args.model_dir)
     load_secs = time.perf_counter() - t0
+    # "wetext", "ttsfrd", "" (CosyVoice found no text normalizer) or None (no frontend attribute).
+    text_frontend = getattr(getattr(model, "frontend", None), "text_frontend", None)
     sr = int(model.sample_rate)
     ptext = prompt_text(args.en_ref_text)
 
@@ -180,7 +183,7 @@ def run(args, out: Path, state: dict) -> dict:
     run_secs = sum(r["run_secs"] for r in rows)
     audio_secs = sum(r["audio_secs"] for r in rows)
     return {"status": "ok", "stage": "done", **dev, "model_dir": args.model_dir, "sample_rate": sr, "load_secs": load_secs,
-            "prompt_text": ptext, "en_ref": args.en_ref, "rows": rows,
+            "text_frontend": text_frontend, "prompt_text": ptext, "en_ref": args.en_ref, "rows": rows,
             "ttfa_cold_secs": rows[0]["ttfa_secs"] if rows else None,
             "ttfa_warm_mean_secs": sum(warm) / len(warm) if warm else None,
             "run_secs": run_secs, "audio_secs": audio_secs, "rtf": run_secs / audio_secs if audio_secs else None,
