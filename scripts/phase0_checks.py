@@ -296,13 +296,16 @@ def decode_audio_bytes(audio) -> tuple[np.ndarray, int]:
     return np.ascontiguousarray(wav, dtype=np.float32), int(sr)
 
 
-def load_codec_clips(n: int, seed: int, min_s=2.0, max_s=15.0, path: str | None = None) -> list[dict]:
+def load_codec_clips(n: int, seed: int, min_s=2.0, max_s=30.0, path: str | None = None) -> list[dict]:
+    """n random decodable clips of min_s..max_s seconds (WAXAL aka test clips run ~15-30 s)."""
     import pyarrow.parquet as pq
 
     table = pq.read_table(path or waxal_parquet(), columns=["id", "transcription", "audio"])
     order = np.random.default_rng(seed).permutation(table.num_rows)
-    clips, bad = [], 0
+    clips, rows_seen, bad, out_of_range = [], 0, 0, 0
+    obs_min = obs_max = None
     for idx in order:
+        rows_seen += 1
         row = table.slice(int(idx), 1).to_pylist()[0]
         try:
             wav, sr = decode_audio_bytes(row["audio"])
@@ -310,13 +313,22 @@ def load_codec_clips(n: int, seed: int, min_s=2.0, max_s=15.0, path: str | None 
             bad += 1
             continue
         dur = len(wav) / sr
+        obs_min = dur if obs_min is None else min(obs_min, dur)
+        obs_max = dur if obs_max is None else max(obs_max, dur)
         if min_s <= dur <= max_s:
             clips.append({"id": row["id"], "text": row["transcription"], "wav": wav, "sr": sr, "dur": dur})
+        else:
+            out_of_range += 1
         if len(clips) >= n:
             break
     if not clips:
-        raise SystemExit(f"no decodable {min_s}-{max_s}s clips in {WAXAL_AKA_TEST} ({bad} undecodable; "
-                         "MP3 needs soundfile>=0.12 / libsndfile>=1.1)")
+        msg = (f"no decodable {min_s}-{max_s}s clips in {path or WAXAL_AKA_TEST}: {rows_seen} rows seen, "
+               f"{bad} undecodable, {out_of_range} out of range")
+        if obs_min is not None:
+            msg += f"; decoded durations {obs_min:.2f}-{obs_max:.2f}s (set --codec-min-s/--codec-max-s)"
+        if bad:
+            msg += "; MP3 needs soundfile>=0.12 / libsndfile>=1.1"
+        raise SystemExit(msg)
     return clips
 
 
@@ -504,7 +516,7 @@ def cmd_codecs(args, out: Path):
             print(f"[codecs] {m}: done")
     if not todo:
         return
-    clips = load_codec_clips(n, args.seed, path=args.waxal_parquet)
+    clips = load_codec_clips(n, args.seed, min_s=args.codec_min_s, max_s=args.codec_max_s, path=args.waxal_parquet)
     print(f"[codecs] {len(clips)} WAXAL Akan clips, {sum(c['dur'] for c in clips):.0f} s")
     device = args.device
     for model_id in todo:
@@ -1260,6 +1272,8 @@ def build_parser() -> argparse.ArgumentParser:
     # codecs
     ap.add_argument("--codecs", nargs="+", default=list(CODECS))
     ap.add_argument("--codec-n", type=int, default=None, help="clips (default 20, quick 5)")
+    ap.add_argument("--codec-min-s", type=float, default=2.0, help="shortest clip used, seconds")
+    ap.add_argument("--codec-max-s", type=float, default=30.0, help="longest clip used, seconds")
     ap.add_argument("--mimi-codebooks", type=int, default=8, help="8 codebooks = Mimi's 1.1 kbps setting")
     # lm
     ap.add_argument("--lms", nargs="+", default=LMS_OPEN + LMS_GATED)

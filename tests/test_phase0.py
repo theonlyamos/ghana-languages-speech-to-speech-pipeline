@@ -217,6 +217,47 @@ def test_load_texts_and_clips(tmp_path):
     assert len(clips) == 2 and clips[0]["sr"] == 22050 and clips[0]["dur"] == pytest.approx(3.0)
 
 
+def _clip_parquet(tmp_path, secs_list, bad=0):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    import soundfile as sf
+
+    rows = []
+    for i, secs in enumerate(secs_list):
+        buf = io.BytesIO()
+        sf.write(buf, np.zeros(int(secs * 16000), dtype=np.float32), 16000, format="WAV")
+        rows.append({"id": f"c{i}", "transcription": "x", "audio": {"bytes": buf.getvalue(), "path": f"c{i}.wav"}})
+    for j in range(bad):
+        rows.append({"id": f"b{j}", "transcription": "x", "audio": {"bytes": b"not audio", "path": f"b{j}.mp3"}})
+    p = tmp_path / "clips.parquet"
+    pq.write_table(pa.Table.from_pylist(rows), p)
+    return str(p)
+
+
+def test_codec_clips_accept_waxal_length_by_default(tmp_path):
+    clips = P.load_codec_clips(1, 0, path=_clip_parquet(tmp_path, [20.0]))  # WAXAL aka test: 15.15-29.96 s
+    assert len(clips) == 1 and clips[0]["dur"] == pytest.approx(20.0)
+    args = P.build_parser().parse_args(["codecs"])
+    assert args.codec_min_s == 2.0 and args.codec_max_s == 30.0
+
+
+def test_codec_clips_out_of_range_reports_counts(tmp_path):
+    p = _clip_parquet(tmp_path, [20.0, 25.0])
+    with pytest.raises(SystemExit) as e:
+        P.load_codec_clips(2, 0, max_s=15.0, path=p)
+    msg = str(e.value)
+    assert "2 rows seen" in msg and "0 undecodable" in msg and "2 out of range" in msg
+    assert "20.00-25.00s" in msg and "libsndfile" not in msg
+
+
+def test_codec_clips_undecodable_mentions_libsndfile(tmp_path):
+    with pytest.raises(SystemExit) as e:
+        P.load_codec_clips(2, 0, path=_clip_parquet(tmp_path, [], bad=3))
+    msg = str(e.value)
+    assert "3 rows seen" in msg and "3 undecodable" in msg and "0 out of range" in msg
+    assert "libsndfile" in msg and "decoded durations" not in msg
+
+
 # ----------------------------------------------------------------------------- f5 prep
 def test_f5_batch_prep_matches_f5_formula():
     ref = "Some call me nature, others call me mother nature."
@@ -357,7 +398,8 @@ def test_notebook_is_valid():
         src = "".join(c["source"])
         ast.parse("\n".join(l for l in src.splitlines() if not l.lstrip().startswith(("!", "%"))))
     text = "".join("".join(c["source"]) for c in nb["cells"])
-    for needle in ("QUICK = ", "DRIVE_ROOT", "F5_TWI_DIR", "HF_TOKEN", "phase0_checks.py lm",
+    for needle in ("PHASE0_RUN_CODECS", "PHASE0_RUN_COSYVOICE", "cv3_build_constraints.txt", "setuptools<81",
+                   "QUICK = ", "DRIVE_ROOT", "F5_TWI_DIR", "HF_TOKEN", "phase0_checks.py lm",
                    "phase0_checks.py codecs", "phase0_checks.py f5", "phase0_cosyvoice3.py", "-p 3.10",
                    "phase0_checks.py summary", "compare_asr.py"):
         assert needle in text, needle
