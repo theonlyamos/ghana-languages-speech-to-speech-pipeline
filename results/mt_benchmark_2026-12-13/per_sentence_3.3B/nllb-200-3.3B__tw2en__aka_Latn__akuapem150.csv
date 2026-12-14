@@ -1,0 +1,151 @@
+model,direction,twi_code,test_set,id,source,reference,hypothesis,chrf,match,gpu,run_seconds
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-000,Mɛnkyɛrɛ wo ho,Stop showing off!,I won't be long.,8.0748,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-001,Ma yemfi apontow no ase.,Let's get the party started.,Let's get the party started.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-002,Ma minhu nea wuhu.,Let me know what you find out.,Let me know what you see.,65.6993,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-003,Hwɛ wo mpomma mu.,Look out your window.,Look out your window.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-004,Ka nea enti a wususuw sɛ wuntumi nnye me nni,Tell me why you think you can't trust me.,Tell me why you think you can't believe me.,75.7888,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-005,Ma yɛnka biribi foforow ho asɛm.,Let's talk about something else.,Let's talk about something new.,82.1397,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-006,Ma minhu wo tenabea foforo no.,Let me know your new address.,Let me see your new place.,35.9617,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-007,Kɔ benkum so.,Turn to the left.,Turn to the left.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-008,Ma yensusuw asɛm no ho yiye.,Let's take a closer look at the matter.,Let us take a closer look at the matter.,89.5883,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-009,Bisa no nea wayɛ.,Ask her what she has done.,Ask him what he did.,21.8057,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-010,Momma yɛnhwɛ kwan sɛ yebenya bere.,Let's hope that we get there on time.,Let's hope we have time.,39.3826,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-011,Fa aduru a wɔde di dwuma ɔkwammɔne so.,Take an aspirin.,Avoid overuse of medication.,9.3272,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-012,Ma yɛnhwɛ nea ebesi.,Let's see what will happen.,Let's see what happens.,65.0678,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-013,Wo nan ase yɛ toro.,Watch your step. The floor is slippery.,Your feet are stiff.,10.1659,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-014,Ma Kwabena mfi hɔ nkɔ.,Let Kwabena leave.,Let Kwabena go.,58.476,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-015,Kenkan nhoma yi bere a woregye w'ahome no.,Read this book at your leisure.,Read this book while you rest.,53.7494,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-016,Tra ase na kyekyere w'ani.,Sit down and close your eyes.,Sit down and close your eyes.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-017,Ma yenni awia aduan.,Let's eat lunch.,Let's have lunch.,50.3395,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-018,Ma yenni sushi,Let's eat sushi.,Let's have some sushi.,47.3022,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-019,Ka nea esii no ho asɛm kyerɛ me.,Tell me your version of the events.,Tell me what happened.,18.8538,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-020,Ka bere a ɛsɛ sɛ migyae kyerɛ me.,Tell me when to stop.,Tell me when to stop.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-021,Fi ase fi mfiase.,Start at the beginning.,Start from the beginning.,71.4488,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-022,Kɔda.,Go to bed.,Go to sleep.,26.9633,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-023,Hwɛ m'akyi.,Watch my back.,Look at my back.,48.8576,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-024,Fi ɔyarefo no mu na dan kɔ nifa so.,Go out of the terminal and turn right.,Leave the patient and turn to the right.,35.6923,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-025,Ka nea meka kyerɛɛ wo no kyerɛ wɔn.,Tell them what I told you.,Tell them what I told you.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-026,Momma yɛnkɔ so nsɔ nhwɛ.,"Come on, let's try it.",Let's keep testing it.,19.1544,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-027,Fa W'ani kyerɛ abɔnten.,Take Asamoah outside.,Look outside.,37.51,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-028,San kɔ adwuma.,Go back to work.,Go back to work.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-029,"Tra ase, Kwaku.","Sit down, Kwaku.","Sit down, Kwaku.",100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-030,Momma yɛnhwɛ sɛ yɛwɔ biribiara a yehia.,Let's make sure we've got everything we need.,Let's make sure we have everything we need.,77.9725,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-031,Hwɛ saa dua no abɔnten so.,Look at that pole in the square.,Look at that tree in the street.,52.8597,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-032,Ma yɛn nom nsa foforo.,Let's have another beer.,Let's drink some new wine.,18.139,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-033,"Hwɛ, minni adagyew koraa.","Look, I'm a little busy.","Look, I'm very busy.",46.6115,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-034,Ma yɛnsan nkɔ Japan mmom,Let's return to Japan together.,Let's go back to Japan instead.,31.6851,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-035,"Mesrɛ wo, ma me nfa simma kakraa bi hwɛ sɛ ɔwɔ hɔ anaa.","Hold on a minute, please. I'll see if he is in.","Please, let me go for a few minutes and see if he's there.",33.5011,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-036,Fa safe no brɛ me.,Bring me the key.,Bring me the key.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-037,Wone yɛn kɔ adidi.,Come to lunch with us.,You took us out to dinner.,11.7506,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-038,Bue safi no so,Open the safe.,Open the safe.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-039,Bra bɛfa.,Come and get it.,Come and get it.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-040,"Mesrɛ wo, fa kɔfe kuruwa biako brɛ me.","Bring me a cup of coffee, please.",Please bring me a cup of coffee.,74.7147,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-041,Fa wo nsa gu fam,Put your hands down.,Put your hand on the ground.,58.2319,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-042,Ka kyerɛ Asamoah sɛ me wɔ nhyiam bi ase.,Tell Asamoah I'm in a meeting.,Tell Asamoah that I'm in a meeting.,85.2198,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-043,Tra benkyi no so.,Sit down on the bench.,Sit on the bench.,63.3139,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-044,Fa biribiara gu me kɛntɛn mu.,Put everything in my basket.,Put everything in my basket.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-045,Bisa wo ho nea enti a ɛte saa.,Ask yourself why.,Ask yourself why.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-046,Ma yensusuw wo daakye ho anibere so.,Let's have a serious talk about your future.,Let's think seriously about your future.,61.8027,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-047,"Hwɛ, manya da tenten ni, na mepɛ sɛ meda seesei ara.","Look, I've had a long day and I want to go to bed right now.","Look, I've had a long day, and I want to sleep now.",63.0509,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-048,Bisa no baabi a ɔde ne kar no si.,Ask him where he parked his car.,Ask him where he parks his car.,80.9028,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-049,Fa kɔ Kwaku hɔ.,Take it to Kwaku.,Take it to Kwaku.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-050,Fa aduru no dɔnhwerew biara.,Take the medicine every hour.,Take the medicine every hour.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-051,Bra bɛhwɛ me.,Come and see me.,Come and see me.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-052,Ka kyerɛ no sɛ mereguare.,Tell her that I am swimming.,Tell her I'm going to take a bath.,32.0064,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-053,Momma yɛnkɔ aguare.,Let's go swimming.,Let's go for a swim.,44.4406,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-054,Hwɛ dan kɔkɔɔ no.,Look at that red building.,Look at the red room.,34.8442,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-055,Kɔtoo Kwabena.,Go meet Kwabena.,It happened to Kwabena.,46.6586,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-056,"Saa awiabere no, Tell Kwabena de me bɛto ne fie.",Tell Kwabena I'm going to drop by his house this afternoon.,"That afternoon, Tell Kwabena will take me to his house.",47.4217,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-057,"Yɛsrɛ wo, gyina ahoma no so.","Hold the line, please.",Please stand on the rope.,25.3145,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-058,Twɛn kosi sɛ nnipadɔm no bɛto apete.,Wait until the crowd scatters.,Wait until the crowd disperses.,66.8316,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-059,Twɛn ma yɛn.,Wait for us.,Wait for us.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-060,Bra ntɛm ara.,Come here soon.,Come as soon as you can.,27.8472,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-061,Hu me mmɔbɔ.,Show pity on me.,Have mercy on me.,30.9173,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-062,Ma yɛmmɔ nnwom yiye awia yi.,Let's play tennis this afternoon.,Let's sing well this afternoon.,55.9225,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-063,Fa Dwowda repɔɔte no ma me,Give me the report on Monday.,Give me Monday's report.,49.2652,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-064,Gyina nhama no akyi.,Stand back from the rope.,Stand behind the rope.,48.3657,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-065,Kenkan nhoma dodow biara a wubetumi.,Read as many books as you possibly can.,Read as many books as you can.,68.2632,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-066,Yi firii wo ti,Take that off your head.,Get it out of your head.,49.7542,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-067,"Yɛsrɛ wo, ma radio no nkɔ soro.","Turn on the radio, please.",Please turn up the radio.,46.4593,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-068,Ma Asamoah mmuae asɛm anno.,Let Asamoah answer.,Let's hear Asamoah's answer.,59.8512,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-069,Ka nea wo dwene kyerɛ yɛn na gyae ntoatoa no.,Stop beating around the bush and tell us what you really think.,Tell us what you think and stop the commotion.,34.0241,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-070,Mommma yɛnntra ha nkyɛ.,Let's not stay here long.,Let's not stay here too long.,82.8297,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-071,"Ka w'asɛm kyerɛ me, me nko ara na mete.",Tell me your story. I am all ears.,"Speak to me your word, for I am alone.",29.7933,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-072,Hwɛ Asamoa so yiye.,Take good care of Asamoah.,Take good care of Asamoah.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-073,Hwɛ asase mfonini a ɛwɔ kratafa 25 no.,Look at the map on page 25.,See the map on page 25.,69.5567,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-074,Ma yensua Engiresi kasa.,Let's study English.,Let's learn English.,49.7727,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-075,Ma me mmoa wo na hyɛ w'atade.,Let me help you put on your coat.,Let me help you get dressed.,43.1253,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-076,Kyerɛw nkyerɛwde no gu ahenkurow no mu.,Write the alphabet in capitals.,The inscriptions are scattered throughout the capital.,28.3467,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-077,Sɔ kar no kanea no.,Turn on your headlights.,Turn off the car's lights.,40.0272,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-078,Tie nea meka kyerɛ wo no yiye na yɛ nea meka kyerɛ wo no pɛpɛɛpɛ.,Listen carefully and do exactly what I tell you to do.,"Take heed to my sayings, and do them diligently.",16.0629,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-079,Hwɛ saa mununkum no.,Look at those clouds.,Look at those clouds.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-080,Ma me sima baako.,Give me a second.,Give me a minute.,41.3058,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-081,Ma yɛnhwɛ adepa a ɛwɔ asɛm yi mu.,Let's look on the positive side.,Let's look at the positive side of this statement.,70.8341,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-082,Kyerɛ me nea wotɔe.,Show me what you bought.,Tell me what you ate.,39.5423,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-083,fa aduaba no dudoɔ a wopɛ,Take as many peaches as you like.,pick the fruit in the order you want it,10.9273,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-084,Hu ɔhaw ko a ɛwom.,Find out what the problem is.,Find out what the problem is.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-085,"Ma yɛn werɛ mfi ade mũ no nyinaa, ɛnte saa?","Let's forget the whole thing, OK?","Let's forget the whole thing, shall we?",85.4191,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-086,"Sɛ wopɛ a, wo ne yɛn nkɔ.",Come along with us if you like.,"If you want, you can come with us.",28.3221,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-087,Sɔ nneɛma no mo denneennen.,Hold the racket tight.,Appreciate these things very much.,14.3889,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-088,Ma yɛnhwɛ sɛ ɛyɛ po so hyɛn a etumi fa nsukyenee mu anaa.,Let's go and find Asamoah.,Let's see if it is an icebreaker.,18.9239,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-089,Ka wo mmofraberem ho asɛm kyerɛ yɛn.,Tell us about your childhood.,Tell us about your childhood.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-090,Sɛ wo bɛ  tumi a bra.,Come if you can.,Come if you can.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-091,Hyɛ wo ntade.,Put on your clothes.,Put your clothes on.,68.1509,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-092,Bisa no nea ɔtɔɔ no.,Ask her what she bought.,Ask him who bought it.,33.842,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-093,Ma me emu fã.,Give me half of it.,Give me half of it.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-094,Kakyere Asamoah se medu hɔ simma aduasa.,Tell Asamoah I'll be there in thirty minutes.,Arrest Asamoah and tell him to be there in thirty minutes.,68.9338,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-095,Da mpa so kakra.,Take a little nap on the couch.,Lie down for a while.,7.8666,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-096,Fa saa  kyinii a wɔaka abom yi ɛh betumi aba mfaso,Take this folding umbrella with you. It might come in handy.,Use this combined umbrella,22.8611,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-097,Ka Kyerɛ Nohh sɛ minni hɔ.,Tell Asamoah I won't be there.,Tell Noah that I'm not there.,31.0631,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-098,Ma yɛnhwɛ nea esi.,Let's see what happens.,Let's see what happens.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-099,Ka ɛho nsɛm nyinaa kyerɛ me.,Tell me all the details.,Tell me all about it.,42.1198,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-100,Ma me sika kakra.,Give me a little money.,Give me some money.,48.5553,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-101,Hwɛ wo kasa yiye.,Watch your language.,Watch your language.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-102,"Sɛ osu tɔ a, fa wo kyinii ka wo ho.",Take your umbrella with you in case it rains.,"If it rains, take your umbrella with you.",70.9252,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-103,Ma me biribi nnom.,Give me something to drink.,Give me something to drink.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-104,Kyerɛ me afiri foforo a mede twa mfonini.,Show me another camera.,Show me another camera.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-105,Ka nea ɛwɔ w'adwenem kyerɛ me.,Tell me what you have in mind.,Tell me what's on your mind.,50.9811,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-106,So hama no mu denneennen.,Hold the rope tight.,Tie the knot tightly.,26.8257,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-107,Ma yɛnyɛ Dwoda awia.,Let's make it Monday afternoon.,Let's do it on Monday afternoon.,66.5217,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-108,Momma yɛnyɛ yɛn ho te sɛ nea yɛwɔ anigye wɔ yɛn aware mu.,Let's pretend we have a happy marriage.,Let's pretend to be happily married.,50.5673,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-109,Twɛn wɔ ha ara.,Wait right here.,Just wait here.,36.9721,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-110,Ɛnsɛ sɛ yɛde sie.,Let's not hide it.,We shouldn't keep it a secret.,15.8705,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-111,Ka nea Asamoah kae no kyerɛ me.,Tell me what Asamoah said.,Tell me what Asamoah said.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-112,Ka sɛnea saa ɔbarima no te kyerɛ me.,Tell me what that man is like.,Tell me what that man looks like.,80.7339,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-113,Ma yɛnhwɛ nea esii wɔ 2:30.,Let's meet at 2:30.,Let's see what happens at 2:30.,47.0212,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-114,Ma yɛmfa kɔfe nnye yɛn ahome.,Let's take a coffee break.,Let's have a cup of coffee and relax.,35.9668,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-115,bue pon no ma ɔkraman no.,Open the door and let in the dog.,Open the door for the dog.,56.953,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-116,Ma yɛnyɛ adwuma no.,Let's do the work.,Let's get to work.,40.2464,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-117,Ma yɛmfa nsamb kɛse bi mmrɛ wo.,Let's give Asamoah a big hand.,Let us bring you some large apples.,12.3803,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-118,Momma yɛmfa bɔs nkɔ.,Let's go by bus.,Let's go by bus.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-119,"Bra ntɛm, ɛrenkyɛ koraa na aduan afi hɔ.",Come soon or there won't be any food left.,"Come quickly, the food will be gone soon.",26.2132,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-120,San bra fie.,Come back home.,Come back to the house.,53.0929,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-121,Fa ma obiara a wopɛ.,Give it to anyone you like.,Give it to whoever you want.,37.3103,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-122,Fa kuntu abien gu mpa no so.,Put two blankets on the bed.,Lay two blankets on the bed.,85.2631,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-123,Bra ha na bɛfew m'ano.,Come over here and give me a kiss.,Come here and kiss me.,35.8414,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-124,Ma yɛnhwɛ nea ɛto so anan no.,Let's rehearse the fourth scene.,Let us consider the fourth.,34.9344,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-125,Ma yenni agoru.,Let's play chess.,Let's play a game.,53.2961,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-126,Bisa no sɛ ɔbɛkɔ nhyiam no anaa.,Ask him if he will attend the meeting.,Ask her if she will go to the meeting.,50.1483,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-127,Ma me ne wo nkɔ.,Let me go with you.,Let me go with you.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-128,Di kar no akyi.,Follow the car.,Follow the car.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-129,Bra be hu obiara.,Come meet everybody.,Come and meet everyone.,52.5147,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-130,Fa ɔkwan a edi kan no kɔ nifa so.,Take the first street to the right.,Take the first street and turn right.,70.674,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-131,Fa tuo no gu pono no so.,Put the gun on the table.,Throw the gun on the door.,48.3561,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-132,So nhama no mu.,Hold on to the rope.,Hold on to the rope.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-133,Ma yenni ɔhaw yi ho dwuma mmom.,Let's solve this problem together.,Let's solve this problem instead.,69.3165,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-134,Fa sika no tu mmirika no.,Take the money and run.,Run with the money.,37.4991,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-135,Mommma yɛnhwɛ TV.,Let's not watch TV.,Let's not watch TV.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-136,"Yɛsrɛ wo, bɛn mpomma no.","Close the window, please.",Please stand by the window.,46.0118,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-137,Hwɛ mu yiye,Read between the lines.,Read it carefully.,13.5269,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-138,Kyerɛkyerɛ nea ɛyɛe a ɛbaa saa no mu kyerɛ me.,Explain to me in detail how it happened.,Explain to me how this happened.,55.4906,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-139,Bisa polisini no.,Ask the policeman.,Ask the policeman.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-140,Ka kyerɛ no sɛ ɔmmra nhyiam no bi.,Ask him to attend the meeting.,Invite him to the meeting.,52.0702,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-141,So wususuw sɛ yɛwɔ hokwan bi ankasa?,"Let me ask you something, Kwabena. Do you think we really have a chance?",Do you think we really have a chance?,54.194,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-142,Ma menka Boston ho asɛm kakra nkyerɛ wo.,Let me tell you something about Boston.,Let me tell you a little about Boston.,64.2137,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-143,"Mesrɛ wo, ma me bi nnom.","Give me a drink, please.",Please give me a drink.,63.0736,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-144,Ma yɛmfa kar.,Let's take a taxi.,Let's take a car.,62.4508,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-145,Ma me bere kakra mfa nsusuw nneɛma ho.,Give me some time to think.,Give me a minute to think things over.,46.8671,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-146,Ma yɛnyɛ saa bere a ɔba no.,Let's do it when he comes.,Let's do it when he shows up.,69.0115,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-147,Ka nea ɛsɛ sɛ mede yɛ kyerɛ me.,Tell me what to do with it.,Tell me what to do with it.,100.0,1,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-148,Fa nhoma a aka wɔ pon no so.,Take the book that has been left on the table.,Put the rest of the books on the table.,43.7756,0,NVIDIA L4,3.5
+facebook/nllb-200-3.3B,tw2en,aka_Latn,akuapem150,a150-149,Mhwe me saa.,Stop staring at me like that.,Don't hit me like that.,48.867,0,NVIDIA L4,3.5

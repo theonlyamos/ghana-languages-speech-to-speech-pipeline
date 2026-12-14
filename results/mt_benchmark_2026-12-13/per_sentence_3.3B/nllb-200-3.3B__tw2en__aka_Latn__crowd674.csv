@@ -1,0 +1,675 @@
+model,direction,twi_code,test_set,id,source,reference,hypothesis,chrf,match,gpu,run_seconds
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-000,Ɛdeɛn na ɛrekɔso wɔ aha?,What is going on here?,What's going on here?,77.1812,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-001,Sɔre,Wake up,Get up,14.5122,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-002,Ɔba ha Fiada biara,She comes here every Friday,He comes here every Friday.,90.1754,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-003,Sua nyansa,Learn to be wise,Acquire wisdom,16.5559,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-004,Mannwene da sɛ wo bɛyera,I didn’t think you would loose your way,I never thought you'd disappear.,12.4114,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-005,Sɛ wo pɛ sɛ wo tintim brɔfo ne twi nsɛmfua nnum ne akyire a,If you like to enter more than five pair of sentences for english,"If you want to print a blank and spell five words and beyond,",17.4647,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-006,Me mma reha m'adwene,My kids are worrying me.,My children are making my mind up.,21.4569,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-007,Me ne Simeon,I am Simeon,With Simeon,48.7447,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-008,Dwene wo ho,Think about yourself,Take care of yourself.,37.9102,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-009,Eyi yɛ asɛm papa,This is good news,This is good news.,98.2553,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-010,Fa ɛno ma wo nua barima no,Give that to your brother,Give that to your brother.,98.9218,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-011,Me dɔ wo,I love you,I love you.,96.1732,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-012,Ɔdɔ nko ara na yɛ hia,Love is all we need,All we need is love,53.3286,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-013,Wo ho te sɛn?,How are you?,How are you?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-015,Me dɔ wo.,I love you.,I love you.,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-016,Me pɛ w'asɛm pa ara,I like you very much,I love you very much.,72.0085,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-017,bra,Come,come here,37.9295,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-018,Ɛsɛ w'ani,Seeing is believing,Have fun,3.3333,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-019,Mehunuu wo akyɛre,It's been long I saw you,I've known you for a long time.,20.4334,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-020,Yɛnkɔ to aba,Let's go and vote,Let's go to the polls.,39.9166,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-021,3baa no sɛn na wo Maame amma asɔre?,How come your mother couldn't attend church ?,3 Why didn't your mother come to church?,49.4418,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-022,Ɔbaa twɛ,Woman's vagina,A woman waits,18.4512,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-023,Ɛdeɛn na wo pɛ wɔ ha?,What do you want here?,What do you want here?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-024,Deɛ ɔwɔ aka no suro sonsono,Once bitten twice shy,The snake is afraid of elephants.,10.0878,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-025,Setie yɛ sen afɔrebɔ,Obedience is better that sacrifice,Obedience is better than sacrifice,86.835,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-026,Onyame hu wo mma mmɔbɔ,God have mercy on your children,May God have mercy on your children.,96.6933,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-028,Wɔresɛe yɛn din,They are tarnishing our image,Our reputation is being slandered,17.7328,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-029,Mabrɛ,I am tired,I'm tired,61.4881,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-030,To wo bo ase,Take your time,Be patient with yourself.,20.1437,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-031,Wo dɔ me?,Do you love me?,Do you love me?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-032,Na yei yɛ nwanwa yɛn ani so,This is marvelous in our eyes,And it is marvelous in our eyes,81.2129,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-034,Me nso saa ara,me too,Me too.,51.3193,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-035,okuraseni,villager,native of the village,58.3376,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-036,Merekɔ sukuu,I am going to school,Going to school,73.1809,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-037,ɛte sɛn,How are you,how's it going?,6.9964,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-038,M'akoma mu tɔfe,sweet heart,My heart aches,31.3772,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-039,Onyame adom,God’s Grace,The Grace of God,37.6706,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-040,"Kɔte bi,ɛyɛ dɛ","Go and pluck some,it is sweet","Have a drink, it's good.",10.9084,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-041,3kɔm de me,I’m hungry,3 I'm starving,10.6188,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-042,Me din de Afia Serwaa,My name is Afia Serwaa,My name is Afia Serwaa.,98.7115,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-043,Mɛdi nkunim,I’m going to be successful,I will win.,4.3425,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-044,Abotrɛ wie nkunimdie,It pays to wait.,Abotrɛ after victory,9.6155,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-045,Ɛyɛ me nwanwa!,That is amazing!,I can't believe it!,6.9444,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-046,Osu retɔ,It is raining,It's raining,67.8698,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-047,Ɔwɔ mogya mu kokram,He has leukaemia.,She has a blood clot.,14.8799,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-048,Bra fie.,Come home.,Come to the house.,32.3737,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-049,Me rekɔtɔ ankaa.,I'm going to buy oranges.,I'm going to buy some eggs.,60.5348,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-050,Sika no nie,This is the money,Here's the money.,54.5734,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-051,Ɛyɛ ampa,It is true,That's right.,9.4697,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-052,Wo din de sen?,What is your name?,What's your name?,71.1971,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-053,Adɛn,Why,Why?,89.8438,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-054,Merekɔ akɔ da,I am going to sleep,I'm not going anywhere.,24.472,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-055,Biribiara bɛyɛ yie.,Everything will be fine.,Everything will be all right.,71.2422,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-056,Biribiara bɛyɛ yie.,Everything will be alright.,Everything will be all right.,90.8022,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-057,Mepa wo kyɛw,please,I beg your pardon.,6.4103,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-058,obiara ho yɛ,everyone is well,everyone is fine,65.6101,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-059,na ɛyɛ,it is well,it was,13.9381,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-060,yɛasiesie aduane ama wo,food is ready,we have prepared a meal for you.,13.372,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-061,wo pɛ sɛ wobɛhome kakra?,would you like to retire now?,Do you want to rest for a while?,19.0271,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-062,Wo din de sɛn?,What's your name?,What's your name?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-063,Yɛfrɛ wo sɛn?,What's your name?,What do we call you?,21.9875,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-064,Yɛfrɛ wo sɛn?,How are you called?,What do we call you?,25.0618,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-065,maakye,good morning,thank you,3.2051,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-066,mema wo akye,good morning,I greet you.,4.6296,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-067,akyire,see you later,later,36.6238,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-068,mefiri Australia,i am from Australia,I'm from Australia.,83.6863,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-069,mebaa nsrahwɛ wɔ ha,i came on a visit,I came here for a visit.,42.2606,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-070,wobaa ha akyɛ?,how long have you been here?,Have you been here long?,66.0258,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-071,ma yɛnkɔ asɔre,let's go to church,let's go to church.,98.3976,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-072,yɛnkɔ asɔre,let's go to church,let's go to church.,98.3976,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-073,yɛrekɔ pɛ biribi anom,we are going for a drink,we're going to get something to drink,38.8525,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-074,yɛrekɔ pɛ biribi anom,we are going to look for something to drink,we're going to get something to drink,64.1693,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-075,mewɔ ha,i'm here,I'm here,73.4524,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-076,mamen,i'm full,I'm going to drink.,7.8215,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-077,nsutɔ berɛ,rainy season,rainy season,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-078,awia abɔ,it is sunny,late afternoon,5.102,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-079,adeɛ yi yɛ fɛ,this is pretty,this thing is beautiful,20.7728,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-080,"ɛwɔ fam dodo, ma me 7 cedis","your offer is too low, give me 7 cedis","It's too low, give me 7 cents",55.95,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-081,yɛayɛ nnamfoɔ,we have become friends,we have become friends,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-082,Meredwane akɔ sukuu.,I am running to school.,I'm running to school.,88.6237,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-083,Di asa,Dance,Dancing,48.702,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-084,sa,dance,dance,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-085,Sukuufoɔ kɔ sukuu firi Dwoada kɔsi Fiada,School children go to school from Monday to Friday,Students attend school from Monday to Friday.,57.609,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-086,Sukuu nkwadaa kɔ sukuu firi Dwoada kɔsi Fiada,School children go to school from Monday to Friday,Schoolchildren attend school from Monday to Friday.,82.4715,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-087,hwan nono?,Who is it?,Who is it?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-088,hwan nono?,Who is that?,Who is it?,36.463,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-089,woyɛ hwan?,Who are you?,Who are you?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-090,ɛkwan no tene,Is the path straight?,the road is straight,42.853,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-091,"Mepa wo kyɛw, boa yɛn na yɛnyɛ yɛn adwuma.",Please help us to do our work.,Please help us to do our job.,78.719,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-092,Yesu yɛ kɛse,Jesus is Great.,Jesus is great.,62.9688,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-093,Wo ho yɛ fɛ,You are beautiful,You are beautiful.,98.3976,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-094,Woada anaa?,Are you asleep?,Are you asleep?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-095,Mɛtumi asoma wo ?,Can I send you ?,Can I send it to you?,66.3189,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-096,Meyɛ adwuma wɔ ha,I work here,I work here.,96.823,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-097,Ɛte sɛn?,How are you?,What does it look like?,7.0621,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-098,Me ho yɛ,I'm good,I'm all right.,15.8842,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-099,Bra Yesu nkyɛn,Come to Jesus,Come to Jesus,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-100,Me din de.......,My name is.....,My name is...,83.7012,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-101,Adɛn nti na worehwɛ me saa?,Why are you looking at me like that?,Why are you looking at me like that?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-102,m'ani abre,I am serious,my eyes are open,9.434,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-103,kuropɔn yi mu nipa dɔɔso,There are a lot of people in this city,There are a lot of people in this city.,99.2753,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-104,nipa bebree wɔ kuro yi mu,There are a lot of people in this city,There are a lot of people in this town,85.9536,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-105,Yɛnkɔ dwam nkɔ tɔ atosodeɛ,Let's go to the market to buy some vegetables,Let's go to the market and buy some vegetables.,85.6858,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-106,Hwie nsuo no gu bokiti no mu,Pour the water into the bucket,Pour the water into the bucket.,99.1141,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-107,Barima kɔte,Man's penis,Man to hear,12.7276,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-108,Gyae saa agorɔ no di.,Stop playing the game.,Stop playing that game.,76.5436,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-109,Onyame boa wɔn a wɔboa wɔn ho,God help those who help themselves,God helps those who help themselves.,88.77,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-110,Fa saa twerɛdua no kɔ ma wo papa,Take that pen to your father,Take that pen to your father.,99.0274,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-111,Aboa a ɔnni dua Onyame na ɔpra ne ho,God tempers the wind to the shorn lamb,An animal that doesn't have a relationship with God makes itself unclean.,17.1498,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-113,Wonnim no,You don't know him,Unknown,14.7931,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-114,M'ani agye,I am happy,I'm happy,61.4881,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-115,Menni sika,I don’t have money,I don't have any money.,46.1565,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-116,Awurade na ɔmaa yei baeɛ,This was the Lord's doing,The Lord has done this.,34.4431,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-117,Mɛda,I shall sleep,I'm going to sleep.,25.1941,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-118,fa me ka ho,count me in,take me with you,13.9927,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-119,wo dwene sɛ wo yɛ hwan?,who do you think you are?,Who do you think you are?,94.2304,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-120,Merekɔ asɔre,I am going to church,I'm going to church.,84.7151,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-121,Nyame nhyira wo,God bless you,God bless you.,97.6149,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-122,ɔdɔ yɛ wu,Your love is to die for,love is death,26.722,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-123,Sɛ ɛnyɛ Nyame a,If it weren’t for God,If it's not God.,20.5554,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-124,Medɔ wiase,The love of my life,I love the world.,17.8566,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-125,Medɔ me nkwa,I love my life,I love my life.,97.6149,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-126,Onyame nhyira wo,God bless you,God bless you.,97.6149,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-127,Mete Mampong,I stay at Mampong,I live in Mampong.,38.2744,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-128,Mabɔ mpae mprɛnsa dada.,I have prayed three times already.,I've already prayed three times.,70.7966,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-129,Afu me mu!,What a surprise!,I'm bored out of my mind!,6.5789,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-130,Afu me mu!,I have been surprised,I'm bored out of my mind!,8.2042,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-131,Merekɔ adwuma,I am going to work,I'm going to work.,81.9563,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-132,Nom nsuo.,Drink water.,Drink some water.,59.6953,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-134,Akwadaa no ada,The child is asleep,The child is asleep.,98.5182,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-135,Nokware no nie,This is the truth,This is the truth.,98.2553,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-136,Woadi mfeɛ sen?,How old are you?,How old are you?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-137,Kwasea,Fool,Foolish,79.0682,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-139,Ɛte sɛn?,How are you doing?,What does it look like?,9.565,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-140,medaase,thank you,thank you,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-141,mepa wo kyɛw memmrɛ wo nsuo?,please can i offer you some water?,"Can I get you some water, please?",53.7208,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-142,"ɛha deɛ bɔkɔɔ, wona wonam",what is the purpose of your visit?,"Here's what's easy, you've got to walk.",16.4092,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-143,wo nsrahwɛ no mu botae ne sɛn?,what is the purpose of your visit?,What is the purpose of your visit?,96.0607,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-144,ma menkyerɛ wo baabi a wobɛda,let me show you to your room,let me show you where to sleep,50.3603,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-145,ababaawa,young woman,young woman,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-146,Woadi mfie sɛn?,What's your age?,How old are you?,12.4707,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-147,Wo mfie yɛ sɛn?,What's your age?,How old are you?,12.4707,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-148,Woadi mfie sɛn?,How old are you?,How old are you?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-149,maaha,good afternoon,mother-in-law,9.0812,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-150,yɛfrɛ wo sɛn?,what is your name?,What do we call you?,18.185,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-151,na wo nso ɛ?,what about you?,What about you?,90.2121,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-152,wote he?,where do you live?,Where do you live?,91.8457,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-153,da bɛn na wobɛ san akɔ?,when will you go back?,When will you go back?,93.4684,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-154,ma yɛnkɔ kurom,let's go to town,let's go to town,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-155,ma yɛnkɔ fa taxi,lets go for a taxi,let's take a taxi,28.6591,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-156,mabrɛ,i'm tired,I'm tired,79.7024,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-157,maboro nsa,i'm drunk,I've had too much to drink.,15.7519,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-158,ɔpɛ berɛ,dry season,dry season,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-159,ɔhyew wɔ mu,the weather is warm,there's a fire in it,18.4547,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-160,metumi atɔ anaa?,can i buy it?,can I buy it?,54.4114,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-161,"ɛda so wɔ soro, ne korakora ne sɛn","it is still too high, what is your last price","It's still in the sky, so what's the big deal?",23.2068,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-162,san bra da foforo,come back next time,come back another day,41.6822,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-163,Twɛn me!,wait for me!,Wait for me!,85.9061,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-164,M'ani kum,I'm sleepy,I was blind.,5.4348,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-165,Ahum no pepaa daha dan bebree so,The strong wind destroyed many thatched houses,The storm leveled many houses.,28.5082,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-166,Nya awerɛhyɛmu wɔ me mu,You may confide in me,Have faith in me.,14.9359,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-167,ka kyerɛ me,You may disclose it to me.,tell me,5.6109,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-168,Asuo no so?,Is the river wide?,The river?,39.6644,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-169,Fa ma Nyame,Give it to God,Give it to God.,97.6149,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-170,ɔkra no aguan kɔ,The cat has ran away,the soul has fled,12.202,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-171,Suro nea ɔbɛn wo,Be wary of those close to you,Be afraid of the person next to you.,24.3931,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-172,Bra ma yɛnni agorɔ,Come let's play,Let's play.,54.1923,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-173,Me ho yɛ,I am good,I'm all right.,8.3333,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-174,Wowɔ he?,Where are you?,Where are you?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-175,wowɔ hefa?,Where are you?,Where are you?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-176,Bɔne,Sin,Sins,89.8438,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-177,Me yɛ Gaanani.,I am a Ghanaian.,I am from Ghana.,31.1176,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-178,Saa?,Is that so?,Is that so?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-179,m'ani abre,i'm wild,my eyes are open,2.0325,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-180,Ade akye abia,It's a new day,The day after tomorrow,13.7078,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-181,Sradeɛ bebree nyɛ ma nipadua no,Too much Fat is bad for the body,Plenty of clothing is not for the body.,36.1048,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-182,Dabɛn na wobɛba abɛsra yɛn?,When are you coming to visit us?,When will you come to visit us?,54.4055,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-183,Me dɔ!,My love,My love!,93.2588,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-184,Me de bosome miensa bɛsi me dan no.,I will build my house in three months.,It will take me three months to build my house.,66.0858,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-185,Tikorɔ nkɔ agyina,Two heads are better than one,Get up and stand up.,9.033,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-186,Ti mmienu yɛ sene baako,Two heads are better than one,Two heads are better than one.,99.0728,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-187,Hwɛ ansa na woahuri,Look before you leap,Be careful before you run.,44.9812,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-188,Nnepa firi soro,Good things come from above,Good things come from above,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-189,Ti korɔ nkɔ agyina,Two heads are better than one,Don't hold your breath,12.4506,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-190,Mente aseɛ,I'm confused.,I don't understand you.,12.3525,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-191,Mente aseɛ,I don't understand it,I don't understand you.,84.7304,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-192,Me pɛ w'asem,I like you,I want your attention.,15.4736,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-193,Ɛyɛ sɛn?,How much is it?,How is it?,35.362,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-194,Ne boɔ yɛ sɛn?,How much is it?,How much is it?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-195,Ne boɔ yɛ sɛn?,What is the price?,How much is it?,9.3457,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-196,Nti monkenkanee atwerɛ yi pɛn?,Have you not read this scripture?,Have you never read this Scripture?,66.5495,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-197,Metumi anya nsuo,Can I have some water,Can I get some water?,55.483,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-198,Menya nsuo,Can I have some water,I have water.,41.4506,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-199,mempɛ asɛm,i don't want any trouble,I don't like to talk.,20.8271,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-200,wohu me sɛn?,what do you take me for?,How do they see me?,14.0092,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-201,wohu me sɛn?,How do you see me?,How do they see me?,49.1658,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-202,Frɛ no ma me,Call her for me,Call him for me.,46.6824,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-203,Frɛ no ma me,Call him for me,Call him for me.,97.8761,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-204,kafra,sorry,child,0.0,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-205,Mefiri Ghana,I’m from Ghana,I'm from Ghana.,77.9468,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-206,Me ne wiase kanea no,I am the light of the world,"""I am the light of the world.",97.8675,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-207,Ama resa,Ama is dancing,Let it go.,2.9762,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-208,Meyɛ osuani,I'm a student,I am a student.,75.1624,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-209,Abɔfra yi nim adeɛ.,This child is smart.,This child is smart.,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-210,Me din de Kwame,My name is Kwame,My name is Kwame.,98.0847,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-211,Di w’aduane no.,Eat your food.,Eat your food.,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-212,Madi mfie mmienu,I'm two years old,I'm two years old.,98.2553,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-213,Ntorɔ,Lie,Lies,89.8438,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-214,Asɔre dan no wɔ hefa?,Where's the church building located?,Where is the church building?,64.099,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-215,Mind,Adwene,The Mind,8.0645,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-216,Akwaaba,Welcome,Greetings,4.5045,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-218,"aane, medaase","yes, thank you","Yes, thank you.",87.2283,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-219,amaneɛ,what's up,suffering,6.3799,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-220,ma yenkɔ pɛ biribi nnom,let us go out for a drink,let's go get something to drink,25.7734,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-221,akyire yi,see you later,later,36.6238,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-222,Abɔ sɛn?,What's the time,How much is it?,6.5104,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-223,maadwo,good evening,in the evening,49.7333,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-224,yɛfrɛ me kwasi,my name is kwasi,they call me a coward.,9.7071,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-225,wobɛyɛɛ dɛn wɔ Ghana?,why are you in Ghana?,How did you end up in Ghana?,42.3225,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-226,mete Bolga,i live at Bolga,I live in Bolga.,39.7159,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-227,mɛkɔ ɔkyena,i will leave tomorrow,I will go tomorrow.,45.6719,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-228,mayɛn mpue,lets go out,I'm almost out.,17.8323,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-229,anka mepɛ sɛ mefa trɔtrɔ,i prefer the bus,I'd like to change it.,5.9524,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-231,medɔ wo,i love you,I love you.,76.7412,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-232,ɔpɛ berɛ,harmattan season,dry season,30.582,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-233,awɔ wom,the weather is cold,with a snake,9.0908,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-235,"ɛyɛ, wo deɛ mame 6 cedis","okay, you give me 6 cedis","yes, your mother has 6 cedis",31.9891,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-236,san bra biom ma yenni dwa,come back for another business,come back together and let's play,34.3402,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-237,M'ani agye,I'm happy,I'm happy,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-239,"hwan na ɔyɛɛ wei, anaa ɔyɛɛ saa?",Who did this or that?,"Who did this, or who did that?",64.0655,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-240,Emu dɔ?,Is it very deep?,Is it deep?,38.3663,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-241,Moreyɛ adwuma pa,You are doing a good job.,You're doing a good job.,82.1018,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-242,Mahwehwɛ akyɛ,I have been searching for too long,I've been looking for a long time.,37.0412,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-243,Twi kasa wɔ nsemfua pii,The Twi language has so many words,Twi has many words.,35.7827,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-244,Yɛ wei ma me,Do this for me,Do this for me.,97.6149,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-245,Ɛkɔm de wo?,Are you hungry?,Are you hungry?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-246,Mema wo akye,Good morning to you,I greet you.,10.4755,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-247,Aduane,Food,Food and drinks,57.0471,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-248,Ghana ahenkuro yɛ Nkran.,The capital of Ghana is Accra.,The capital of Ghana is Accra.,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-249,Ɛte sen?,How are you?,Is it better?,4.902,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-250,Mawie sukuu pɔn,I've graduated from university,I've finished school.,13.4583,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-251,Kɔm de me,I am hungry,I'm really hungry.,46.4474,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-252,Yaw Danso yɛ sisifoɔ,Yaw Obeng is a cheat.,Yaw Danso is a musician.,15.6227,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-253,Sukuu kɔ hia ma nkɔdaa adesua.,Schooling is necessary for children's education.,Going to school is necessary for getting an education.,57.7966,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-254,Deɛ ɔda fam no nsuro ahweaseɛ,He who is down fears no fall,He who sleeps on the ground is not afraid of falling.,28.3379,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-255,Ahwene pa nkasa,Empty barrel makes the most sound,Good spirits do not speak.,9.9985,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-256,Sɛdeɛ onipa dwene no saa ara na ɔteɛ,As a man thinks so he is,"For a man's righteousness is as his righteousness, but God's righteousness is not as man's righteousness.",13.6145,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-258,Ɛsɛsɛ yɛbɔ yɛn din ho ban,We have a name to protect,We must protect our name.,38.4596,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-260,Edwuma bɛn na wo yɛ?,What work do you do?,What do you do for a living?,43.9282,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-261,Na John bua see wɔn sɛ,John said to them,"To this John replied,",23.7461,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-262,M'ani awu,I am ashamed,I'm ashamed of myself.,59.3095,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-263,Ɛkwan ne w'anim,feel free and go ahead,The road is in front of you.,11.7241,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-264,wommu adeɛ,you don't respect,you don't have any respect,69.9889,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-265,Yɛbɛ tumi akasa anaa?,Can we talk?,Will we be able to talk?,31.6316,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-266,mesu ma wo,My sympathies to you,I'm crying for you.,10.1803,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-268,Woadidi?,Have you eaten?,Have you eaten?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-269,Abofra yi nim nyansa.,This child is wise.,This child is wise.,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-270,Wɔwoo me Memeneda,I was born on Saturday,I was born on a Saturday.,80.3711,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-271,Sɔ kanea no.,Switch on the light.,Turn on the light.,59.689,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-272,Wo te he?,Where do you stay?,Where do you live?,60.3394,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-273,Kwan nni ha,There is no way,There are no roads here.,26.8512,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-274,Ma yenni agorɔ,Let's play a game,Let's play a game.,98.2553,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-275,Adwuma,Work,Employment,4.8077,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-276,Aane,Yes,It is.,9.8039,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-277,"me ho yɛ, medaase","i am fine, thank you","I'm fine, thank you.",83.6863,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-278,"daabi, medaase","no, thank you","No, thank you.",85.6445,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-279,mebɛsraa mo,i am just visiting,I came to visit you.,23.7454,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-280,mehwɛ a wabrɛ,you must be tired,i think he is tired,24.4116,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-282,Frɛ wo papa ma me,Call me your Dad.,Call your father for me.,29.1603,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-283,da yie,good night,have a good night,86.192,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-284,wofri he?,where are you from?,Where are you from?,92.4707,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-285,mebɛyɛɛ adwuma,i'm here on business,I went to work.,4.1667,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-286,woyɛ adwuma wɔ he?,where do you work?,Where do you work?,91.8457,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-287,ma yɛnkɔ didi,lets go and eat,let's go and eat.,73.1508,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-288,yɛrekɔ he?,where are we going?,Where are we going?,92.4707,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-289,merehwehwɛ wo,i am looking for you,I've been looking for you.,71.0554,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-290,sukɔm de me,i'm thirsty,I'm thirsty,85.9061,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-291,m'ani agyina wo,i miss you,I miss you.,76.7412,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-292,ɛbɔ,cloudy season,swallowing,8.7563,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-293,ade akye,morning time,in the morning,54.198,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-294,ma me 10 cedis,give me 10 cedis,Give me 10 cents,62.1303,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-295,"mɛfa no saa ara, medaase","i will take it, thanks","I'll take it anyway, thank you.",51.999,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-296,"woaboa me pa ara, medaase","you have really helped me, thank you","you've helped me a lot, thank you",52.0984,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-297,Nante yie o!,Goodbye,He didn't walk well!,3.7037,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-298,Menni ho nimdeɛ biara.,I have no idea,I don't know anything about it.,10.8067,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-299,ɛtwene da so?,Is there a bridge on it ?,is the bridge still there?,39.6633,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-300,Mennim ho akwankyerɛ biara .,I have no idea,I don't know any instructions.,8.4257,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-301,"Me nte twi papa, me twerɛɛ fante.","Not conversant with Twi, I wrote fante.","I don't know how to spell very well, so I wrote it out.",22.0356,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-302,Wiase ayɛ hu,The world is becoming scary.,The world is dangerous.,42.2925,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-303,Awurade ne me guanhwɛfoɔ,The Lord is my shepherd,The Lord is my shepherd.,98.7902,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-304,Tena ase,Sit down,Stay alive,6.7568,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-305,Mekɔndɔ ɛmo,I’m craving for Rice,I'm going to send rice.,15.8082,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-306,Nwomasua yɛ,Education is good,Education is,72.0851,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-307,Nnwom,Music,Songs and music,37.5437,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-308,Nyame ne hene.,God is king.,God is king.,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-309,ɛyɛ,I am okay,it is,0.0,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-310,Mɛka dabre yi ho asem akyerɛ me nnamfo,I will tell my friends about this platform,I'll tell my friends about this day.,69.1415,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-311,Ɛtesen,How are you?,Setting,1.773,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-312,Frɛ wo papa ma me na adeɛ resa,Call your dad for me because it getting late,Call your father for me before it's too late.,39.0905,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-313,Ɛdeɛn nnoɔma na wo de retu kwan no?,What items are you travelling with?,What are you traveling with?,65.6724,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-314,Mmerɛ nyinaa nsɛ,All days are not equal,It's not always the same.,17.5466,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-316,Ɔkyena yɛ da foforɔ,Tomorrow is another day,Tomorrow is another day.,98.8598,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-318,Mehu wo seesei ara,I will see you soon,I'll see you right away.,42.9026,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-319,Wo firi ɛhe fa?,Where do you come from?,Where are you from?,36.0185,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-320,W'ani gye me ho anaa?,Do you like me?,Do you like me?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-321,Na wɔ somaa asukuufoɔ no,And they sent the students,And they sent the disciples,61.848,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-322,Me nsa aka,I have received it,I got it.,5.0761,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-323,obiara nyɛ obiara,nobody is above anyone,no one is no one,15.5019,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-324,wanim sɛ odwan,you have the face of a goat,she didn't know she was a sheep,7.682,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-325,Me ho yɛ pa ara,I am doing very well,I'm doing very well.,84.7151,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-326,ɔdɔ a mewɔ ma wo no nni awieyɛ,my love for you will never die,My love for you will never end,82.6655,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-327,M’ani kum,I’m feeling sleepy,I was ashamed.,4.386,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-328,Sɔre,Get up,Get up,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-329,Kofi yɛ mmaasɛm.,Kofi is a womanizer.,Coffee is cheap.,9.2784,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-330,Me papa yɛ oguadini,My father is a trader,My father is a merchant.,60.516,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-331,Akwaaba.,Welcome.,How are you?,3.9683,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-332,Kwame yɛ din a yɛde frɛ mmarima a yɛwo wɔn Memeneda,Kwame is a male Saturday born,Kwame is a common name for boys born on Saturdays.,52.2283,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-333,"Meda mo ase wɔ akwanya a, mo de ama me ho.",Thank you for this opportunity.,I thank you for the opportunity you have given me.,66.533,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-334,ɔhene,Chief,the king,11.1111,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-335,Daabi,No,"No, not at all.",42.5,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-336,abusuafoɔ ho te sɛn,how is the family,how is your family?,47.2275,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-337,ɛkwan so ɛ?,how was your journey?,What about on the road?,10.1265,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-339,da yie,sleep well,have a good night,1.6667,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-340,siesie wo ho,dress up,be ready,9.9206,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-342,nante yie,good bye,walk carefully,4.065,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-343,mefiri Ghana,i'm from Ghana,I'm from Ghana.,87.2283,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-344,meyɛ nsrahwɛni,I'm tourist,I am a tourist,59.48,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-345,meyɛ adwuma wɔ aban asuayɛ,i work at the ministries,I work in the civil service.,20.8733,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-346,ma yɛnkɔ dwaso,let's go to the market,let's go to the beach,63.482,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-347,worekɔ he?,where are you going?,Where are you going?,93.0054,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-349,ɔkɔm de me,i'm hungry,I'm very hungry,50.1803,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-350,metan wo,i hate you,I hate you.,76.7412,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-351,nsuo retɔ,it is raining,it's raining,67.8698,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-352,ade asa,evening time,dance hall,3.1447,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-353,"ne boɔ yɛ den, mɛma wo 5 cedis","it's too expensive, i can offer 5 cedis","It's expensive, I'll give you 5 cents",34.9154,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-354,me nso medaase,thank you too,thank you too,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-355,sɔ air-conditioner no,turn the air-conditioner on,test the air-conditioner,73.9908,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-356,Me yere,My wife,My wife.,93.2588,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-358,Meyɛ Ɔsofo,I am a pastor,I'm a Minister,13.1616,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-359,Sesei yɛrekɔ bea foforɔ so,We are heading to our next destination,Now we're going to another place.,16.4338,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-360,Wo hann mu na yɛhunu ɛhann.,In thy light we see light.,In thy light do we see light.,83.7019,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-361,wobɛgye sɛn?,how much will you charge?,What do you think?,11.1719,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-362,yoo fa bra,okay please bring,let's get on with our lives,10.2287,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-363,mepɛsɛ metua,i wish to offer,I want to pay.,5.7805,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-364,mentumi ntua saa,i cannot pay that much,I can't afford that.,18.6143,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-365,yɛbɛgye me sɛn,what will be the fare,how will I be received?,18.9397,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-366,Mefiri Ghana,I am from Ghana,I'm from Ghana.,77.9468,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-368,Ani,Eye,Eye,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-369,Bra ha seesei yi ara,Come here now,Come here right now.,64.0831,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-370,Ɛhɔ,There,There,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-371,Kɔ,Go,Go to,78.125,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-372,Ɔhemaa,Queen,Princess,7.1429,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-373,Ɔdɔ,Love,The love.,37.9295,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-374,Bra ha!,Come here!,Get in here!,34.529,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-375,mmerɛ aso sɛ yedidi?,Is it time to eat?,Are we ready to eat?,29.0632,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-376,Merepɛ forotɔ akɔma me yere.,I'm looking for a bag for my wife.,I'm looking for a gift for my wife.,77.5787,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-377,Wonuabaa panin din de sɛn?,What's your older sister's name?,What's your older sister's name?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-378,Mennim baabi a Asamoa wɔ seisei.,I have no idea where Asamoah is now.,I don't know where Asamoah is now.,61.6753,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-379,Kwaku yɛ ɔkofo.,Kwaku is a hero.,Kwaku is a warrior.,51.9931,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-380,Mehia summii baako aka ho.,I need an extra pillow.,I need one more cigarette.,21.4524,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-381,"Wowɔ kyineɛ a, metumi afɛm anaa?",Do you have an umbrella that I could borrow?,Do you have a pencil I could borrow?,57.1119,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-382,Biribi saa rensi biom.,Nothing like that will happen again.,Something like that won't happen again.,72.2498,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-383,Merehwɛ animu sɛ menya mmuae pa afiri wo nkyɛn,I am looking forward to receiving your favorable answer.,I'm looking forward to getting a good answer from you.,46.9584,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-384,Mempɛ sɛ obiara bepira.,I don't want anybody to get hurt.,I don't want anyone to get hurt.,74.0687,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-385,Daa ne papa mma fie ntɛm.,His father always comes home late.,Her father doesn't come home early.,29.7434,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-386,"Mennye nni sɛ, nsuo bɛtɔ awia yi.",I don't think it'll rain this afternoon.,I don't think it will rain this afternoon.,88.0024,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-387,Ka wo ho asɛm kakra kyerɛ me.,Tell me a little about yourself.,Tell me a little about yourself.,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-388,Dwoada na mehweree m'adwuma,I lost my job on Monday.,I lost my job on Monday.,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-389,Yɛse memmɛ boa wo.,I've been asked to help you.,We asked me to help you.,51.1292,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-390,Kuro ketewaa mu na onyinii.,He grew up in a small town.,He grew up in a small town.,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-391,Neboɔ yɛ den dodo.,It costs too much.,It's too hard to swallow.,20.411,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-392,Wo ware dodo,You're too tall.,You're too tall.,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-393,Woyɛ tenten dodo,You're too tall.,You are too tall.,71.9441,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-394,ɔrebɔ mmɔden sɛ ne so bɛte,She is trying to lose weight.,he's trying to control himself,37.5327,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-395,Wɔkyerɛɛ wo da a ɛsɛsɛ wo ba?,Have you been told when to come?,Did they tell you when to have your baby?,32.1646,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-396,Mewɔ nnawɔtwe sɛ mewie me fie adwuma.,I have a week to do my homework.,I have a week to finish my homework.,76.5893,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-397,Mfa w'ani nto mfidie yi nyinaa so,All these devices are unreliable.,Don't rely on all these gadgets.,24.5463,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-398,"Kwaku hunuu me no, n'ani annye",Kwaku didn't look happy to see me.,Kwaku wasn't happy to see me.,55.6942,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-399,Wɔrepɛ akwannya bi de ayi woadi.,They just want an excuse to fire you.,They're looking for a chance to vote for you.,21.1681,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-400,"Nokwarenie, me ne wo nyɛ adwene.","Frankly speaking, I don't agree with you.","Frankly, I disagree with you.",52.8129,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-401,Kwaku didi sɛ preko.,Kwaku eats like a pig.,Kwaku eats like a pig.,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-402,ɔyɛ dehyeɛ,He is a man of noble birth.,He is a deaf person.,19.2903,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-403,Wonni ho kwan sɛ wokɔ saa dan no mu.,You aren't allowed to go into that room.,You're not allowed in that room.,51.1201,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-404,"Kwaku kaa sɛ, w'aberɛ.",Kwaku said that he was feeling tired.,"Kwaku said, you're welcome.",29.3724,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-405,Kwaku ne Abena tɔɔ efie wɔ Boston afe a ɛtwa mu no,Kwaku and Abena bought a house in Boston last year.,Kwaku and Abena bought a house in Boston last year.,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-406,Worenhyɛda nhunu kotwa a ɛda nemfono so no seisei,The scar on his cheek hardly shows now.,You won't be able to see the patch on my shirt for a while.,16.4262,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-407,Ogyinaa ne ti so,She stood on her head.,He stood on his head.,57.0261,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-408,Wɔreba abɛfa yɛn.,They're coming for us.,They're coming to get us.,67.9438,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-409,"Na mefiri sɛ, ɛyɛ mfomsoɔ sɛ mɛda asumasɛm no adi akyerɛ Kwaku.",I thought it was a mistake to tell Kwaku the secret.,But I think it's wrong to reveal the secret to Kwaku.,33.0719,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-410,"Dawubɔ krataa no kaa sɛ, mframa gyamfantrudu bi rebobɔba.",The newspaper said that a typhoon was approaching.,The ad said a tornado was coming.,18.327,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-411,Mepɛ sɛ mihunu Kwaku seisei yi ara.,I want to see Kwaku now.,I want to see Kwaku right now.,79.9577,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-412,Kwaku bɛba ha Dwoada.,Kwaku will be here on Monday.,Kwaku will be here on Monday.,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-413,Wɔhyɛɛ ase fee wɔn ano.,They started kissing each other.,They began to shut up.,13.0885,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-414,Kwaku na ɔboaa Abena.,Kwaku is the person who helped Abena.,Kwaku helped Abena.,46.025,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-415,"Kakyerɛ no sɛ menim nipa ko a, ɔyɛ.",Tell her that I know who she is.,Tell him that I know who he is.,63.6302,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-416,Woamma fie ntɛm.,You are home late.,You didn't come home early.,29.8813,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-417,Onyaa atinka prɛkopɛ sɛ ɔbɛtwerɛ nnwoma.,He felt a sudden urge to write a novel.,He got ink once to write letters.,27.8652,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-418,Menni ɔgyefoɔ biara.,I'm defenseless.,I have no savior.,6.8384,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-419,"Mepa wo kyew, ma wo nne so","Louder, please.",Please raise your voice.,26.8127,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-420,"Na mefiri sɛ, Kwaku hia mmoa.",I thought Kwaku needed help.,"And I thought, Kwaku needs help.",64.875,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-421,Me ne wo bɛkɔ,I will come with you.,I'll go with you.,43.7844,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-422,"Nnɔn du bɔe no, na nnipa ɔha ne akyire na wɔwɔ abɔnten so.","At 10 o'clock yesterday, there were hundreds of people outside.",At ten o'clock more than a hundred people were standing outside.,44.9012,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-423,Meda wo ase s woakyerɛkyerɛ nsɛm no mu.,Thank you for clearing up the misunderstanding.,Thank you for explaining the words.,33.2303,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-424,"Ebinom adwen ne sɛ, efie adidie yɛ kyɛn abɔntensodeɛ.",Some people think eating at home is better for you than eating out.,Some feel that eating at home is better than bathing.,48.1851,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-425,ɔtae noa aduane ma n'abusuafoɔ.,He likes cooking for his family.,She cooked food for her family.,32.9422,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-426,Ti ho kyerɛ me,Give me a hint.,Give me your head.,38.1026,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-427,ɛnyɛ ɛhyɛn papa biara.,It isn't much of a car.,it's not a good ship.,10.3554,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-428,ɔkraman no ahusuo yɛ kɔkɔɔ.,The dog's collar is red.,The dog's fur is red.,57.7106,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-429,Metaa tie awerɛho nnwom.,I often listen to sad songs.,I often listen to sad songs.,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-430,ɛdeɛn na merekɔka akyerɛ Kwaku?,What am I gonna tell Kwaku?,what am I going to tell Kwaku?,65.0667,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-431,Ampa. Wo di bim.,Yes. You're absolutely right.,That's right.,19.224,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-432,Kwaku nnim hwee fa saa nneɛma no ho,Kwaku doesn't know about those kinds of things.,Kwaku doesn't know anything about those things.,70.6585,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-433,"Kwaku yɛɛn'adwene sɛ, ɔbɛgyae sukuu na wayɛ adwuma nko ara.",Kwaku decided to drop out of school and work full-time.,Kwaku is planning to quit school and just work.,29.4006,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-434,Mɛsoma ama woaferɛ wo ɔkyena anɔpa nɔn wɔtwe.,I'll call for you at 8 tomorrow morning.,I'll send for you tomorrow morning at four o'clock.,56.5918,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-435,Sa ara na wɔrekeka.,That's what people say.,That's what they're saying.,50.5069,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-436,"Mepɛ nsuom adwareɛ, nanso mempɛ sɛ mɛdware wɔha.","I like swimming, but I don't like to swim here.","I like drinking water, but I don't want to be married here.",39.4996,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-437,Hwehwɛ mu na yi baako.,Choose any one from among these.,Check it out and pick one.,11.8386,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-438,"Deɛn nti a, ɛwɔ sɛ megye saa edi?",Why should I believe that?,Why should I believe that?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-439,"Yɛntumi nnye w'abisadeɛ no ntom, fa kyɛ yɛn.",We are sorry we are unable to accept your request.,"We can't grant your request, please forgive us.",34.5094,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-440,Wo dɔ me ampa ara?,Do you really love me?,Do you really love me?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-441,"Nha wo ho wɔ nsɛm a, ɛho nhia ho.",Don't risk your neck over something foolish.,Don't argue about things that don't matter.,19.9244,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-442,Mmere bɛn na wo pɛ sɛ mebɛfa wo?,What time do you want me to pick you up?,When do you want me to pick you up?,76.1353,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-443,So wobɛpɛ ice cream a ɛwɔ chocolate bi?,Would you like some chocolate ice cream?,Would you like some chocolate ice cream?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-444,Merenware dabiara da.,I'm never going to get married.,I'll never get married every day.,47.1509,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-445,Kwaku ne Abena nena koo wo wiase afaamu ɔsa a na ɛto so mmienu no mu,Kwaku's grandfather and Abena's grandfather fought together in World War II.,Kwaku and Abena's grandmother fought in World War II.,55.6341,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-446,Kwaku ntumi ny,Kwaku can't ski.,Kwaku can't sing,74.5052,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-447,ɔwɔ Japanfoɔ hyɛn.,He has a Japanese car.,He's on a Japanese ship.,45.6726,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-448,Meyɛɛ wei de maa wo.,I did this for you.,I made this for you.,68.5059,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-449,"Kwaku mpɛ sɛ, ɔde ne ho bɛfɔrefɔre mu.",Kwaku doesn't want to get involved.,Kwaku does not want to participate in the resurrection.,42.8665,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-450,Metee sɛ na ɔkraman bi repo wɔ akyire.,I heard a dog barking in the distance.,I heard a dog barking behind me.,57.5834,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-451,"M'awofo yɛ Enyiresifo, nanso wɔbaa Brazil afe 2001","My parents are English, but they came to Brazil in 2001.",My English parents moved to Brazil in 2001,51.12,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-452,Kwaku reso daeɛ.,Kwaku is dreaming.,Kwaku had a dream.,35.8922,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-453,ɛnnɛ yɛ m'awoda a ɛtɔso dunsia.,Today is my sixteenth birthday.,Today is my sixteenth birthday.,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-454,Dede no tuatua m'aso.,The noise gets on my nerves.,The noise is bothering me.,34.6457,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-455,"Baabiara a wobɛkɔ no, ɛwɔ sɛ wobɔ wo maame amaneɛ ansa","If you go anywhere, you had better tell your mother first.","Wherever you go, you have to ask your mother first.",50.15,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-456,ɔde dua no nwenee Budhafoɔ mfoni.,He carved a Buddhist image out of wood.,He carved Buddha images out of the wood.,52.2521,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-457,"Adesuafo bebree a wosua kasa ahorow no, so daeɛ sɛ wɔbetumi aka kasa no sɛ wɔn kurom kasa",Many foreign language students dream of speaking like a native.,Many students who learn languages dream of being able to speak the language as their mother tongue.,45.0533,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-458,"Otumi bɔ nsakuo tesɛ violin, na piano koraa deɛ yɛnka","She can play the violin, not to mention the piano.","She can play the drums like a violin, not to mention the piano.",88.6921,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-459,Mennim obiara a merekɔgye afutuo afiri ne nkyɛn.,I don't know who to ask for advice.,I don't know who I'm taking advice from.,56.2387,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-460,Me taa tie NPR.,I like listening to NPR.,I often listen to NPR.,41.8729,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-461,N'asɛm no yɛɛ obi biara sere.,His story amused everyone.,His words made everyone laugh.,37.7731,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-462,Wɔnam a wɔnhyɛ mpaboa,They're walking without shoes.,Walking without shoes,67.5138,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-463,Mfoni a ɛwɔ dawurubɔ krataa no mu yɛ fɛ pa ara.,The newspaper had very good pictures.,The pictures on the flyer are very beautiful.,30.9525,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-464,Kwaku mpɛ sɛ ɔbɛkɔ hɔ.,Kwaku doesn't want to go there.,Kwaku doesn't want to go there.,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-466,Wɔrebisa sɛ wɔbɛyɛ adwuma nnɔnhwere tiawa,They are demanding shorter working hours.,They're asking to work shorter hours.,40.0509,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-467,Menim baabi a mesie.,I know where to hide.,I know where I am.,54.2667,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-468,ɛmpaaba.,You can't give up.,It's not going to happen.,11.3846,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-470,Saa mpaboa no sua dodo.,These shoes are too small.,Those shoes are too small.,86.8046,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-471,Medɔ GhanaNLP,I love GhanaNLP,I love Ghana,75.0433,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-472,Ghana yɛ baabi a ɛyɛ dɛ yie,Ghana is a lovely place,Ghana is a very pleasant place.,49.1556,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-473,Yɛnyɛ wei mmom,Lets do this together,Let's do this together.,84.0163,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-474,Yɛnhwɛ yɛn ho so yie,Let's take care of ourselves,Let's take good care of ourselves.,83.7753,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-475,Ma yɛnhyehyɛ ɔman no mmom,"Together , let's build the nation",Let's build the nation together.,77.8818,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-476,Woreba nnɛ?,Are you coming today,Are you coming today?,98.6217,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-477,Fa nsɛm bebree ka hoo wo aseɛ ha na sɔhwɛ,Add more data below and test it,Use a lot of empty words here and there to tempt him.,17.9145,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-478,Wei yɛ nwoma,This is a book.,This is a book.,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-479,Wei nyɛ nwoma,This is not a book.,This is not a book.,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-480,Wei yɛ nwoma anaa?,Is this a book?,Is this a book?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-481,ɛyɛ deɛn?,What is it?,What is it?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-482,ɛno yɛ twerɛdua,That is a pencil.,that's a pen,29.3386,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-483,ɛno nyɛ twerɛdua,That is not a pencil.,that's not a pen,45.6545,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-484,Odumgyafoo no bubuu epono no,The firemen battered down the door.,The fireman broke the door down.,46.3784,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-485,Akosua ani agye seisei,Akosua is happier now.,Akosua is happy now.,68.0393,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-486,ɛnyɛ watch,It's not a watch.,not a watch,60.9457,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-487,Yɛnhwɛ map no,Let's check the map.,Let's look at the map.,46.4822,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-488,Wohunuu nsonsoeɛ bi anaa?,Did you notice any change?,Have you seen a rainbow?,11.7277,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-489,Akosua sere hwɛɛ ahɔhohwɛ nii no,Akosua smiled at the waitress.,Akosua smiled and looked at the hospitality.,57.8205,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-490,Kwabena ntumi nfa hwee nkame ne nananom,Kwabena can't refuse his grandchildren anything.,Kwabena can't hide anything from his grandchildren.,70.8155,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-491,Wopɛ sɛ wohwɛ ahɔhoɔ wɔ nsanom bea wo nkwa nna nyinaa?,Do you want to be a bartender all your life?,Do you want to receive strangers in a drinking fountain all the days of your life?,45.5615,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-492,Dabiara na Adwoa fa paano kɛntɛn mma de kɔma ahiafoɔ na ɔsan hwɛ ayarefoɔ,Every day Adwoa took baskets full of bread to the poor and cared for the sick.,Every day Adwoa took out a small bread basket to give to the poor and also took care of the sick.,60.619,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-493,Kwabena sɛe mmɔfra no anwia ahenfo dan no,Kwabena destroyed the children's sand castle.,Kwabena didn't steal the children's palace.,48.7072,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-494,Abɔ nɔnson deda,It's already 7 o'clock.,It's been seven days.,13.2393,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-495,ɔhemaa no te Buckingham Palace,The Queen lives in Buckingham Palace.,The queen lives in Buckingham Palace.,89.5883,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-496,Medii me naawɔtwe awieɛ nyinna wɔ adesua bea a na mere nsua adeɛ,I spent the entire weekend in the library studying.,I finished my fourth semester at the university where I was studying.,29.0647,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-497,Hefa na menfa me nnoɔma fii no ngu,Where should I put my laundry?,Where should I put my things?,66.1594,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-498,Wɔaboa wɔn ho awie,They're ready.,They've helped each other out.,26.3803,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-499,Adesua bea no wɔ kuro no nfinimfini,The library is in the middle of the city.,The campus is in the center of the city.,44.2379,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-500,Mepɛ sɛ metua akyire,I'd like to pay later.,I want to pay later.,56.6688,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-501,Worehwehwɛ obi anaa?,Are you looking for someone?,Are you looking for someone?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-502,Woanya nkratoɔ,You have a message.,You have a badge.,48.754,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-503,Wokae sɛ wobedum gya no?,Did you remember to turn off the gas?,Did you remember to put out the fire?,55.6379,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-504,ɛwɔ nsunsuansoɔ wo asɛm yi ho,It has some bearing on this problem.,it has implications for your story,14.7621,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-505,Kwabena wɔ nnamfoɔ akukudam bebree,Kwabena has many powerful friends.,Kwabena has a lot of great friends.,50.3744,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-506,Me papa nni fie,My father isn't at home.,My father is not at home.,78.8379,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-507,Kwabena nom nnuru bɔne,Kwabena had a drug problem.,Kwabena is addicted to drugs,32.3477,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-508,Menyaa adwene pa sɛ mesua ade wɔ aburokyire,I have a good mind to study abroad.,I had a good idea to study abroad.,60.7804,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-509,Wowɔ biribi kakyerɛ Kwabena?,Is there something you'd like to tell Kwabena?,Do you have anything to say to Kwabena?,28.6381,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-510,Wobɛpɛ sɛ wo ne me bɛpue anadwo yi?,Would you like to go out with me tonight?,Would you like to go out with me tonight?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-511,Kofi taa boa me ma meyɛ me sukuu dwumadie,Kofi often helps me with my homework.,Coffee usually helps me with my homework.,69.0768,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-512,Me nko ara meyɛ adwuma a me pɛ,I prefer working alone.,I only do what I want to do.,8.2938,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-513,Ɛnyɛ Kofi na ɔsɔɔ egya a yɛtoɔ no,It wasn't Kofi who lit the campfire.,It wasn't Kofi who lit the fire we were building.,68.4926,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-514,Merebɔ me ho mmɔden sɛ mɛboa wo ama woayɛ onipa papa.,I'm trying to help you become a better person.,I'm trying to help you become a better person.,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-515,Me ne wokɔ mmom a sɛ ɛyɛ?,Wouldn't it be better if I went with you?,Would you like to go with me?,20.5473,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-516,Yenni sima mmiɛnsa mpo.,We've got less than three minutes.,We don't even have three minutes.,47.8331,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-517,Mennyenni sɛ Kofi pɛ,I don't think Kofi likes it.,I'm not exactly like Kofi.,20.4407,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-518,Ɛwɔ mu a Kofi kɔ Boston,Kofi goes to Boston every once in a while.,Including Coffee to Boston,25.3605,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-519,Nkrataa bebree retwɛn wo.,Dozens of letters are awaiting you.,Many letters are waiting for you.,51.7449,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-520,Metoo mensa frɛɛ me nnamfo sɛ wɔmɛnom kɔfe,I invited my friends over for coffee.,I texted and invited my friends over for coffee.,91.2413,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-521,ɛyaw no ano ayɛ den,The pain is getting worse.,the pain is severe,34.6625,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-522,Aban no atoto akwan a ɔdeb3pagya timanmufo nnwuma,The government has taken measures to promote domestic industry.,The government has suspended the appointment of judges.,36.9678,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-523,Mewɔ dan ketewa no a ewɔ efisuro mu hɔ.,I'm in the attic.,I have a small room in the basement.,28.0573,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-524,Mframa no mu yɛ nyunu,The air is damp.,The wind is blowing.,14.981,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-525,Kofi kaa sɛ ne dictionary no wɔ ne kotokuo no mu,Kofi said his dictionary was in his bag.,Kofi said that his dictionary was in his bag.,89.1267,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-526,M'ani gyee mmere a na me ne Ama rekasa no,I had fun talking to Ama.,I enjoyed talking to Ama.,61.4127,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-527,Me nko ara mentumi nfa adwene,I can't make a decision on my own.,I can't think on my own.,40.3724,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-528,Menkae sɛ yɛmaa me saa akwan yi,I don't remember being given a choice.,I don't remember that we gave me these opportunities.,41.9221,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-529,Na apple no te sɛn?,How's the apple?,What did the apple look like?,43.0025,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-530,Worekɔ akɔsua French?,Are you going to study French?,Are you going to learn French?,65.8907,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-531,Nkurɔfoɔ a wɔte sorohɔ no ba fie anadwo dasuom,The people upstairs come home late at night.,People who live in high-rises come home in the middle of the night.,36.3869,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-532,Ama pɛ bɔɔlobɔ pa ara.,Ama likes to play soccer.,Ama wants a good ball.,12.4701,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-533,Wonnya mfaa nwoma no nkɔe?,Haven't you returned those books yet?,Haven't you brought the book yet?,43.5372,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-534,Nnuru bɔne mmoroso na ekum Ama,Ama died from a drug overdose.,Too much medicine is bad and kills Ama.,14.7212,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-535,Mepɛ akenkan,I read a lot.,I like to read.,25.965,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-536,Mepa wokyɛw frɛ ayaresabea hyɛn.,Please call an ambulance.,Please call the hospital ship.,39.4195,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-537,Ama tumi yɛ adwuma pii wɔ mmere tiawa mu.,Ama is productive.,It has the ability to do a lot of work in a short period of time.,11.0664,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-538,Yɛrekɔ ara nono,We're taking off.,We're just going to drink.,28.2374,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-539,Wofiri sɛ Ama adi mfie sɛn?,How young do you think Ama is?,How old are you from Ama?,16.2022,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-540,Ama abɔ violin senkuo bɛboro mfie aduasa,Ama has been playing the violin for more than thirty years.,He has been playing the violin for more than thirty years.,93.9442,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-541,ɛnyɛ obiara na n'ani agye wɔ wei ho,Not everyone is happy about this.,not everyone is happy about this,92.8528,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-542,Awia no rekɔtɔ,The sun is sinking below the horizon.,The sun is setting.,30.6127,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-543,Wɔkyeree Ama,They captured Ama.,Ama Arrested,14.9337,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-544,Nnipa dodow nim no nanso onni nnamfo pii.,He has many acquaintances but few friends.,"Most people know him, but he doesn't have many friends.",28.6487,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-545,Mɛkɔ,I'd leave.,I will go.,5.6818,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-546,W'amaneɛ mu ketewa koraa nono.,That's the least of your problems.,Your suffering is insignificant.,8.7043,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-547,Ne nuabaa te Scotland.,Her sister lives in Scotland.,Her sister lives in Scotland.,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-548,Nea ɔmo yɛɛe no nyɛ,What they did was wrong.,Don't do what he did.,20.3827,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-549,ɛbia na ɛwɔ sɛ me ne Ama kasa,Maybe I should have spoken with Ama.,Maybe I should talk to Ama.,44.8442,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-550,Mede me camera no fɛɛm no,I lent her my camera.,I pointed my camera at him.,42.2069,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-551,Mewɔ awerɛhyɛmu sɛ obiara bɛgye ato mu,I hope everybody will agree.,I'm sure everyone will agree.,51.1339,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-552,Menya m'awerɛtɔ,I'll have my revenge.,I know my sorrow,5.9437,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-553,ɛsɛ sɛ mekɔ fie kɔdi anwummere aduane,I have to be home for dinner.,I have to go home for dinner.,77.1921,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-554,Ɔsa haw y3n nyinaa,War affects us all.,He's worried about all of us.,15.4446,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-555,Abena hweree n'ahodeɛ bebree wɔ gya no mu,Abena lost most of his belongings in the fire.,Abena lost much of her wealth in the fire.,47.3894,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-556,Wo yɛ ɔmo a wɔwɔ mfoni yi mu baako,You're one of the people in this picture.,You're one of the people in this picture.,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-557,Na ɛwɔ sɛ wɔsan hyɛ ase firi mfitiase,They had to start from scratch.,And they had to start all over again.,46.6833,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-558,Na ɛsɛ sɛ wɔhyɛ ase firi mfitiase,They had to start from scratch.,And they had to start from the beginning.,59.3873,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-559,Yɛani paa Abena so mmere a na yɛrekyɛkyɛ nsatoɔ no,We overlooked Abena's name when we sent out invitations.,We really miss Abena when we were handing out invitations,44.0171,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-560,Abena hyɛɛ me bɔ sɛ ɔbɛba fie ntɛm anwumere yi,Abena promised to come home early tonight.,Abena promised me that she would be home early this evening.,56.7638,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-561,Na wopɛ sɛ wohunu me anaa?,Did you want to see me?,And you wanted to see me?,67.644,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-562,"Nnante nnante asɛm no ho, ka no pɛpɛɛpɛ",Don't say it in a roundabout way.,"Preach the word in season, proclaim it, preach accurately.",13.7994,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-563,Ͻkwatweakwa/ohufo a ɔwɔ nkwa ho hia sen ɔkokorodufo a watɔ,Better a live coward than a dead hero.,A living monk is more important than a dead monk.,29.4133,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-564,Ͻsɔre homei,He stood up and took a deep breath.,He stood up and breathed.,55.0862,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-565,Mewͻ anantwi apem ahanum,"I have 1,500 herd of cattle.","I have 1,500 head of cattle.",82.1044,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-566,Megyedi sɛ Abena yam hyew no,I bet Abena was surprised.,I believe that Abena has a fever.,26.8373,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-567,Aduru me so sɛ metwitwi nkukuw no mu,It's my turn to wash the dishes.,I had to tear out the pots.,14.1691,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-568,Na mogya asane afa fam hɔ nyinaa,There was blood all over the floor.,And there was blood all over that vineyard.,68.4151,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-569,Mewɔ ha sɛ merebesua French,I'm here to learn French.,I'm here to learn French.,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-570,Mentumi nnyae wo nsammranebɔ,I cannot praise you enough.,I can't stop kissing you.,18.9691,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-571,Agoru bɛsɔ a efiri anɔpa,"First come, first served.",There will be dancing in the morning,9.9495,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-572,Abaamuwaa no bɔɔ ne ho mmɔden sɛ ɔrensu,The boy tried to be a man and not cry.,The girl tried not to cry.,27.2425,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-573,Memma me nsa so dabiara da.,I never give up.,I never raise my hand every day.,30.8929,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-574,Kwame fee ne yere ne ne mma no.,Kwame missed his wife and their children.,Kwame kissed his wife and children.,67.5701,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-575,Na mahae no nnera deda.,I had rented it the day before.,I forgot about it yesterday.,17.0884,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-576,Wopɛ sɛ wotumi ma Kwame gyae nea reyɛ no?,Do you want to stop Kwame?,Do you want to be able to stop Kwame from doing what he's doing?,67.5409,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-577,Piano senkuo no adi mfie sɛn?,How old is this piano?,How old is the piano company?,59.2657,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-578,Manyini awie ara nen,I'm practically already an adult.,I'm not finished yet.,10.097,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-579,M'ani gye m'adwuma no ho.,I'm content with my job.,I love my work.,8.2044,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-580,Na ɛsɛ sɛ ɔka mpa mu.,He had to stay in bed.,She had to stay in bed.,91.7248,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-581,Medwen sɛ saa na wokae,That's what I thought you said.,I think that's what you said.,59.4987,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-582,Bɔ nnwom foforow ma yɛn,Play another song for us.,Sing to us a new song.,17.0421,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-583,Yɛfrɛ no sɛn?,What is it called?,What do we call it?,30.6838,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-584,Asɛ Kwame bedi nkunim.,It seems that Kwame might win.,Asak Kwame will win.,20.9613,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-585,Kwame ne Adwoa kasae ma ɔgye toomu sɛ ɔbɛboa John.,Kwame persuaded Adwoa to help John.,Kwame talked to Adwoa and agreed to help John.,49.2238,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-586,Kwame fa ɛhyɛn ne keteke na ɛba sukuu.,Kwame comes to school by bus and train.,Kwame comes to school by bus and train.,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-587,Yɛn ho bɛyɛ,We should be fine.,We'll be all right.,11.1194,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-588,Na Kwame ne Adwoa yɛ nnamfo pa ara.,Kwame and Adwoa were good friends.,Kwame and Adwoa were very good friends.,87.4715,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-589,Deɛn na ɛbɛma woagye ato mu?,What's it going to take to persuade you?,What will make you believe it?,17.4352,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-590,Ka wɔ French kasa mu.,Say it in French.,Say it in French.,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-591,"Kwame, me nua ni.","Kwame, this is my cousin.","Kwame, this is my brother.",62.744,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-592,Wɔahyɛ mmere ne faako a wɔbɛgye aware no.,They set the time and place of the wedding.,A time and place have been set for the wedding.,59.1961,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-593,Obi miaa pono no abɛn so,Someone rang the doorbell.,Someone knocked on the door.,44.5554,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-594,Na obiara nim.,Everyone knew that.,Everybody knew that.,60.2759,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-595,Adɛn na wokɔ so ma no sika?,Why do you keep giving him money?,Why do you keep giving him money?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-596,Kwame ntaade no atwamu.,Kwame's clothes are out of fashion.,The washing machine is broken.,15.111,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-597,Afei na mate ase yiye.,It all makes sense now.,Now I understand it better.,11.8741,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-598,Wɔwaree anwumere a edi bronya da anim no.,They got married on Christmas Eve.,They were married on the evening before Christmas Day.,51.9015,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-599,Na medwene sɛ wo ne Kwame nni hɔ biom.,I thought you'd stopped dating Kwame.,I thought you weren't with Kwame.,44.4539,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-600,Ɛyaa ɔkeka ne mmɔwerew.,She has a habit of biting her nails.,Don't forget the chicken and the dumplings.,14.3098,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-601,Kwame remma wunni yaw da.,Kwame would never hurt you.,A frog will never hurt you.,53.5713,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-602,Abofra no hyɛɛ ase sui.,The baby started to cry.,The child began to cry.,28.0422,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-603,Kwame daa mpa no so.,Kwame was lying on the bed.,Lie down on the bed.,38.1614,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-604,Ɛne mmerante yi nkɔ,Go with these men.,Don't go with these guys.,56.1018,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-605,Mpataa bi yii ne ti firii nsu no mu.,A fish leaped out of the water.,A fish pulled its head out of the water.,67.1835,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-606,Mebɔɔ ka apem aha miɛnsa wɔ CD yi ho.,"I spent 3,000 yen on a new CD.",I paid three thousand dollars for this CD.,10.6356,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-607,Kwame bɛba ha anwumere yi.,Kwame is coming over this evening.,Kwame will be here this evening.,47.6649,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-608,Wate bi da?,Did you ever hear the like of it?,Have you ever heard of it?,49.3453,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-609,Adwoa ne Pokua pɛ wɔn tirimuka,Adwoa and Pokua value their privacy.,Adwoa and Pokua are cruel,44.5689,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-610,Mekae sɛ mɛhunu no da,I remember seeing him once.,I thought I'd never see him again.,22.3595,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-611,Yɛbɛtee ase sɛ ɛsɛ sɛ yɛboa dwumadie no.,We came to the conclusion that we should support the movement.,We understood that we had to support the project.,30.7501,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-612,Mfie akɛse wɔ kwan no ho,There are large houses along the street.,Large trees by the road,18.8155,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-613,Ͻwɔ Picasso,He has a Picasso.,He has Picasso.,67.7248,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-614,Pokua gu so rehwehwɛ Abena,Pokua is still looking for Adwoa.,Pokua is still looking for Abena.,82.1113,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-615,Pokua hwɛɛ Abena anim,Pokua looked toward Adwoa.,Pokua looked at Abena's face.,43.8307,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-616,Ͻte Yokohama,She lives in Yokohama.,He lives in Yokohama.,88.8341,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-617,Yi nneɛma abien yi mu baako,Choose between these two.,Choose one of these two options.,45.7068,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-618,Botae no ntɔ asom.,That isn't a good reason.,The goal is not clear.,16.6393,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-619,Ɛsɛ sɛ Pokua dwene awaregyae no ho yiye,Pokua must consider carefully whether he really wants a divorce or not.,Pokua should think carefully about the divorce.,30.8148,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-620,Fa yɛn sika ma yɛn biom.,We want our money back.,Give us our money together.,34.5299,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-621,Wo nneɛma nyinaa wɔ saa adaka no mu?,Is everything you own in that chest?,Are all your things in that box?,28.1017,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-622,"Efiri nnɛ rekɔ, ɛyaa bɔ mmɔden sɛ wobɛba adwuma ntɛm","In the future, try to get to the office on time.","From now on, try to get to work early.",29.0173,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-623,Na ɛnyɛ Pokua adwene sɛ ɔbɛfom Adwoa,Pokua didn't mean to offend Adwoa.,It wasn't Pokua's intention to mislead Adwoa.,35.9564,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-624,Mennyenni sɛ ɛbɛyɛ mmerɛ saa.,I'm afraid it's not going to be that easy.,I didn't think it would be that easy.,35.5571,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-625,Sekan n'ano nyɛ nam.,This knife is dull.,The tiger's mouth is not meat.,13.395,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-626,Mepa wo kyɛw metumi anya me bo,"May I have the check, please?",Please can I have my money back?,27.9482,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-627,Pokua too ne boase yiye na ɔyɛe,Pokua did it very carefully.,Pokua thought it over carefully and did it.,51.3467,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-628,Pokuaa ho bɛtɔ no/befiri mu,Pokua is going to survive.,Learn to buy it/get out of it,10.5459,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-629,Pokuaa reware kyena,Pokua is getting married Pokuaorrow.,Pokuaa is getting married tomorrow.,69.7039,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-630,Yaw kaa sɛ wabrɛ dodo nti ɔrentumi nsa,Yaw said he was too tired to dance.,He complained that he was too tired to drink.,54.3076,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-631,Yaw reha Adwoa,Yaw is disturbing Adwoa.,Hurting for Adwoa,22.2513,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-632,Yaw yɛ panyin,Yaw is an adult.,Yaw is the boss.,24.2606,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-633,Ɛyɛ ɔhaw kakra,That's quite a problem.,It's a bit of a hassle.,16.4817,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-634,Maka makyerɛ wo sɛ mfrɛ me Yaw,I've told you not to call me Yaw.,I told you not to call me Yaw.,85.7271,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-635,Mannwene sɛ wobɛma me mmuae,I don't expect you to reply.,I didn't expect you to answer me.,57.9259,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-636,Wo safoa wɔ he?,Where's your key?,Where are your keys?,53.7961,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-637,Yɛtraa ahɔhodan bi a ne bo nyɛ den mu.,We stayed at a cheap hotel.,We stayed in a cheap hotel.,75.9663,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-638,Wobetumi abrɛ me kuntu?,Could you bring me a blanket?,Can you bring me a blanket?,78.7616,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-639,Yaw home nsisi so yiye,Yaw can barely breathe.,Do not breathe heavily,30.3735,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-640,Wowie a fabrɛ me,I want those back when you're done.,Bring it to me when you're done.,51.579,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-641,Yaw reka asem no sɛnea ɛte pɛpɛɛpɛ/ada adi,Yaw is merely stating the obvious.,Yaw is saying the words exactly/clearly,27.2569,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-642,Deɛn na ɛyɛɛ/ɛtoo Yaw?,I don't know what happened to Yaw.,What happened to Yaw?,57.2325,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-643,Yɛkɔɔ tete nneɛma akorae hɔ.,We went to the museum.,We went to the museum.,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-644,Wopɛ sɛ wohwehwɛ asɛm no mu ?,Do you want to look into it?,Do you want to investigate the matter?,45.5306,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-645,Mɛyɛ birbiara/ Memma m'ani mpa biribiara a ehia so.,I'm not taking any chances.,I'll do anything/I won't ignore anything that matters.,19.5022,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-646,Ka kyerɛ Yaw sɛ ɔntwɛn,Tell Yaw to wait a moment.,Tell Yaw to wait.,62.7823,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-647,Wontumi nyɛ sei/yei,You can't do this.,It can't be like this.,35.3358,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-648,Wɔreyi m'adi firi sɛ na mentae mma adwuma ntɛm,I'm being fired because I've been late to work a lot.,They're releasing me because I didn't come to work early.,34.4751,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-649,Medwene sɛ nea ɛsɛ sɛ woyɛ seesei nesɛ wudi biribi,I think what you need now is to eat something.,I think what you should do now is eat something.,67.6671,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-650,Owui no na wadi mfie aduonum nnan,She died at the age of 54.,He died at the age of fifty-four.,66.6461,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-651,Yebetumi ayɛ,We can handle that.,We can do it.,25.8433,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-652,Meti gu so yɛ me yaw,My head still hurts.,I'm in constant pain.,6.8428,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-653,Saa haw no bi ara na mewɔ mu/ Saa asɛm no bi ara na m'ani tua,I'm in the same boat.,I'm going through the same problem/ I'm going through the same thing,28.3846,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-654,Yaw de krataa a efi Santa Claus no kyerɛɛ me,Yaw showed her the letter from Santa Claus.,Yaw showed me the letter from Santa Claus.,84.2434,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-655,Yɛbɔ yɛn ho sonkahyire,We're pretty proud of ourselves.,We keep each other company.,9.924,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-656,Na ɛyɛ basabasayɛ nko ara,It was pure chaos.,It was just chaos.,46.1785,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-657,Obiara nim no wɔ kurom hɔ,He is known to all the people in the town.,Everybody in town knows him.,17.569,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-658,Manka ankyerɛ Yaw sɛ ɔnkɔ hɔ,I didn't ask Yaw to go there.,I didn't tell Yaw to go there.,71.5854,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-659,Yaw yɛ nipa bɔne ni/ Yaw tirim wɔ sum.,Yaw is an evil man.,Yaw is an evil person/ Yaw's head is in the dark.,51.2579,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-660,Anibere ne botae a na ɛtaa okum n'akyi.,Jealousy was the motive for the murder.,Greed was a goal that often killed his back.,13.4851,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-661,Ɛbɛyɛ sɛ afifide no wuwui efisɛ obiara amma so nsu.,The plants must have died because no one watered them.,The plant must have died because no one watered it.,81.6984,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-662,Yaw nkae nea esii nnera anadwo mpo,Yaw doesn't even remember what happened last night.,I don't even remember what happened last night.,85.9065,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-663,Fa kye me sɛ mama wakyɛre saa.,I'm sorry to have kept you waiting so long.,Forgive me for making you wait so long.,36.5273,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-664,Ataade yi kɔ wo,This coat fits you.,This dress belongs to you.,23.567,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-665,Yaw nnim hwee,Yaw is clueless.,There is no pain.,8.4249,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-666,Na ɔretie nnwom wɔ ne dan mu hɔ,He was listening to the music in his room.,He was listening to music in his room.,83.787,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-667,Mepa wo kyɛw kyerɛ me baabi a wɔfa kai no,Please tell me where the bus stop is.,Please show me the way to the car.,26.5505,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-668,Nwoma a na worehwehwɛ no nie,Here is the book you are looking for.,Here's the book you were looking for.,73.8039,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-669,"Na mempɛ sɛ mɛkɔ, nanso na ɛsɛ sɛ metumi kɔ","I didn't want to go, but I needed to.","I didn't want to go, but I had to.",73.5173,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-670,Akongua biara nni dan no mu biom...,There is no furniture left in the room.,There are no chairs in the room...,39.0983,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-671,Yaw bɛba kyena,Yaw will be back tomorrow.,There will be pain tomorrow.,49.8786,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-672,"Anyɛ yiye koraa no, ɛfata sɛ yɛkenkan nhoma ahorow yi pɛnkoro.",These books are worth reading at least once.,It is worthwhile to read these books at least once.,59.3069,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-673,"Midi anwumere aduane wie a, mepue.",I'll go out after having dinner.,I left after dinner.,35.9398,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-674,Mmere sɛn ni na Yaw ayare?,How long's Yaw been sick?,How long has Yaw been ill?,54.3789,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-675,Bue wo nwoma no kɔ kratafa a ɛtɔ so aduonum nkron.,Open your book to page 59.,Open your book to page fifty-nine.,77.6966,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-676,Fakyɛ me sɛ makyɛre,I'm sorry I'm late.,Sorry it took me so long.,17.6006,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-677,Mepɛ sɛ mihunu w'adwenkyerɛ,I'd like to know your opinion.,I want to know what you think.,24.0758,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-678,"Nea yɛbɛyɛ nnɛ ara no no, mabrɛ",That's enough for today. I'm tired.,"What to do just today, I'm tired",35.0526,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-679,Wɔnim Yaw yiye sɛ nnwomtoni,Yaw is well known as a singer.,Yaw is best known as a musician.,39.6528,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-680,Nea Yaw kae no yɛ ampa,What Yaw said is right.,What Yaw said is true.,66.679,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-681,Yaw se yɛ fɛw,Yaw has perfect teeth.,Tooth pain is funny.,7.2194,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-682,Me nananom ba sukuu wɔ ha.,My grandchildren attend this school.,My grandparents go to school here.,34.0477,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-683,Midi nkosua anɔpa biara,I always have eggs for breakfast.,I eat eggs every morning.,15.3662,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-684,Mennye nni sɛ Yaw yɛ dɔketa,I doubt Yaw is really a doctor.,I don't think Yaw is a doctor.,39.7217,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-685,Mikyi m'ani akyi nwii,I hate my eyebrows.,I hate crying my eyes out.,36.0553,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-686,Yaw kyerɛwee,Yaw recorded it.,Written by Yaw,13.9836,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-687,Mɛnkɔ mmeretiawa yi mu,It's too early to leave.,I'm not going to this young man's house.,11.902,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-688,Yaw akatua yɛ mede mmɔho mmiensa,Yaw earns three times more than me.,The reward for pain is three times as much.,39.8792,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-689,Mempɛ wiemhyɛn mu akwantu,I don't like traveling by air.,I don't like flying.,42.0012,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-690,Na ɛsɛ sɛ metɔ ade/biribi wɔ sotɔɔ no mu nanso mewerefiie,"There was something I needed to get at the supermarket, but I forgot to pick it up.","I had to buy something in the store, but I got lost.",25.6362,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-691,Misusuw nea enti a ɔreteetee saa no ho.,I wonder why she is so worried.,I wonder why he's so upset.,42.1885,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-692,M'adwenkyerɛ ne sɛ ohia ma adwendwen,I am of the opinion that necessity is the mother of invention.,My opinion is that he needs to worry.,22.3318,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-693,"Mebɔtɔ no akyɛre dodo, ɛsɛ sɛ metɔ foforow",My bag is too old. I must buy a new one.,"I've had it for too long, I'll have to buy a new one.",36.7842,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-694,Hwan na obisaa wo?,Who asked you?,Who asked you?,100.0,1,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-695,Yaw dwenee Adwoa ho anadwo no nyinaa a wanna,Yaw lay awake almost all night thinking about Adwoa.,Yaw thought about Adwoa all night without stopping.,39.8487,0,NVIDIA L4,15.6
+facebook/nllb-200-3.3B,tw2en,aka_Latn,crowd674,c697-696,Woresɛe wommere,You're just wasting your time.,You're wasting your time.,74.177,0,NVIDIA L4,15.6
