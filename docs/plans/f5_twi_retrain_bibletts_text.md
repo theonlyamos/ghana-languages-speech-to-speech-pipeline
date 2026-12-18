@@ -143,7 +143,7 @@ set from it:
 - Checkpointing: `--backup-dir /content/drive/MyDrive/ghana_f5/models/tts_f5/twi_v2`, every 30 min + each epoch,
   `--keep-checkpoints 0`. If Colab cuts the session, the next VM restores the newest complete slot and resumes.
   The cap still applies across both VMs.
-- **One session at a time:** start only when `colab sessions` shows none (the speed-0.85 read-back job may hold it).
+- **One session at a time:** start only when `colab sessions` shows none (the speed read-back job held it until 10:32 UTC on 18 Dec).
   Post each Drive consent link on the project Board and as an urgent notification. Stop each session as soon as its
   results are copied off.
 
@@ -154,11 +154,14 @@ set from it:
   newest complete backup slot (EMA weights).
 - **Reference clip held fixed:** the fixed `twi/ref.wav` + `ref.txt` (ɛ/ɔ restored, no punctuation), the same as
   the 18 Dec reffix and speed runs, so only the weights differ.
-- **Speed:** primary run at **speed 1.0**, paired with the reffix run (41.8 / 11.4, same ref, same speed). If the
-  sibling speed job has recommended a speed by eval time, a second pass at that speed is paired with its
-  `model_backup_b` result. Output duration ÷ real duration is reported for every pass, because F5 sizes the output
+- **Speed: 1.0 only** (Amos, 18 Dec: the Twi F5 default speed stays 1.0). The speed test
+  (`results/phase0_gaps_2026-12-18/f5_twi_speed/results.md`, commit 3bca2c6) found no WER gain at 0.85 (42.2, p = 0.42)
+  and a worse WER at 0.70 (45.2, p = 0.0005), so there is no second pass at another speed. The primary comparison is
+  paired with the "new ref, speed 1.0" run of `model_backup_b` (WER 41.8 / CER 11.4: same ref, same speed, same
+  sentences). Output duration ÷ real duration is still reported (0.688 for that baseline), because F5 sizes the output
   by reference-text bytes.
-- **Reported:** corpus WER/CER, by length bucket, against model_backup_b (41.0/11.2 old ref; 41.8/11.4 fixed ref) and
+- **Reported:** corpus WER/CER, by length bucket, against model_backup_b at speed 1.0 with the fixed ref
+  (41.8/11.4, the baseline every win criterion uses), with the old-ref result (41.0/11.2) for context only, and
   real speech (35.1/11.4); per-sentence paired differences with a two-sided sign test; word splits/merges
   (`word_splits.py`); RTF and duration ratio; the same 10 listening clips as the earlier runs
   (`SAMPLE_KS`, file names comparable).
