@@ -897,7 +897,7 @@ class _FakeCV:
     sample_rate = 24000
     plan = []  # per sentence: list of chunk sizes
 
-    def inference_zero_shot(self, text, ptext, ref, stream=True):
+    def inference_zero_shot(self, text, ptext, ref, stream=True, **kw):
         import torch
 
         sizes = type(self).plan.pop(0) if type(self).plan else [2400, 2400]
@@ -909,7 +909,7 @@ def _cv_run(tmp_path, monkeypatch, plan, *extra, ref=True, model=None):
     pytest.importorskip("torch")
     _FakeCV.plan = [list(p) for p in plan]
     model = _FakeCV() if model is None else model
-    monkeypatch.setattr(C, "load_model", lambda repo, model_dir: model)
+    monkeypatch.setattr(C, "load_model", lambda repo, model_dir, **kw: model)
     argv = ["--out", str(tmp_path), "--quick", "--en-ref-text", "Hi."]
     if ref:
         argv += ["--en-ref", _wav(tmp_path / "en.wav")]
@@ -1132,3 +1132,77 @@ def test_notebook_cosyvoice_overrides_wetext_pin(tmp_path, monkeypatch):
     assert "setuptools<81" in argv and "transformers==4.51.3" in argv
     src = _cell(_nb(), "cell-14")
     assert "wetext==0.0.4" in src and "ModelScope" in src and "403" in src  # the why stays next to the fix
+
+
+# ----------------------------------------------------------------------------- cosyvoice3 streaming speed
+def test_cosyvoice_gapless_start():
+    assert C.gapless_start_secs([]) is None
+    assert C.gapless_start_secs([(0.5, 2.0)]) == pytest.approx(0.5)
+    # chunk 2 arrives at 3.0 s but only 1 s of audio precedes it: start must be >= 2.0 s
+    assert C.gapless_start_secs([(0.5, 1.0), (3.0, 1.0)]) == pytest.approx(2.0)
+    # faster than real time: the first chunk dominates
+    assert C.gapless_start_secs([(0.4, 1.0), (0.9, 1.0), (1.2, 2.0)]) == pytest.approx(0.4)
+
+
+def test_cosyvoice_warm_stats():
+    rows = [{"ttfa_secs": 0.2, "gapless_start_secs": 0.3, "run_secs": 1.0, "audio_secs": 2.0},
+            {"ttfa_secs": 0.4, "gapless_start_secs": 0.5, "run_secs": 2.0, "audio_secs": 2.0}]
+    w = C.warm_stats(rows)
+    assert w["ttfa_warm_mean_secs"] == pytest.approx(0.3) and w["ttfa_warm_max_secs"] == pytest.approx(0.4)
+    assert w["gapless_start_warm_max_secs"] == pytest.approx(0.5) and w["rtf"] == pytest.approx(0.75)
+
+
+class _HopModel(_FakeCV):
+    """Mimics CosyVoice3Model growing token_hop_len after each streamed chunk."""
+
+    def __init__(self):
+        from types import SimpleNamespace
+
+        self.model = SimpleNamespace(token_hop_len=25)
+        self.seen_hops, self.spk, self.calls = [], {}, []
+        self.frontend = SimpleNamespace(text_frontend="wetext", text_normalize=lambda t, split=True: [t] if split else t)
+
+    def add_zero_shot_spk(self, ptext, wav, spk_id):
+        self.spk[spk_id] = (ptext, wav)
+
+    def inference_zero_shot(self, text, ptext, ref, stream=True, **kw):
+        self.seen_hops.append(self.model.token_hop_len)
+        self.calls.append(kw)
+        yield from super().inference_zero_shot(text, ptext, ref, stream=stream)
+        self.model.token_hop_len = min(100, self.model.token_hop_len * 2)
+
+
+def test_cosyvoice_resets_hop_and_caches_speaker(tmp_path, monkeypatch):
+    m = _HopModel()
+    rc, res = _cv_run(tmp_path, monkeypatch, [], model=m)
+    assert rc == 0 and res["status"] == "ok"
+    assert m.seen_hops == [25, 25, 25]  # cold + 2 warm, each starting from the trained hop
+    assert all(c == {"zero_shot_spk_id": "en_ref"} for c in m.calls) and "en_ref" in m.spk
+    assert [r["phase"] for r in res["rows"]] == ["cold", "warm", "warm"]
+    assert res["settings"]["hop_reset"] and res["settings"]["spk_cache"]
+    assert res["ttfa_cold_secs"] == res["rows"][0]["ttfa_secs"] and res["rtf"] is not None
+    assert all(r["gapless_start_secs"] is not None and r["chunk_arrivals"] for r in res["rows"])
+    assert (tmp_path / "quick" / "cosyvoice3" / "en_00_cold.wav").is_file()
+
+
+def test_cosyvoice_legacy_flags_and_tag(tmp_path, monkeypatch):
+    m = _HopModel()
+    rc, res = _cv_run(tmp_path, monkeypatch, [], "--no-hop-reset", "--no-spk-cache", "--tag", "legacy", model=m)
+    assert rc == 0 and m.seen_hops == [25, 50, 100] and m.calls == [{}, {}, {}]
+    assert not res["settings"]["hop_reset"] and not res["settings"]["spk_cache"]
+
+
+def test_cosyvoice_speed_flags_reach_load_model(tmp_path, monkeypatch):
+    pytest.importorskip("torch")
+    seen = {}
+
+    def fake_load(repo, model_dir, **kw):
+        seen.update(kw)
+        return _FakeCV()
+
+    monkeypatch.setattr(C, "load_model", fake_load)
+    rc = C.main(["--out", str(tmp_path), "--quick", "--en-ref-text", "Hi.", "--en-ref", _wav(tmp_path / "en.wav"),
+                 "--fp16", "--load-trt", "--tag", "fast"])
+    res = json.loads((tmp_path / "quick" / "cosyvoice3" / "fast" / "results.json").read_text(encoding="utf-8"))
+    assert rc == 0 and seen == {"fp16": True, "load_trt": True, "load_vllm": False}
+    assert res["settings"]["fp16"] and res["trt_plan"].endswith("flow.decoder.estimator.fp16.mygpu.plan")

@@ -5,9 +5,28 @@ Run inside its own Python 3.10 venv (torch 2.3.1, transformers 4.51.3, onnxrunti
 1.18.0, CosyVoice's requirements.txt): CosyVoice's pins clash with NeMo and F5-TTS.
 See phase0_full_duplex_colab.ipynb section E for the install.
 
-For each English sentence it calls inference_zero_shot(..., stream=True) with an English
-reference clip and its transcript, and measures time to first audio (cold = first
-sentence, warm = the rest), full real-time factor and peak VRAM. WAVs and
+It calls inference_zero_shot(..., stream=True) with an English reference clip and its
+transcript. Timing: one COLD call (sentence 0, the first synthesis after loading, so it
+pays CUDA/cuDNN/TensorRT/vLLM warm-up), then a WARM pass over every sentence. Per call it
+records time to first audio (ttfa), every chunk's arrival time and length, the smallest
+playback start delay that never stalls (gapless_start_secs), the real-time factor and the
+text-normalizer time; ttfa_warm_* and rtf are warm-pass only. Peak VRAM is torch's.
+
+Speed options (see CosyVoice's vllm_example.py; defaults are the fast, safe ones):
+  --fp16          autocast the LLM and flow (CosyVoice3(fp16=True)).
+  --load-trt      TensorRT flow-decoder estimator (built from the bundled ONNX on first
+                  use and cached as flow.decoder.estimator.<fp>.mygpu.plan; the build
+                  time is in trt_build_secs, not in any ttfa).
+  --load-vllm     vLLM for the LLM (needs a venv with vllm; see the notebook).
+  hop reset       CosyVoice2/3Model.tts() doubles self.token_hop_len after every streamed
+                  chunk (25 -> 50 -> 100 tokens) and never resets it, so after the first
+                  sentence every call waits for 100 tokens (4 s of audio) + lookahead before
+                  its first chunk: short sentences came out as ONE chunk with ttfa ~ total
+                  time. The script resets it to --token-hop-len (25, the trained chunk size)
+                  before every call; --no-hop-reset keeps the upstream behaviour.
+  speaker cache   the reference clip's speech tokens, mel and speaker embedding are
+                  extracted once (add_zero_shot_spk) instead of on every call;
+                  --no-spk-cache turns it off. WAVs and
 <out>/cosyvoice3/results.json are written atomically; results.json records the device,
 GPU name, whether it is an L4, and CosyVoice's active text normalizer (text_frontend:
 "wetext", "ttsfrd", "" for none, or null if the model has no frontend). Any validation,
@@ -25,6 +44,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import subprocess
 import sys
 import time
 import traceback
@@ -56,11 +76,49 @@ def write_json_atomic(path: Path, obj) -> Path:
     return path
 
 
+def gapless_start_secs(arrivals) -> float | None:
+    """Smallest playback start delay (from the request) that never stalls.
+
+    arrivals: [(arrival_secs, chunk_audio_secs), ...] in order. Chunk k must have arrived
+    by the time playback reaches it, i.e. start + audio_before_k >= arrival_k.
+    """
+    need, before = None, 0.0
+    for t, dur in arrivals:
+        need = t - before if need is None else max(need, t - before)
+        before += dur
+    return need
+
+
+def warm_stats(rows) -> dict:
+    """Aggregate warm-pass rows: ttfa mean/p50/max, gapless start mean/max, rtf (sum/sum)."""
+    import statistics
+
+    ttfa = [r["ttfa_secs"] for r in rows if r.get("ttfa_secs") is not None]
+    gap = [r["gapless_start_secs"] for r in rows if r.get("gapless_start_secs") is not None]
+    run = sum(r["run_secs"] for r in rows)
+    audio = sum(r["audio_secs"] for r in rows)
+    return {"ttfa_warm_mean_secs": statistics.fmean(ttfa) if ttfa else None,
+            "ttfa_warm_p50_secs": statistics.median(ttfa) if ttfa else None,
+            "ttfa_warm_max_secs": max(ttfa) if ttfa else None,
+            "gapless_start_warm_mean_secs": statistics.fmean(gap) if gap else None,
+            "gapless_start_warm_max_secs": max(gap) if gap else None,
+            "warm_run_secs": run, "warm_audio_secs": audio, "rtf": run / audio if audio else None}
+
+
+def repo_commit(repo) -> str | None:
+    try:
+        r = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True, timeout=20)
+        return r.stdout.strip() or None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
 def versions() -> dict:
     from importlib import metadata
 
     out = {"python": sys.version.split()[0]}
-    for n in ("torch", "torchaudio", "transformers", "onnxruntime-gpu", "onnxruntime", "numpy"):
+    for n in ("torch", "torchaudio", "transformers", "onnxruntime-gpu", "onnxruntime", "numpy", "tensorrt",
+              "tensorrt-cu12", "vllm"):
         try:
             out[n] = metadata.version(n)
         except metadata.PackageNotFoundError:
@@ -92,15 +150,22 @@ def prompt_text(transcript: str) -> str:
     return t if "<|endofprompt|>" in t else PROMPT_PREFIX + t
 
 
-def load_model(repo: Path, model_dir: str):
+def trt_plan_path(model_dir: str, fp16: bool) -> Path:
+    """Where CosyVoice3(load_trt=True) caches its TensorRT engine (built from the ONNX if missing)."""
+    return Path(model_dir) / f"flow.decoder.estimator.{'fp16' if fp16 else 'fp32'}.mygpu.plan"
+
+
+def load_model(repo: Path, model_dir: str, fp16: bool = False, load_trt: bool = False, load_vllm: bool = False):
     sys.path.insert(0, str(repo))
     sys.path.insert(0, str(repo / "third_party" / "Matcha-TTS"))
-    try:
-        from cosyvoice.cli.cosyvoice import AutoModel
-        return AutoModel(model_dir=model_dir)
-    except ImportError:
-        from cosyvoice.cli.cosyvoice import CosyVoice3
-        return CosyVoice3(model_dir)
+    if load_vllm:
+        # Keep vLLM's engine in this process, so the model registration below is the one it sees.
+        os.environ.setdefault("VLLM_ENABLE_V1_MULTIPROCESSING", "0")
+        from vllm import ModelRegistry
+        from cosyvoice.vllm.cosyvoice2 import CosyVoice2ForCausalLM
+        ModelRegistry.register_model("CosyVoice2ForCausalLM", CosyVoice2ForCausalLM)
+    from cosyvoice.cli.cosyvoice import CosyVoice3
+    return CosyVoice3(model_dir, load_trt=load_trt, load_vllm=load_vllm, fp16=fp16)
 
 
 def save_wav(path: Path, wav, sr: int):
@@ -118,7 +183,7 @@ def save_wav(path: Path, wav, sr: int):
     os.replace(tmp, path)
 
 
-def run(args, out: Path, state: dict) -> dict:
+def run(args, out_dir: Path, state: dict) -> dict:
     import torch
 
     cuda = torch.cuda.is_available()
@@ -138,57 +203,101 @@ def run(args, out: Path, state: dict) -> dict:
                            f"{torch.__version__}, CUDA build {torch.version.cuda})")
 
     state["stage"] = "load"
+    plan = trt_plan_path(args.model_dir, args.fp16)
+    plan_cached = plan.is_file() and plan.stat().st_size > 0
     t0 = time.perf_counter()
-    model = load_model(Path(args.cosyvoice_repo), args.model_dir)
+    model = load_model(Path(args.cosyvoice_repo), args.model_dir, fp16=args.fp16, load_trt=args.load_trt,
+                       load_vllm=args.load_vllm)
     load_secs = time.perf_counter() - t0
     # "wetext", "ttsfrd", "" (CosyVoice found no text normalizer) or None (no frontend attribute).
-    text_frontend = getattr(getattr(model, "frontend", None), "text_frontend", None)
+    frontend = getattr(model, "frontend", None)
+    text_frontend = getattr(frontend, "text_frontend", None)
     sr = int(model.sample_rate)
     ptext = prompt_text(args.en_ref_text)
+    inner = getattr(model, "model", None)
+    hop_reset = (not args.no_hop_reset) and hasattr(inner, "token_hop_len")
 
-    state["stage"] = "synth"
-    sents = SENTENCES[: 2 if args.quick else 5]
-    if cuda:
-        torch.cuda.reset_peak_memory_stats()
-    rows = []
-    for i, text in enumerate(sents):
+    spk_id, spk_secs = "", None
+    if not args.no_spk_cache and hasattr(model, "add_zero_shot_spk"):
+        state["stage"] = "spk_cache"
+        t0 = time.perf_counter()
+        norm = frontend.text_normalize(ptext, split=False) if hasattr(frontend, "text_normalize") else ptext
+        model.add_zero_shot_spk(norm, args.en_ref, "en_ref")
+        spk_secs = time.perf_counter() - t0
+        spk_id = "en_ref"
+
+    try:
+        from cosyvoice.utils.common import set_all_random_seed
+    except ImportError:
+        set_all_random_seed = None
+
+    def synth(i: int, text: str, phase: str) -> dict:
         state["stage"] = "synth"
-        chunks, n_yields, ttfa = [], 0, None
+        if set_all_random_seed is not None:
+            set_all_random_seed(args.seed + i)
+        norm_secs = None
+        if hasattr(frontend, "text_normalize"):  # diagnostic only, outside the timed call
+            t0 = time.perf_counter()
+            frontend.text_normalize(text, split=True)
+            norm_secs = time.perf_counter() - t0
+        if hop_reset:
+            inner.token_hop_len = args.token_hop_len
+        kw = {"zero_shot_spk_id": spk_id} if spk_id else {}
+        chunks, arrivals, n_yields, ttfa = [], [], 0, None
         sync()
         t = time.perf_counter()
-        for j in model.inference_zero_shot(text, ptext, args.en_ref, stream=True):
-            sync()
+        # Chunks come back as CPU tensors (CosyVoice calls .cpu(), which waits for the GPU), so
+        # their arrival times are real; no device-wide sync inside the loop (it would also wait
+        # on the LLM thread's stream).
+        for j in model.inference_zero_shot(text, ptext, args.en_ref, stream=True, **kw):
+            now = time.perf_counter() - t
             n_yields += 1
             chunk = j["tts_speech"].reshape(-1).float().cpu()
             if chunk.numel() == 0:
                 continue
             if ttfa is None:  # time to the first chunk that actually carries audio
-                ttfa = time.perf_counter() - t
+                ttfa = now
             chunks.append(chunk)
+            arrivals.append((now, chunk.numel() / sr))
         sync()
         secs = time.perf_counter() - t
         if not chunks:
             raise RuntimeError(f"sentence {i} produced no audio ({n_yields} chunks, all empty): {text!r}")
         wav = torch.cat(chunks).numpy()
         audio = len(wav) / sr
-        name = f"en_{i:02d}.wav"
+        name = f"en_{i:02d}{'_cold' if phase == 'cold' else ''}.wav"
         state["stage"] = "save"
-        save_wav(out / "cosyvoice3" / name, wav, sr)
-        rows.append({"i": i, "text": text, "ttfa_secs": ttfa, "run_secs": secs, "audio_secs": audio,
-                     "rtf": secs / audio, "chunks": len(chunks), "empty_chunks": n_yields - len(chunks),
-                     "wav": name})
-        print(f"[cosyvoice3] {i}: TTFA {ttfa:.3f}s, {audio:.2f}s audio in {secs:.2f}s")
+        save_wav(out_dir / name, wav, sr)
+        gap = gapless_start_secs(arrivals)
+        print(f"[cosyvoice3] {phase} {i}: TTFA {ttfa:.3f}s, gapless start {gap:.3f}s, {audio:.2f}s audio "
+              f"in {secs:.2f}s, {len(chunks)} chunks")
+        return {"i": i, "phase": phase, "text": text, "ttfa_secs": ttfa, "gapless_start_secs": gap,
+                "run_secs": secs, "audio_secs": audio, "rtf": secs / audio, "chunks": len(chunks),
+                "empty_chunks": n_yields - len(chunks), "chunk_arrivals": [[round(a, 4), round(d, 4)] for a, d in arrivals],
+                "text_normalize_secs": norm_secs, "wav": name}
 
-    warm = [r["ttfa_secs"] for r in rows[1:] if r["ttfa_secs"] is not None]
+    sents = SENTENCES[: 2 if args.quick else 5]
+    if cuda:
+        torch.cuda.reset_peak_memory_stats()
+    rows = [synth(0, sents[0], "cold")]
+    rows += [synth(i, text, "warm") for i, text in enumerate(sents)]
+    warm = warm_stats(rows[1:])
     run_secs = sum(r["run_secs"] for r in rows)
     audio_secs = sum(r["audio_secs"] for r in rows)
-    return {"status": "ok", "stage": "done", **dev, "model_dir": args.model_dir, "sample_rate": sr, "load_secs": load_secs,
-            "text_frontend": text_frontend, "prompt_text": ptext, "en_ref": args.en_ref, "rows": rows,
-            "ttfa_cold_secs": rows[0]["ttfa_secs"] if rows else None,
-            "ttfa_warm_mean_secs": sum(warm) / len(warm) if warm else None,
-            "run_secs": run_secs, "audio_secs": audio_secs, "rtf": run_secs / audio_secs if audio_secs else None,
-            # torch allocations only; onnxruntime's CUDA arena is not counted.
-            "peak_vram_mb": round(torch.cuda.max_memory_allocated() / 2**20, 1) if cuda else None}
+    return {"status": "ok", "stage": "done", **dev, "tag": args.tag, "model_dir": args.model_dir,
+            "cosyvoice_commit": repo_commit(args.cosyvoice_repo), "sample_rate": sr,
+            "settings": {"fp16": args.fp16, "load_trt": args.load_trt, "load_vllm": args.load_vllm,
+                         "hop_reset": hop_reset, "token_hop_len": args.token_hop_len if hop_reset else None,
+                         "spk_cache": bool(spk_id), "seed": args.seed},
+            "load_secs": load_secs, "trt_plan": str(plan) if args.load_trt else None,
+            "trt_build_secs_in_load": (load_secs if args.load_trt and not plan_cached else None),
+            "spk_cache_secs": spk_secs, "text_frontend": text_frontend, "prompt_text": ptext, "en_ref": args.en_ref,
+            "rows": rows, "ttfa_cold_secs": rows[0]["ttfa_secs"], "gapless_start_cold_secs": rows[0]["gapless_start_secs"],
+            **warm, "run_secs": run_secs, "audio_secs": audio_secs,
+            "rtf_incl_cold": run_secs / audio_secs if audio_secs else None,
+            # torch allocations only; onnxruntime's CUDA arena, TensorRT and vLLM's own pools are not all counted.
+            "peak_vram_mb": round(torch.cuda.max_memory_allocated() / 2**20, 1) if cuda else None,
+            "peak_vram_reserved_mb": round(torch.cuda.max_memory_reserved() / 2**20, 1) if cuda else None}
 
 
 def build_parser():
@@ -204,13 +313,24 @@ def build_parser():
     ap.add_argument("--force", action="store_true", help="re-run even if results.json says ok")
     ap.add_argument("--require-cuda", action="store_true",
                     help="fail (stage validate) if CUDA is unavailable instead of timing on CPU")
+    ap.add_argument("--tag", default=None, help="write to <out>/cosyvoice3/<tag>/ (one folder per setting)")
+    ap.add_argument("--fp16", action="store_true", help="fp16 autocast for LLM and flow")
+    ap.add_argument("--load-trt", action="store_true", help="TensorRT flow-decoder estimator")
+    ap.add_argument("--load-vllm", action="store_true", help="vLLM for the LLM (venv must have vllm)")
+    ap.add_argument("--token-hop-len", type=int, default=25,
+                    help="streaming hop in speech tokens, reset before every call (25 = trained chunk size)")
+    ap.add_argument("--no-hop-reset", action="store_true",
+                    help="keep CosyVoice's growing token_hop_len across calls (upstream behaviour)")
+    ap.add_argument("--no-spk-cache", action="store_true",
+                    help="re-extract the reference clip's features on every call")
+    ap.add_argument("--seed", type=int, default=0)
     return ap
 
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     out = resolve_out(args.out, args.quick, args.exact_out)
-    res_path = out / "cosyvoice3" / "results.json"
+    res_path = out / "cosyvoice3" / (args.tag or "") / "results.json"
     if not args.force and res_path.exists():
         try:
             existing = json.loads(res_path.read_text(encoding="utf-8"))
@@ -221,7 +341,7 @@ def main(argv=None) -> int:
             return 0
     state = {"stage": "import"}
     try:
-        res = run(args, out, state)
+        res = run(args, res_path.parent, state)
     except BaseException as e:  # noqa: BLE001 - every failure must leave a diagnostic
         if isinstance(e, KeyboardInterrupt):
             raise
