@@ -32,7 +32,52 @@ def test_expand_embeddings_keeps_old_rows():
         assert torch.equal(new["other"], torch.ones(2))
 
 
+def test_bibletts_restore():
+    # Real cases from OpenSLR 129 asante-twi vs eBible twiasante.
+    v = "Ɔfrɛɛ Israel nyinaa, asahene ne asraadɔm ntuanofoɔ, atemmufoɔ, amanyɛ ne mmusua ntuanofoɔ nyinaa."
+    bt = "fr Israel nyinaa asahene ne asraad m ntuanofo atemmufo amany ne mmusua ntuanofo nyinaa"
+    assert T.bibletts_strip(v) == bt
+    verses = {("2CH", 1, 2): v, ("EZR", 1, 5): "Na Onyankopɔn kaa Lewifoɔ akoma sɛ, wɔnsane mmɛsiesie Awurade asɔredan no.",
+              ("JOH", 3, 16): "Na sɛdeɛ Onyankopɔn dɔɔ ewiase nie"}
+    assert T.restore_bible_text("2CH_001_Verse_002", bt, verses) == ("exact", v)
+    # USFM \nd ... \nd* left around "Awurade" in BibleTTS: same words plus marker tokens.
+    ezr = "Na Onyankop n kaa Lewifo akoma s w nsane mm siesie nd Awurade nd as redan no"
+    assert T.restore_bible_text("EZR_001_Verse_005", ezr, verses)[0] == "markup"
+    # A footnote or any other changed word is a mismatch; USFM book codes map to the VPL ones.
+    assert T.restore_bible_text("EZR_001_Verse_005", ezr.replace("kaa", "ka"), verses) == ("mismatch", None)
+    assert T.restore_bible_text("EZR_001_Verse_005", ezr + " f fr 1 5 ft", verses) == ("mismatch", None)
+    assert T.restore_bible_text("JHN_003_Verse_016", "Na s de Onyankop n d ewiase nie", verses)[0] == "exact"
+    assert T.restore_bible_text("GEN_001_Verse_001", "x", verses) == ("no_verse", None)
+    assert T.restore_bible_text("readme", "x", verses) == ("bad_name", None)
+    assert T.normalize("nʼani") == "n'ani"
+
+
+def test_fold_map():
+    vocab = [" ", "a", "o", "ɛ"]
+    assert T.fold_map(["ã", "õ", "ŋ"], vocab) == {"ã": "a", "õ": "o"}
+
+
+def test_init_from_checkpoint():
+    import torch
+
+    with tempfile.TemporaryDirectory() as d:
+        src, dst = Path(d, "model_backup_b.pt"), Path(d, "pretrained_init.pt")
+        ema = {T.EMBED_KEY: torch.randn(4, 2), "initted": torch.tensor(True), "step": torch.tensor(7)}
+        torch.save({"ema_model_state_dict": ema, "model_state_dict": {}, "update": 9}, src)
+        T.init_from_checkpoint(src, dst, 3)
+        out = torch.load(dst, weights_only=True)
+        assert set(out) == {"ema_model_state_dict"} and torch.equal(out["ema_model_state_dict"][T.EMBED_KEY], ema[T.EMBED_KEY])
+        try:
+            T.init_from_checkpoint(src, dst, 5)
+            raise AssertionError("vocab size mismatch not caught")
+        except SystemExit:
+            pass
+
+
 if __name__ == "__main__":
     test_vocab_growth()
+    test_bibletts_restore()
+    test_fold_map()
     test_expand_embeddings_keeps_old_rows()
+    test_init_from_checkpoint()
     print("ok")

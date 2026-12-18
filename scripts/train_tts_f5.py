@@ -69,6 +69,7 @@ LOOKALIKES = str.maketrans({
     "ε": "ɛ", "Ε": "Ɛ", "ϵ": "ɛ",          # Greek epsilon -> open e
     "ͻ": "ɔ", "ↄ": "ɔ", "Ↄ": "Ɔ", "ᴐ": "ɔ",  # reversed c / small-cap o -> open o
     "‘": "'", "’": "'", "“": '"', "”": '"',
+    "ʼ": "'",  # modifier apostrophe (n'ani etc. in the eBible Twi text)
 })
 
 
@@ -144,13 +145,115 @@ def find_pairs(root: Path):
                 yield audio, text
 
 
-def folder_rows(root: Path, args):
+# ---------------------------------------------------------------------------
+# BibleTTS text restoration. OpenSLR 129 replaced every non-ASCII character and every
+# punctuation mark with a space (so all ɛ/ɔ are gone) and left some USFM markup in. The
+# source text is Biblica's Open Contemporary Bible on eBible.org (e.g. twiasante_vpl.txt,
+# one "BOOK C:V text" line per verse). A clip gets the eBible verse only if applying the
+# BibleTTS rule to that verse gives back the clip's text word for word, allowing nothing
+# but inserted USFM marker tokens (\nd ... \nd*, table cells).
+# ---------------------------------------------------------------------------
+BIBLE_STEM = re.compile(r"^([0-9A-Z]{3})_(\d+)_Verse_(\d+)$")
+# BibleTTS names books with USFM codes; the VPL file uses BibleWorks codes for these.
+USFM_TO_VPL = {"SNG": "SOL", "EZK": "EZE", "JOL": "JOE", "NAM": "NAH", "MRK": "MAR", "JHN": "JOH",
+               "PHP": "PHI", "JAS": "JAM", "1JN": "1JO", "2JN": "2JO", "3JN": "3JO"}
+USFM_MARKER = re.compile(r"^(nd|wj|qs|tcr?\d+|thr?\d+)$")
+
+
+def bibletts_strip(text: str) -> str:
+    """The rule BibleTTS applied: non-ASCII letters and punctuation -> space, collapse spaces."""
+    return " ".join(re.sub(r"[^A-Za-z0-9 ]", " ", unicodedata.normalize("NFC", text)).split())
+
+
+def read_vpl(path: Path) -> dict:
+    verses = {}
+    for line in open(path, encoding="utf-8"):
+        m = re.match(r"^(\S+) (\d+):(\d+) (.*)$", line.rstrip("\n"))
+        if m:
+            verses[(m[1], int(m[2]), int(m[3]))] = m[4]
+    return verses
+
+
+def restore_bible_text(stem: str, bt_text: str, verses: dict) -> tuple:
+    """(tier, eBible verse or None). tier: exact | markup (same words plus marker tokens) |
+    mismatch | no_verse | bad_name. Only exact and markup return text."""
+    import difflib
+
+    m = BIBLE_STEM.match(stem)
+    if not m:
+        return "bad_name", None
+    verse = verses.get((USFM_TO_VPL.get(m[1], m[1]), int(m[2]), int(m[3])))
+    if verse is None:
+        return "no_verse", None
+    bt, want = bt_text.split(), bibletts_strip(verse).split()
+    if bt == want:
+        return "exact", verse
+    ops = difflib.SequenceMatcher(a=want, b=bt, autojunk=False).get_opcodes()
+    if all(op == "equal" or (op == "insert" and all(USFM_MARKER.match(w) for w in bt[j1:j2]))
+           for op, _, _, j1, j2 in ops):
+        return "markup", verse
+    return "mismatch", None
+
+
+def folder_rows(root: Path, args, log=None):
+    """Clips from an audio + .txt folder. With --bibletts-text-from, each clip's text is
+    replaced by its restored eBible verse; `log` collects one (stem, tier, kept) per clip."""
     import soundfile as sf
 
-    for audio, text in find_pairs(root):
+    verses = read_vpl(Path(args.bibletts_text_from)) if getattr(args, "bibletts_text_from", None) else None
+    if verses is None:
+        for audio, text in find_pairs(root):
+            dur = sf.info(str(audio)).duration
+            if args.min_sec <= dur <= args.max_sec:
+                yield audio.resolve().as_posix(), text, dur
+        return
+
+    wav_dir = Path(args.out_dir) / "wavs" / "bibletts" if args.copy_folder_audio else None
+    for audio in sorted(p for ext in ("*.flac", "*.wav") for p in root.rglob(ext)):
+        txt = audio.with_suffix(".txt")
+        if not txt.exists():
+            continue
+        stripped = " ".join(txt.read_text(encoding="utf-8").split())
+        tier, verse = restore_bible_text(audio.stem, stripped, verses)
+        if verse is not None:
+            text, keep = normalize(verse), "restored"
+            if not args.bibletts_keep_digits and re.search(r"\d", text):
+                text, keep = None, "drop_digits"  # numerals are read as Twi words in the audio
+        elif args.bibletts_unmatched == "stripped":
+            text, keep = normalize(stripped), "stripped"
+        else:
+            text, keep = None, "drop_unmatched"
         dur = sf.info(str(audio)).duration
-        if args.min_sec <= dur <= args.max_sec:
-            yield audio.resolve().as_posix(), text, dur
+        if text and not is_latin_text(text):
+            text, keep = None, "drop_non_latin"
+        if text and not args.min_sec <= dur <= args.max_sec:
+            text, keep = None, "drop_duration"
+        if log is not None:
+            log.append((audio.stem, tier, keep))
+        if not text:
+            continue
+        path = audio.resolve().as_posix()
+        if wav_dir is not None:
+            path = copy_resampled(audio, wav_dir / f"{audio.stem}.flac")
+        yield path, text, dur
+
+
+def copy_resampled(src: Path, dst: Path) -> str:
+    """24 kHz mono FLAC copy (F5's rate; a third of BibleTTS's 48 kHz size), so the
+    prepared folder is self-contained and can be moved to Drive."""
+    import soundfile as sf
+    import torch
+    import torchaudio
+
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if not dst.exists():
+        data, sr = sf.read(str(src), dtype="float32", always_2d=True)
+        wav = torch.from_numpy(data.mean(axis=1))
+        if sr != MEL["target_sample_rate"]:
+            wav = torchaudio.functional.resample(wav, sr, MEL["target_sample_rate"])
+        sf.write(f"{dst}.tmp.flac", wav.numpy(), MEL["target_sample_rate"])
+        os.replace(f"{dst}.tmp.flac", dst)
+    return dst.resolve().as_posix()
 
 
 def hf_rows(name: str, wav_dir: Path, args):
@@ -208,6 +311,16 @@ def hf_rows(name: str, wav_dir: Path, args):
 def missing_symbols(texts, vocab) -> list:
     have = set(vocab)
     return sorted({c for t in texts for c in t} - have)
+
+
+def fold_map(symbols, vocab) -> dict:
+    """symbol -> its letter without diacritics, for symbols whose stripped form is in vocab."""
+    have, out = set(vocab), {}
+    for c in symbols:
+        base = "".join(x for x in unicodedata.normalize("NFD", c) if not unicodedata.combining(x))
+        if base and base != c and all(x in have for x in base):
+            out[c] = base
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -299,7 +412,9 @@ def cmd_prepare(args):
     # Fresh VM resuming a run: restore the voice's vocab first so the vocab check below sees it.
     restore_from_backup(MODEL_DIR_F5 / args.name, Path(args.backup_dir) if args.backup_dir else None)
 
-    sources = [("folder:" + str(p), lambda p=p: folder_rows(Path(p), args), FOLDER_LICENSE)
+    args.out_dir = out_dir
+    restore_log = []  # (stem, tier, kept) per BibleTTS clip, with --bibletts-text-from
+    sources = [("folder:" + str(p), lambda p=p: folder_rows(Path(p), args, restore_log), FOLDER_LICENSE)
                for p in args.input]
     for name in args.source:
         lic = HF_SOURCES[name]["license"]
@@ -325,6 +440,33 @@ def cmd_prepare(args):
     if not rows:
         sys.exit(f"error: no usable clips between {args.min_sec}-{args.max_sec}s in any source.")
 
+    if restore_log:
+        from collections import Counter
+
+        with open(out_dir / "bibletts_restore.csv", "w", encoding="utf-8") as f:
+            f.write("stem,tier,kept\n")
+            f.writelines(f"{s},{t},{k}\n" for s, t, k in restore_log)
+        counts = {"tier": dict(Counter(t for _, t, _ in restore_log)),
+                  "kept": dict(Counter(k for *_, k in restore_log)),
+                  "text_from": str(args.bibletts_text_from),
+                  "text_license": "CC-BY-SA-4.0 (Biblica Open Contemporary Bible, eBible.org)"}
+        for s in summary:
+            if s["source"].startswith("folder:"):
+                s["bibletts_restore"] = counts
+        print(f"BibleTTS text restore: {counts['tier']} -> {counts['kept']}")
+
+    if args.vocab_from:
+        # Training continues from a checkpoint whose text embedding is sized for this vocab.
+        # F5 maps a symbol it doesn't know to index 0, the SPACE, so unseen letters would
+        # become word breaks: fold them to a known base letter (ã -> a) or stop.
+        base_vocab = read_vocab(Path(args.vocab_from))
+        fold = fold_map(missing_symbols([t for _, t, _ in rows], base_vocab), base_vocab)
+        if fold:
+            table = str.maketrans(fold)
+            n = sum(any(c in fold for c in t) for _, t, _ in rows)
+            rows = [(a, t.translate(table), d) for a, t, d in rows]
+            print(f"Folded symbols missing from {args.vocab_from}: {fold} ({n} rows)")
+
     csv_path = out_dir / "metadata.csv"
     with open(csv_path, "w", encoding="utf-8") as f:
         # F5's reader splits on "|" with no escaping, so keep it out of the text.
@@ -341,8 +483,13 @@ def cmd_prepare(args):
     # resumes (the text embedding size must match).
     voice = MODEL_DIR_F5 / args.name
     resuming = (voice / "vocab.txt").exists() and any(voice.glob("model_*.pt"))
-    vocab = read_vocab(voice / "vocab.txt" if resuming else pretrained_vocab_path())
+    if args.vocab_from:
+        vocab, resuming = read_vocab(Path(args.vocab_from)), True
+    else:
+        vocab = read_vocab(voice / "vocab.txt" if resuming else pretrained_vocab_path())
     extra = missing_symbols([t for _, t, _ in rows], vocab)
+    if args.vocab_from and extra:
+        sys.exit(f"error: symbols {extra} are not in {args.vocab_from} and could not be folded.")
     if resuming and extra:
         print(f"Keeping {voice}/vocab.txt for resume; unseen symbols {extra} map to 'unknown'.")
         extra = []
@@ -375,6 +522,22 @@ def expand_embeddings(src: str, dst: Path, n_new: int):
     save_file(sd, str(dst))
 
 
+def init_from_checkpoint(src: Path, dst: Path, n_vocab: int):
+    """Start a new run from another voice's trained weights: keep only its EMA weights (what
+    inference uses), saved as a pretrained_* file, so F5 begins at update 0 with a fresh
+    optimizer and LR schedule instead of resuming that run's finished schedule."""
+    import torch
+
+    ema = torch.load(src, map_location="cpu", weights_only=True)["ema_model_state_dict"]
+    rows = ema[EMBED_KEY].shape[0]
+    if rows != n_vocab + 1:  # F5's text embedding has one extra row (index-0 filler)
+        sys.exit(f"error: {src} has {rows} text-embedding rows; this vocab needs {n_vocab + 1}. "
+                 "Prepare with --vocab-from that voice's vocab.txt.")
+    torch.save({"ema_model_state_dict": ema}, f"{dst}.tmp")
+    os.replace(f"{dst}.tmp", dst)
+    print(f"Initialised from {src} (EMA weights, {rows} embedding rows) -> {dst}")
+
+
 def cmd_train(args):
     import torch
     from cached_path import cached_path
@@ -394,7 +557,10 @@ def cmd_train(args):
     n_new = len(vocab) - len(read_vocab(pretrained_vocab_path()))
 
     # Trainer resumes from model_last.pt, else starts from a pretrained_* file here.
-    if not any(ckpt_dir.glob("model_*.pt")) and not any(ckpt_dir.glob("pretrained_*")):
+    fresh = not any(ckpt_dir.glob("model_*.pt")) and not any(ckpt_dir.glob("pretrained_*"))
+    if fresh and args.init_from:
+        init_from_checkpoint(Path(args.init_from), ckpt_dir / "pretrained_init.pt", len(vocab))
+    elif fresh:
         src = str(cached_path(PRETRAINED_CKPT))
         dst = ckpt_dir / "pretrained_model_1250000.safetensors"
         if n_new:
@@ -520,6 +686,18 @@ def main():
     pp.add_argument("--backup-dir", help="Drive folder with this voice's backups (restores its vocab on resume)")
     pp.add_argument("--limit", type=int, default=0,
                     help="Max clips per source (0 = all); use ~200 for a smoke run")
+    pp.add_argument("--bibletts-text-from",
+                    help="eBible VPL text (e.g. twiasante_vpl.txt): give each --input BibleTTS clip its verse "
+                         "with ɛ/ɔ and punctuation restored (see restore_bible_text)")
+    pp.add_argument("--bibletts-unmatched", choices=["drop", "stripped"], default="drop",
+                    help="Clips whose verse can't be matched word for word: drop (default) or keep the stripped text")
+    pp.add_argument("--bibletts-keep-digits", action="store_true",
+                    help="Keep restored verses with numerals (default: drop; the audio reads them as Twi words)")
+    pp.add_argument("--copy-folder-audio", action="store_true",
+                    help="Write 24 kHz FLAC copies of restored BibleTTS clips into <out>/wavs (self-contained dataset)")
+    pp.add_argument("--vocab-from",
+                    help="Use this vocab.txt (e.g. the voice you will --init-from); letters missing from it are "
+                         "folded to their base letter, anything else stops prepare")
 
     tp = sub.add_parser("train", help="Fine-tune F5TTS_v1_Base")
     tp.add_argument("--name", default="twi")
@@ -541,6 +719,9 @@ def main():
                     help="EMA decay per EMA update (one every 10 updates); averages over about "
                          "10/(1-beta) updates. Default 0.999 = ~10k updates (~1 epoch of the "
                          "190 h Twi set). F5's own default, 0.9999, is ~100k.")
+    tp.add_argument("--init-from",
+                    help="Start from another voice's checkpoint (its EMA weights) at update 0 with a fresh "
+                         "optimizer/LR schedule, e.g. .../tts_f5/twi/model_backup_b.pt; needs the same vocab")
     tp.add_argument("--workers", type=int, default=4)
     tp.add_argument("--logger", choices=["wandb", "tensorboard"], default=None)
 
