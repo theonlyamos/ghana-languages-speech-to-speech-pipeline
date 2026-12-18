@@ -1,0 +1,132 @@
+{
+  "gpu": "NVIDIA L4",
+  "quick": false,
+  "seed": 0,
+  "cu_per_hour": 2.73,
+  "finished_utc": "2026-12-18T07:27:43Z",
+  "check": "f5_throughput",
+  "batch_size": 8,
+  "ref": "/usr/local/lib/python3.13/dist-packages/f5_tts/infer/examples/basic/basic_ref_en.wav",
+  "ref_source": "bundled_en_fallback",
+  "ref_source_note": "no ref.wav+ref.txt",
+  "ckpt_name": "pretrained",
+  "ckpts": [
+    ""
+  ],
+  "ckpt": "",
+  "vocab": "",
+  "fallback": false,
+  "ckpt_loaded": "pretrained:F5TTS_v1_Base",
+  "ckpt_failures": [],
+  "load_secs": 30.5,
+  "nfe": 32,
+  "use_ema": true,
+  "bucketed": true,
+  "model_dtype": "float16",
+  "versions": {
+    "python": "3.13.18",
+    "torch": "2.14.1+cu130",
+    "torchaudio": "2.11.0+cu130",
+    "f5-tts": "1.2.0"
+  },
+  "ref_frames": 499,
+  "run_secs": 122.7733032289998,
+  "audio_secs": 365.81333333333333,
+  "n_items": 64,
+  "rtf": 0.33561735464991194,
+  "audio_hours_per_gpu_hour": 2.9795837019307796,
+  "cu_per_100h_audio": 91.62353781942596,
+  "mean_batch_latency_secs": 15.346662903624974,
+  "min_dur": 2.592,
+  "max_dur": 15.008,
+  "est_cu": 0.0931,
+  "frames_padded": 70880,
+  "frames_useful": 66295,
+  "pad_waste_frac": 0.06468679458239279,
+  "ms_per_kframe": 1732.1289958944667,
+  "status": "ok",
+  "stage": "sweep",
+  "rows": [
+    {
+      "items": 8,
+      "secs": 27.788711320999937,
+      "audio_secs": 90.56,
+      "min_dur": 8.128,
+      "max_dur": 15.008,
+      "peak_vram_mb": 1580.7,
+      "frames_padded": 15256,
+      "frames_useful": 12490
+    },
+    {
+      "items": 8,
+      "secs": 17.702983604999986,
+      "audio_secs": 59.562666666666665,
+      "min_dur": 7.082666666666666,
+      "max_dur": 7.914666666666666,
+      "peak_vram_mb": 1277.1,
+      "frames_padded": 9936,
+      "frames_useful": 9584
+    },
+    {
+      "items": 8,
+      "secs": 16.401928912000017,
+      "audio_secs": 51.63733333333333,
+      "min_dur": 5.728,
+      "max_dur": 7.082666666666666,
+      "peak_vram_mb": 1242.2,
+      "frames_padded": 9312,
+      "frames_useful": 8841
+    },
+    {
+      "items": 8,
+      "secs": 13.65486095999995,
+      "audio_secs": 40.78933333333333,
+      "min_dur": 4.789333333333333,
+      "max_dur": 5.408,
+      "peak_vram_mb": 1172.6,
+      "frames_padded": 8056,
+      "frames_useful": 7824
+    },
+    {
+      "items": 8,
+      "secs": 12.941472322000095,
+      "audio_secs": 36.074666666666666,
+      "min_dur": 4.362666666666667,
+      "max_dur": 4.789333333333333,
+      "peak_vram_mb": 1148.9,
+      "frames_padded": 7592,
+      "frames_useful": 7382
+    },
+    {
+      "items": 8,
+      "secs": 11.958149814999956,
+      "audio_secs": 32.42666666666667,
+      "min_dur": 3.8506666666666667,
+      "max_dur": 4.362666666666667,
+      "peak_vram_mb": 1127.8,
+      "frames_padded": 7272,
+      "frames_useful": 7040
+    },
+    {
+      "items": 8,
+      "secs": 11.492590884999913,
+      "audio_secs": 29.952,
+      "min_dur": 3.530666666666667,
+      "max_dur": 3.8506666666666667,
+      "peak_vram_mb": 1105.9,
+      "frames_padded": 6888,
+      "frames_useful": 6808
+    },
+    {
+      "items": 8,
+      "secs": 10.832605408999939,
+      "audio_secs": 24.810666666666666,
+      "min_dur": 2.592,
+      "max_dur": 3.424,
+      "peak_vram_mb": 1087.8,
+      "frames_padded": 6568,
+      "frames_useful": 6326
+    }
+  ],
+  "peak_vram_mb": 1580.7
+}
