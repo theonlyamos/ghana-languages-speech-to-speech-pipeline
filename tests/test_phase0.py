@@ -353,13 +353,13 @@ def test_summary_merges_everything(tmp_path):
     assert [r["batch_size"] for r in res["f5_throughput"]] == [1, 2]
     assert "rows" not in res["codecs"][0] and "traceback" not in res["cosyvoice3"]
     assert res["gpu_run_secs_total"] == pytest.approx(100.0)
-    assert res["est_cu_total"] == pytest.approx(P.est_cu(100.0, 1.94))
+    assert res["est_cu_total"] == pytest.approx(P.est_cu(100.0, 2.73))
 
 
 def test_cli_parses_all_checks():
     for check in ("codecs", "lm", "f5", "summary", "all"):
         a = P.build_parser().parse_args([check, "--quick"])
-        assert a.check == check and a.cu_per_hour == 1.94
+        assert a.check == check and a.cu_per_hour == 2.73
     a = P.build_parser().parse_args(["lm"])
     assert a.lms == P.LMS_OPEN + P.LMS_GATED and a.f5_twi_dir == P.F5_TWI_DIR
 

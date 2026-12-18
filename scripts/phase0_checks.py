@@ -23,7 +23,7 @@ Reliability rules (as in mt_baseline_colab.ipynb):
     is final (not retried), "error" and "skipped_gated" units are retried.
   * JSON is strict: NaN/Infinity are written as null.
   * Each unit records run seconds (after torch.cuda.synchronize), peak VRAM, the GPU
-    name and an estimated Colab CU cost (--cu-per-hour, 1.94 for an L4).
+    name and an estimated Colab CU cost (--cu-per-hour, 2.73 for an L4).
 
 Examples:
   python scripts/phase0_checks.py all --out /content/drive/MyDrive/ghana_sts/phase0 --quick
@@ -1267,7 +1267,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--exact-out", action="store_true", help="write straight into --out (no quick/full subfolder)")
     ap.add_argument("--device", default=None, help="default: cuda if available")
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--cu-per-hour", type=float, default=1.94, help="Colab CU/h of the GPU (L4: 1.94)")
+    ap.add_argument("--cu-per-hour", type=float, default=2.73, help="Colab CU/h of the GPU (L4: 2.73)")
     ap.add_argument("--waxal-parquet", default=None, help="local copy of the WAXAL aka test parquet")
     # codecs
     ap.add_argument("--codecs", nargs="+", default=list(CODECS))
