@@ -1,0 +1,53 @@
+{
+  "n_requested": 220,
+  "n_ok": 220,
+  "n_error": 0,
+  "max_chars": 200,
+  "seed": 1,
+  "nfe": 32,
+  "batch_size": 1,
+  "ckpt_loaded": "/content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_backup_b.pt",
+  "ref_text": "Ɔfrɛɛ Israel nyinaa asahene ne asraadɔm ntuanofoɔ atemmufoɔ amanyɛ ne mmusua ntuanofoɔ nyinaa",
+  "asr": "Qlerqly/griot-nano-1 (greedy CTC)",
+  "normalizer": "compare_asr.normalize",
+  "synth": {
+    "WER": 41.77381648158971,
+    "CER": 11.3592114869798
+  },
+  "real_ceiling": {
+    "WER": 35.05260081823495,
+    "CER": 11.43526405451448
+  },
+  "by_length": {
+    "mid 80-140": {
+      "n": 64,
+      "synth": {
+        "WER": 43.07304785894207,
+        "CER": 11.96298744216788
+      },
+      "real": {
+        "WER": 36.523929471032744,
+        "CER": 12.835426305353604
+      }
+    },
+    "long >=140": {
+      "n": 156,
+      "synth": {
+        "WER": 41.381278538812786,
+        "CER": 11.178725253882325
+      },
+      "real": {
+        "WER": 34.60806697108067,
+        "CER": 11.016714742956495
+      }
+    }
+  },
+  "synth_run_secs": 580.826033985998,
+  "synth_audio_secs": 2833.088,
+  "rtf": 0.2050151756620331,
+  "synth_wall_secs": 585.1263899210003,
+  "cu_per_hour": 2.73,
+  "est_cu_synth": 0.44045974243938185,
+  "mean_trailing_silence_secs": 0.447369696969697,
+  "gpu": "NVIDIA L4"
+}

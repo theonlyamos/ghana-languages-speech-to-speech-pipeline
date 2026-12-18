@@ -1,0 +1,126 @@
+{
+ "bibletts_asante_twi (all .txt, no duration filter)": {
+  "rows": 21629,
+  "rows_without_open_vowels": 21629,
+  "share_without": 1.0,
+  "open_vowel_char_share": 0.0
+ },
+ "bibletts_examples_without": [
+  [
+   "asante-twi/dev/EZR/EZR_001_Verse_001.txt",
+   "Na Persiahene Kores afe a di kan no mu no nd Awurade nd kaa Kores akoma maa twer saa dawurob ns m yi de k ahemman yi nyi"
+  ],
+  [
+   "asante-twi/dev/EZR/EZR_001_Verse_003.txt",
+   "Mo a moy ne nkur fo nyinaa monsane nk Yerusalem w Yuda nsane nk si saa nd Awurade nd Israel Onyankop n a te Yerusalem no"
+  ],
+  [
+   "asante-twi/dev/EZR/EZR_001_Verse_004.txt",
+   "W n a w tete baabiara a Yudafo nkae fo no w no s s w ma Yudafo no dwet ne sikak k akwantuo nne ma ny mmoa ne akoma pa mu"
+  ],
+  [
+   "asante-twi/dev/EZR/EZR_001_Verse_005.txt",
+   "Na Onyankop n kaa Lewifo Yuda ne Benyamin mmusuakuo ntuanofo akoma s w nsane mmra Yerusalem mm siesie nd Awurade nd as r"
+  ],
+  [
+   "asante-twi/dev/EZR/EZR_001_Verse_006.txt",
+   "Na w n afipamfo boa maa w n dwet ne sikak k atam ne ny mmoa ma w de tuu kwan no W maa w n aky de pa bebree de kaa de fir"
+  ]
+ ],
+ "bibletts_examples_with": [],
+ "waxal_twi (TTS/twi, train+validation+test, 1-30 s)": {
+  "rows": 793,
+  "rows_without_open_vowels": 14,
+  "share_without": 0.017654476670870115,
+  "open_vowel_char_share": 0.07644008530631245
+ },
+ "waxal_twi_rows_by_split": {
+  "train": 637,
+  "validation": 82,
+  "test": 74
+ },
+ "loud_lounge": {
+  "rows": 36439,
+  "rows_without_open_vowels": 14418,
+  "share_without": 0.39567496363786053,
+  "open_vowel_char_share": 0.03269586708504532,
+  "files": [
+   "data/train-00000-of-00028.parquet",
+   "data/train-00001-of-00028.parquet",
+   "data/train-00002-of-00028.parquet",
+   "data/train-00003-of-00028.parquet",
+   "data/train-00004-of-00028.parquet",
+   "data/train-00005-of-00028.parquet",
+   "data/train-00006-of-00028.parquet",
+   "data/train-00007-of-00028.parquet",
+   "data/train-00008-of-00028.parquet",
+   "data/train-00009-of-00028.parquet",
+   "data/train-00010-of-00028.parquet",
+   "data/train-00011-of-00028.parquet",
+   "data/train-00012-of-00028.parquet",
+   "data/train-00013-of-00028.parquet",
+   "data/train-00014-of-00028.parquet",
+   "data/train-00015-of-00028.parquet",
+   "data/train-00016-of-00028.parquet",
+   "data/train-00017-of-00028.parquet",
+   "data/train-00018-of-00028.parquet",
+   "data/train-00019-of-00028.parquet",
+   "data/train-00020-of-00028.parquet",
+   "data/train-00021-of-00028.parquet",
+   "data/train-00022-of-00028.parquet",
+   "data/train-00023-of-00028.parquet",
+   "data/train-00024-of-00028.parquet",
+   "data/train-00025-of-00028.parquet",
+   "data/train-00026-of-00028.parquet",
+   "data/train-00027-of-00028.parquet",
+   "data/validation-00000-of-00001.parquet"
+  ]
+ },
+ "twi_multispeaker": {
+  "rows": 7800,
+  "rows_without_open_vowels": 86,
+  "share_without": 0.011025641025641025,
+  "open_vowel_char_share": 0.07980591047271925,
+  "files": [
+   "data/train-00000-of-00022.parquet",
+   "data/train-00001-of-00022.parquet",
+   "data/train-00002-of-00022.parquet",
+   "data/train-00003-of-00022.parquet",
+   "data/train-00004-of-00022.parquet",
+   "data/train-00005-of-00022.parquet",
+   "data/train-00006-of-00022.parquet",
+   "data/train-00007-of-00022.parquet",
+   "data/train-00008-of-00022.parquet",
+   "data/train-00009-of-00022.parquet",
+   "data/train-00010-of-00022.parquet",
+   "data/train-00011-of-00022.parquet",
+   "data/train-00012-of-00022.parquet",
+   "data/train-00013-of-00022.parquet",
+   "data/train-00014-of-00022.parquet",
+   "data/train-00015-of-00022.parquet",
+   "data/train-00016-of-00022.parquet",
+   "data/train-00017-of-00022.parquet",
+   "data/train-00018-of-00022.parquet",
+   "data/train-00019-of-00022.parquet",
+   "data/train-00020-of-00022.parquet",
+   "data/train-00021-of-00022.parquet"
+  ]
+ },
+ "waxal_asr_aka_test (eval source)": {
+  "rows": 1522,
+  "rows_without_open_vowels": 1,
+  "share_without": 0.000657030223390276,
+  "open_vowel_char_share": 0.0778697443071423
+ },
+ "intel_texts_overlap_with_waxal_tts_twi": {
+  "train": 0,
+  "validation": 0,
+  "test": 0
+ },
+ "intel_n": 220,
+ "waxal_tts_twi_rows_whose_text_is_in_asr_aka_test": {
+  "train": 0,
+  "validation": 0,
+  "test": 0
+ }
+}
