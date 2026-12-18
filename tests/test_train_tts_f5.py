@@ -49,6 +49,19 @@ def test_bibletts_restore():
     assert T.restore_bible_text("JHN_003_Verse_016", "Na s de Onyankop n d ewiase nie", verses)[0] == "exact"
     assert T.restore_bible_text("GEN_001_Verse_001", "x", verses) == ("no_verse", None)
     assert T.restore_bible_text("readme", "x", verses) == ("bad_name", None)
+    # BibleTTS kept "?" and "-" in some clips; both sides get the same strip, so still exact.
+    verses[("EZR", 5, 9)] = "Yɛbisaa ntuanofoɔ no sɛ, “Hwan na ɔmaa mo kwan sɛ monsiesie asɔredan yi?”"
+    assert T.restore_bible_text("EZR_005_Verse_009", "Y bisaa ntuanofo no s Hwan na maa mo kwan s monsiesie as redan yi?",
+                                verses)[0] == "exact"
+    verses[("EZR", 2, 59)] = "wɔfiri Tel-Mela, Tel-Harsa ne Imer"
+    assert T.restore_bible_text("EZR_002_Verse_059", "w firi Tel-Mela Tel-Harsa ne Imer", verses)[0] == "exact"
+    # BibleTTS extraction loss: first letter dropped ("na" -> "a", "mframa" -> "frama") and the
+    # one-letter remnant of "wɔ" gone. Shaped on PSA 1:4; any other change is still a mismatch.
+    verses[("PSA", 1, 4)] = "Nanso nnebɔneyɛfoɔ nte saa, wɔte sɛ ntɛtɛ a mframa bɔ guo."
+    psa = "Nanso nneb ney fo nte saa te s nt t a frama b guo"
+    assert T.restore_bible_text("PSA_001_Verse_004", psa, verses) == ("initial", verses[("PSA", 1, 4)])
+    assert T.restore_bible_text("PSA_001_Verse_004", psa.replace("frama", "rama"), verses) == ("mismatch", None)
+    assert T.restore_bible_text("PSA_001_Verse_004", psa + " Dawid Dwom", verses) == ("mismatch", None)
     assert T.normalize("nʼani") == "n'ani"
 
 

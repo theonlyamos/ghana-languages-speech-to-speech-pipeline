@@ -35,19 +35,27 @@ The 18 Dec check did not map these codes. That is the likely cause of most of it
 
 **Match rule** (`restore_bible_text`). Let `strip(v)` be the BibleTTS rule (NFC, every char outside `[A-Za-z0-9 ]`
 → space, collapse spaces). The 18 Dec check showed that this rule reproduces the 2 Chronicles 1:2 reference text
-character for character.
-- `exact`: `strip(verse) == BibleTTS text`. The clip gets the eBible verse.
-- `markup`: the BibleTTS text equals `strip(verse)` plus inserted USFM marker tokens only (`nd`, `wj`, `qs`,
-  `tc1`/`tcr2`/`th1`/`thr1`…), word for word, found by a difflib alignment with only `equal`/`insert` blocks. These
-  markers are formatting (`\nd Awurade\nd*` = small caps), not speech, so the clip gets the eBible verse.
-- `mismatch`: anything else, e.g. footnote text (`f fr 2 2 ft …`) or a changed word. **Dropped.**
+character for character. BibleTTS kept `?` and `-` in some clips, so `strip` is applied to both sides.
+- `exact`: `strip(verse) == strip(BibleTTS text)`. The clip gets the eBible verse.
+- `markup`: the same words plus inserted USFM marker tokens only (`nd`, `wj`, `qs`, `tc1`/`tcr2`/`th1`/`thr1`…),
+  found by a difflib alignment. These markers are formatting (`\nd Awurade\nd*` = small caps), not speech.
+- `initial`: as `markup`, plus BibleTTS's own extraction loss and nothing else: a word that lost its first letter
+  (`na`→`a`, `Mede`→`ede`, `mframa`→`frama`, `Ao`→`o`), or a one-letter stripped word that vanished (`wɔ`→`w`→gone,
+  `sɛ`, `bɛ`). The narrator read the printed verse, so the eBible text is the transcript. The tier is recorded per
+  clip in `bibletts_restore.csv`, so a later run can exclude it.
+- `mismatch`: anything else, e.g. footnote text (`f fr 2 2 ft …`), a section heading run on after the verse, a Psalm
+  title present in only one side, or any changed word. **Dropped.**
 - `no_verse` / `bad_name`: **dropped.**
 
-There is no fuzzy threshold. A clip is kept only if its words are provably identical, because a near match means the
-audio and the text disagree somewhere. `--bibletts-unmatched stripped` keeps unmatched clips with their stripped text,
-but that would put the bug back, so it is off. Dropping costs hours: if only the 8,951 exact matches from 18 Dec
-survived, BibleTTS would fall from 57.7 h to about 24 h. With the book-code fix and the `markup` tier, the expected
-range is 14–19 k clips. The real numbers are recorded in `bibletts_restore.csv` and `sources.json`.
+There is no fuzzy threshold: every allowed difference is one of the named patterns above. `--bibletts-unmatched
+stripped` keeps unmatched clips with their stripped text, but that would put the bug back, so it is off.
+
+**Measured on the CPU session (18 Dec, all 21,629 clips; `no_verse` = 0 after the book-code fix).** The first rule
+(no `?`/`-` handling, no `initial` tier) kept 12,578 clips (exact 9,979 + markup 2,599; 33.7 h after the numeral and
+duration filters) and rejected 9,051. Inspecting the rejects showed the `?`/`-` and lost-first-letter patterns in
+most of them. With the rule above: 20,585 clips match (exact 11,356, markup-only 3,301, the rest `initial`); about
+1,044 stay `mismatch`. The first letters lost most often are `n` (3,527), `m`, `a`, `M`, `N`; the vanished one-letter
+words are mostly `w` (`wɔ`), `W`, `s` (`sɛ`). Final counts after the numeral and duration filters are in `sources.json`.
 
 **Validation.** The round trip is part of the rule: every restored row satisfies
 `strip(verse)` = BibleTTS text, minus marker tokens. The unit tests in `tests/test_train_tts_f5.py` cover the real
@@ -180,4 +188,5 @@ Open questions only Amos can decide:
    `twi_v2/ref.txt` carry the verse's punctuation?
 3. If the partial run helps but is not finished (WER still falling), is a second 40 CU round approved?
 4. Drop rather than keep-stripped for unmatched clips (chosen: drop), and dropping numeral verses (chosen: drop):
-   confirm or reverse.
+   confirm or reverse. Also the `initial` tier (about 5,900 clips whose BibleTTS text lost first letters; kept with
+   the eBible verse): confirm, or exclude it by tier in a later run.

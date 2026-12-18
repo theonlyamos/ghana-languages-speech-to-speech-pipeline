@@ -150,8 +150,11 @@ def find_pairs(root: Path):
 # punctuation mark with a space (so all ɛ/ɔ are gone) and left some USFM markup in. The
 # source text is Biblica's Open Contemporary Bible on eBible.org (e.g. twiasante_vpl.txt,
 # one "BOOK C:V text" line per verse). A clip gets the eBible verse only if applying the
-# BibleTTS rule to that verse gives back the clip's text word for word, allowing nothing
-# but inserted USFM marker tokens (\nd ... \nd*, table cells).
+# BibleTTS rule to the verse and to the clip's text gives the same words, allowing only
+# inserted USFM marker tokens (\nd ... \nd*, table cells) and BibleTTS's own extraction
+# loss: a word that lost its first letter ("na" -> "a", "Mede" -> "ede") or a one-letter
+# word that vanished ("wɔ" -> "w" -> gone). Footnotes, headings and any other changed word
+# are a mismatch. BibleTTS kept "?" and "-" in some clips, so both sides get the same strip.
 # ---------------------------------------------------------------------------
 BIBLE_STEM = re.compile(r"^([0-9A-Z]{3})_(\d+)_Verse_(\d+)$")
 # BibleTTS names books with USFM codes; the VPL file uses BibleWorks codes for these.
@@ -176,7 +179,8 @@ def read_vpl(path: Path) -> dict:
 
 def restore_bible_text(stem: str, bt_text: str, verses: dict) -> tuple:
     """(tier, eBible verse or None). tier: exact | markup (same words plus marker tokens) |
-    mismatch | no_verse | bad_name. Only exact and markup return text."""
+    initial (also words that lost their first letter, or vanished one-letter words) |
+    mismatch | no_verse | bad_name. Only exact, markup and initial return text."""
     import difflib
 
     m = BIBLE_STEM.match(stem)
@@ -185,14 +189,23 @@ def restore_bible_text(stem: str, bt_text: str, verses: dict) -> tuple:
     verse = verses.get((USFM_TO_VPL.get(m[1], m[1]), int(m[2]), int(m[3])))
     if verse is None:
         return "no_verse", None
-    bt, want = bt_text.split(), bibletts_strip(verse).split()
+    bt, want = bibletts_strip(bt_text).split(), bibletts_strip(verse).split()
     if bt == want:
         return "exact", verse
-    ops = difflib.SequenceMatcher(a=want, b=bt, autojunk=False).get_opcodes()
-    if all(op == "equal" or (op == "insert" and all(USFM_MARKER.match(w) for w in bt[j1:j2]))
-           for op, _, _, j1, j2 in ops):
-        return "markup", verse
-    return "mismatch", None
+    kinds = set()
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(a=want, b=bt, autojunk=False).get_opcodes():
+        if op == "equal":
+            continue
+        if op == "insert" and all(USFM_MARKER.match(w) for w in bt[j1:j2]):
+            kinds.add("markup")
+        elif op == "replace" and i2 - i1 == j2 - j1 and all(
+                len(a) > 1 and a[1:] == b for a, b in zip(want[i1:i2], bt[j1:j2])):
+            kinds.add("initial")
+        elif op == "delete" and all(len(a) == 1 for a in want[i1:i2]):
+            kinds.add("initial")
+        else:
+            return "mismatch", None
+    return ("initial" if "initial" in kinds else "markup"), verse
 
 
 def folder_rows(root: Path, args, log=None):
