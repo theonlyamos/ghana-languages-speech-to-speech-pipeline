@@ -1,0 +1,14 @@
++ cd /content/f5fix
++ python -m pip -q install f5-tts jiwer
++ echo PIP_EXIT 0
+PIP_EXIT 0
++ python -
+/root/.cache/huggingface/hub/datasets--google--WaxalNLP/snapshots/bc7b22e6177b86aeb9a30f70ebc40b05fcdaf3cf/data/ASR/aka/aka-test-00000.parquet
+Fetching 27 files:   0%|          | 0/27 [00:00<?, ?it/s]Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Fetching 27 files:   4%|▎         | 1/27 [00:00<00:06,  4.18it/s]Fetching 27 files:  33%|███▎      | 9/27 [00:00<00:00, 21.06it/s]Fetching 27 files:  59%|█████▉    | 16/27 [00:00<00:00, 24.76it/s]Fetching 27 files:  85%|████████▌ | 23/27 [00:00<00:00, 25.94it/s]Fetching 27 files: 100%|██████████| 27/27 [00:04<00:00,  3.61it/s]Fetching 27 files: 100%|██████████| 27/27 [00:04<00:00,  5.64it/s]
+/root/.cache/huggingface/hub/models--Qlerqly--griot-nano-1/snapshots/651cce6946995fb851ab9d593644d27c2553af10
++ python -c 'import f5_tts, torch, torchaudio; print('\''f5 ok'\'', torch.__version__, torchaudio.__version__)'
+f5 ok 2.14.1+cu130 2.11.0+cu130
++ mkdir -p /content/f5fix/out_speed
++ echo SETUP_DONE
+SETUP_DONE

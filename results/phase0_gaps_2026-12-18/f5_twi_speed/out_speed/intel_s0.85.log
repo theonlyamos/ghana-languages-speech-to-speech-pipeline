@@ -1,0 +1,29 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[intel] 1181 candidate rows (20..200 chars, not in sweep)
+/usr/local/lib/python3.13/dist-packages/pydub/utils.py:300: SyntaxWarning: invalid escape sequence '\('
+  m = re.match('([su]([0-9]{1,2})p?) \(([0-9]{1,2}) bit\)$', token)
+/usr/local/lib/python3.13/dist-packages/pydub/utils.py:301: SyntaxWarning: invalid escape sequence '\('
+  m2 = re.match('([su]([0-9]{1,2})p?)( \(default\))?$', token)
+/usr/local/lib/python3.13/dist-packages/pydub/utils.py:310: SyntaxWarning: invalid escape sequence '\('
+  elif re.match('(flt)p?( \(default\))?$', token):
+/usr/local/lib/python3.13/dist-packages/pydub/utils.py:314: SyntaxWarning: invalid escape sequence '\('
+  elif re.match('(dbl)p?( \(default\))?$', token):
+/usr/local/lib/python3.13/dist-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+Download Vocos from huggingface charactr/vocos-mel-24khz
+
+vocab :  /content/phase0_f5_twi/vocab.txt
+token :  custom
+model :  /content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_backup_b.pt 
+
+[intel] loaded /content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_backup_b.pt, ref 8.0 s: 'Ɔfrɛɛ Israel nyinaa asahene ne asraadɔm ntuanofoɔ atemmufoɔ amanyɛ ne mmusua ntuanofoɔ nyinaa', speed 0.85
+[intel] synth 1/220
+[intel] synth 26/220
+[intel] synth 51/220
+[intel] synth 76/220
+[intel] synth 101/220
+[intel] synth 126/220
+[intel] synth 151/220
+[intel] synth 176/220
+[intel] synth 201/220
+[intel] DONE {"n_ok": 220, "synth": {"WER": 42.16832261835184, "CER": 11.584327086882453}, "real_ceiling": {"WER": 35.05260081823495, "CER": 11.43526405451448}, "rtf": 0.19528266184026352}
