@@ -1,0 +1,49 @@
+1797581227.6 START sweep twi bucketed
+1797581229.5 [phase0] f5 | NVIDIA L4 | -> /content/f5fix/out_L4twi
+1797581230.1 Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+1797581231.8 /usr/local/lib/python3.13/dist-packages/pydub/utils.py:300: SyntaxWarning: invalid escape sequence '\('
+1797581231.8   m = re.match('([su]([0-9]{1,2})p?) \(([0-9]{1,2}) bit\)$', token)
+1797581231.8 /usr/local/lib/python3.13/dist-packages/pydub/utils.py:301: SyntaxWarning: invalid escape sequence '\('
+1797581231.8   m2 = re.match('([su]([0-9]{1,2})p?)( \(default\))?$', token)
+1797581231.8 /usr/local/lib/python3.13/dist-packages/pydub/utils.py:310: SyntaxWarning: invalid escape sequence '\('
+1797581231.8   elif re.match('(flt)p?( \(default\))?$', token):
+1797581231.8 /usr/local/lib/python3.13/dist-packages/pydub/utils.py:314: SyntaxWarning: invalid escape sequence '\('
+1797581231.8   elif re.match('(dbl)p?( \(default\))?$', token):
+1797581242.6 /usr/local/lib/python3.13/dist-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+1797581242.6   warnings.warn(
+1797581245.3 Download Vocos from huggingface charactr/vocos-mel-24khz
+1797581249.4 
+1797581249.4 vocab :  /content/phase0_f5_twi/vocab.txt
+1797581249.4 token :  custom
+1797581249.4 model :  /content/twi_local/model_backup_b.pt 
+1797581249.4 
+1797581358.1 [f5] twi B=1: ok RTF 0.311, 3.2 audio-h/GPU-h, peak 828 MB
+1797581463.1 [f5] twi B=2: ok RTF 0.328, 3.0 audio-h/GPU-h, peak 940 MB
+1797581586.8 [f5] twi B=4: ok RTF 0.387, 2.6 audio-h/GPU-h, peak 1163 MB
+1797581731.2 [f5] twi B=8: ok RTF 0.452, 2.2 audio-h/GPU-h, peak 1616 MB
+1797581752.3 [f5] twi EN->Twi: ok, 1 clips -> /content/f5fix/out_L4twi/f5/en_to_twi
+1797581755.8 EXIT 0 sweep twi bucketed
+1797581755.9 START intel twi
+1797581757.4 Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+1797581757.7 [intel] 1181 candidate rows (20..200 chars, not in sweep)
+1797581768.1 /usr/local/lib/python3.13/dist-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+1797581768.1   warnings.warn(
+1797581769.6 Download Vocos from huggingface charactr/vocos-mel-24khz
+1797581770.5 
+1797581770.5 vocab :  /content/phase0_f5_twi/vocab.txt
+1797581770.5 token :  custom
+1797581770.5 model :  /content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_backup_b.pt 
+1797581770.5 
+1797581778.8 [intel] loaded /content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_backup_b.pt, ref 8.0 s: 'fr Israel nyinaa asahene ne asraad m ntuanofo atemmufo amany ne mmusua ntuanofo nyinaa'
+1797581787.6 [intel] synth 1/220
+1797581862.3 [intel] synth 26/220
+1797581938.6 [intel] synth 51/220
+1797582015.2 [intel] synth 76/220
+1797582093.1 [intel] synth 101/220
+1797582170.0 [intel] synth 126/220
+1797582248.0 [intel] synth 151/220
+1797582324.2 [intel] synth 176/220
+1797582401.5 [intel] synth 201/220
+1797582496.7 [intel] DONE {"n_ok": 220, "synth": {"WER": 40.99941554646406, "CER": 11.201022146507666}, "real_ceiling": {"WER": 35.05260081823495, "CER": 11.43526405451448}, "rtf": 0.20271336957181124}
+1797582498.9 EXIT 0 intel twi
+1797582499.0 ALLDONE
