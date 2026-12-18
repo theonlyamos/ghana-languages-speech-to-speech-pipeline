@@ -1,0 +1,403 @@
+HF_TOKEN: not set (gated LLMs will be recorded as skipped_gated)
+Drive mounted: False | results -> /content/drive/MyDrive/ghana_sts/phase0/full | repo -> /content/ghana_sts
+$ git clone -q --depth 1 -b main https://github.com/theonlyamos/ghana-languages-speech-to-speech-pipeline /content/ghana_sts
+$ /usr/bin/python3 -m pip -q install jiwer
+GPU: NVIDIA L4 | torch 2.14.1+cu130 | python /usr/bin/python3
+$ /usr/bin/python3 scripts/compare_asr.py --langs aka --n 200 --out /content/drive/MyDrive/ghana_sts/phase0/full/asr/asr_comparison --resume
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[data] aka: 200 clips, 65.9 min (26s); looked at 200 rows, skipped 0 empty refs, 0 undecodable, 0 outside 0.5-30 s
+
+Fetching 27 files:   0%|          | 0/27 [00:00<?, ?it/s]
+Fetching 27 files: 100%|██████████| 27/27 [00:04<00:00,  5.99it/s]
+[model] griot-nano-1 on cuda
+  0/200 aka | maame bi koto hɔ maame no ahyehyɛ akaa wɔ ne nsa benkum so na maame no
+  50/200 aka | mpanimfoɔ nhyiamu na nnipa tuturo a wɔgyina hɔ rehwɛ retie nea amanfoɔ
+  100/200 aka | nnipa pii wɔ dan bi mu wɔn nyinaa kotokoto hɔ dodoɔ no ara hyɛ kyɛ fit
+  150/200 aka | nnipa wɔ gua so retɔn ade maame oboroni bi a ɔhyɛ atade fitakita ne ko
+
+Loading weights:   0%|          | 0/1096 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 1096/1096 [00:00<00:00, 5477.65it/s]
+[model] mms-1b-all on cuda
+  0/200 aka | maame bi koto hɔ maame no ahyehyɛ ankaa wɔ ne nsa benko nso na maame n
+  50/200 aka | mpanimfoɔ enhyiemu na nipatitru a wɔn agyina hɔ aɛhwɛ etie nea amamfoɔ
+  100/200 aka | enipa pii ɛwɔ ɛdan bi mu wɔn nyinaa kotokoto hɔ dodorɔ na ahyɛ akye fi
+  150/200 aka | nnipa wa gua so reton ade mame oboronibi a ɔhyɛ atade fita kitane koto
+       model lang  clips   WER   CER  sec_per_clip  rtf  errors
+griot-nano-1  aka    200 35.06 11.87          0.04 0.00       0
+  mms-1b-all  aka    200 56.97 19.35          0.30 0.01       0
+$ /usr/bin/python3 scripts/phase0_checks.py lm --out /content/drive/MyDrive/ghana_sts/phase0 --cu-per-hour 2.73
+[phase0] lm | NVIDIA L4 | -> /content/drive/MyDrive/ghana_sts/phase0/full
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[lm] 300 Twi texts, 53218 UTF-8 bytes, 9985 words
+
+Loading weights:   0%|          | 0/310 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 310/310 [00:00<00:00, 4352.50it/s]
+[lm] Qwen/Qwen3-0.6B-Base: ok bpb 3.370, 2.37 tok/word
+
+Loading weights:   0%|          | 0/310 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 310/310 [00:00<00:00, 5061.03it/s]
+[lm] Qwen/Qwen3-1.7B-Base: ok bpb 3.195, 2.37 tok/word
+
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 338/338 [00:00<00:00, 6082.33it/s]
+[lm] Qwen/Qwen2.5-1.5B: ok bpb 3.173, 2.37 tok/word
+[lm] meta-llama/Llama-3.2-1B: skipped_gated
+[lm] meta-llama/Llama-3.2-1B-Instruct: skipped_gated
+[lm] google/gemma-3-1b-pt: skipped_gated
+$ /usr/bin/python3 -m pip -q install 'nemo_toolkit[tts]'
+$ /usr/bin/python3 -m pip -q install pesq pystoi
+$ /usr/bin/python3 -c 'import torch, transformers; print('"'"'torch'"'"', torch.__version__, '"'"'| transformers'"'"', transformers.__version__)'
+torch 2.14.1+cu130 | transformers 5.24.1
+$ /usr/bin/python3 scripts/phase0_checks.py codecs --out /content/drive/MyDrive/ghana_sts/phase0 --cu-per-hour 2.73
+[phase0] codecs | NVIDIA L4 | -> /content/drive/MyDrive/ghana_sts/phase0/full
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[codecs] 20 WAXAL Akan clips, 395 s
+[NeMo W 2026-12-17 23:54:42 modelPT:177] If you intend to do training or fine-tuning, please call the ModelPT.setup_training_data() method and provide a valid configuration file to setup the train data loader.
+    Train config : 
+    dataset:
+      dataset_type: tarred_vocoder
+      dataset_args:
+        dataset_meta:
+          mls_english:
+            manifest_path: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/mls_english/filtered_22khz/tarred_audio/train_manifest.json
+            tar_filepath: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/mls_english/filtered_22khz/tarred_audio/audio_{0..1999}.tar
+          cv:
+            manifest_path: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/commonvoice13/22khz/tarred_audio/train_manifest.json
+            tar_filepath: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/commonvoice13/22khz/tarred_audio/audio_{0..279}.tar
+        sample_rate: 22050
+        n_samples: 24696
+        min_duration: 0.4
+        max_duration: null
+        shard_strategy: replicate
+        sample_type: weighted_random
+        sample_args:
+          batch_size: 32
+          steps_per_epoch: 1000
+          dataset_weights:
+          - 0.75
+          - 0.25
+        shuffle_n: 10000
+    dataloader_params:
+      batch_size: 32
+      drop_last: true
+      num_workers: 4
+    
+[NeMo W 2026-12-17 23:54:42 modelPT:184] If you intend to do validation, please call the ModelPT.setup_validation_data() or ModelPT.setup_multiple_validation_data() method and provide a valid configuration file to setup the validation data loader(s). 
+    Validation config : 
+    dataset:
+      dataset_type: vocoder
+      dataset_args:
+        sample_rate: 22050
+        n_samples: null
+        min_duration: null
+        max_duration: null
+        trunc_duration: 10.0
+        dataset_meta:
+          mls_english:
+            manifest_path: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/mls_english/filtered_22khz/val_manifest_unseen.json
+            audio_dir: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/mls_english/filtered_22khz/audio_22khz
+          cv:
+            manifest_path: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/commonvoice13/22khz/val_manifest.json
+            audio_dir: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/commonvoice13/22khz/audio_22khz
+    dataloader_params:
+      batch_size: 4
+      num_workers: 2
+    
+[NeMo I 2026-12-17 23:54:42 audio_codec:106] Codebook dropout rate: 0.0
+[NeMo I 2026-12-17 23:54:42 audio_codec:115] Vector quantizer does not support commit loss.
+
+Loading weights:   0%|          | 0/248 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 248/248 [00:00<00:00, 23362.92it/s]
+[NeMo I 2026-12-17 23:55:04 save_restore_connector:312] Model AudioCodecModel was successfully restored from /root/.cache/huggingface/hub/models--nvidia--nemo-nano-codec-22khz-0.6kbps-12.5fps/snapshots/5c8e22ed763c14d81337fbe6ca74062f3d10f7e5/nemo-nano-codec-22khz-0.6kbps-12.5fps.nemo.
+[codecs] nvidia/nemo-nano-codec-22khz-0.6kbps-12.5fps: ok SI-SNR -6.66 dB, F0 corr 0.934
+[NeMo W 2026-12-17 23:57:16 modelPT:177] If you intend to do training or fine-tuning, please call the ModelPT.setup_training_data() method and provide a valid configuration file to setup the train data loader.
+    Train config : 
+    dataset:
+      dataset_type: tarred_vocoder
+      dataset_args:
+        dataset_meta:
+          mls_english:
+            manifest_path: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/mls_english/filtered_22khz/tarred_audio/train_manifest.json
+            tar_filepath: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/mls_english/filtered_22khz/tarred_audio/audio_{0..1999}.tar
+          cv:
+            manifest_path: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/commonvoice13/22khz/tarred_audio/train_manifest.json
+            tar_filepath: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/commonvoice13/22khz/tarred_audio/audio_{0..279}.tar
+        sample_rate: 22050
+        n_samples: 24576
+        min_duration: 0.4
+        max_duration: null
+        shard_strategy: replicate
+        sample_type: weighted_random
+        sample_args:
+          batch_size: 32
+          steps_per_epoch: 1000
+          dataset_weights:
+          - 0.75
+          - 0.25
+        shuffle_n: 10000
+    dataloader_params:
+      batch_size: 32
+      drop_last: true
+      num_workers: 4
+    
+[NeMo W 2026-12-17 23:57:16 modelPT:184] If you intend to do validation, please call the ModelPT.setup_validation_data() or ModelPT.setup_multiple_validation_data() method and provide a valid configuration file to setup the validation data loader(s). 
+    Validation config : 
+    dataset:
+      dataset_type: vocoder
+      dataset_args:
+        sample_rate: 22050
+        n_samples: null
+        min_duration: null
+        max_duration: null
+        trunc_duration: 10.0
+        dataset_meta:
+          mls_english:
+            manifest_path: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/mls_english/filtered_22khz/val_manifest_unseen.json
+            audio_dir: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/mls_english/filtered_22khz/audio_22khz
+          cv:
+            manifest_path: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/commonvoice13/22khz/val_manifest.json
+            audio_dir: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/commonvoice13/22khz/audio_22khz
+    dataloader_params:
+      batch_size: 4
+      num_workers: 2
+    
+[NeMo I 2026-12-17 23:57:16 audio_codec:106] Codebook dropout rate: 0.0
+[NeMo I 2026-12-17 23:57:16 audio_codec:115] Vector quantizer does not support commit loss.
+
+Loading weights:   0%|          | 0/248 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 248/248 [00:00<00:00, 15014.90it/s]
+[NeMo I 2026-12-17 23:57:20 audio_codec:240] Speaker encoder loaded and frozen !!
+[NeMo I 2026-12-17 23:57:21 save_restore_connector:312] Model AudioCodecModel was successfully restored from /root/.cache/huggingface/hub/models--nvidia--nemo-nano-codec-22khz-1.89kbps-21.5fps/snapshots/fc00890b604aa2de298d2641ffc6c5f6caf8c4d7/nemo-nano-codec-22khz-1.89kbps-21.5fps.nemo.
+[codecs] nvidia/nemo-nano-codec-22khz-1.89kbps-21.5fps: ok SI-SNR 5.41 dB, F0 corr 0.936
+
+Loading weights:   0%|          | 0/350 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 350/350 [00:00<00:00, 6263.68it/s]
+[codecs] kyutai/mimi: ok SI-SNR 3.94 dB, F0 corr 0.919
+$ /usr/bin/python3 -m pip -q install f5-tts
+ERROR: pip's dependency resolver does not currently take into account all the packages that are installed. This behaviour is the source of the following dependency conflicts.
+nemo-toolkit 3.1.0 requires filelock>=4.2.1, but you have filelock 3.32.7 which is incompatible.
+$ /usr/bin/python3 -c 'import torch, torchaudio; print('"'"'torch'"'"', torch.__version__, '"'"'| torchaudio'"'"', torchaudio.__version__)'
+torch 2.14.1+cu130 | torchaudio 2.11.0+cu130
+$ /usr/bin/python3 -c 'import torchcodec; print('"'"'torchcodec'"'"', torchcodec.__version__)'
+torchcodec 0.17.0+cu130
+$ /usr/bin/python3 scripts/phase0_checks.py f5 --out /content/drive/MyDrive/ghana_sts/phase0 --cu-per-hour 2.73 --f5-twi-dir /content/drive/MyDrive/ghana_f5/models/tts_f5/twi --f5-ckpts twi
+[phase0] f5 | NVIDIA L4 | -> /content/drive/MyDrive/ghana_sts/phase0/full
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+/usr/local/lib/python3.13/dist-packages/pydub/utils.py:300: SyntaxWarning: invalid escape sequence '\('
+  m = re.match('([su]([0-9]{1,2})p?) \(([0-9]{1,2}) bit\)$', token)
+/usr/local/lib/python3.13/dist-packages/pydub/utils.py:301: SyntaxWarning: invalid escape sequence '\('
+  m2 = re.match('([su]([0-9]{1,2})p?)( \(default\))?$', token)
+/usr/local/lib/python3.13/dist-packages/pydub/utils.py:310: SyntaxWarning: invalid escape sequence '\('
+  elif re.match('(flt)p?( \(default\))?$', token):
+/usr/local/lib/python3.13/dist-packages/pydub/utils.py:314: SyntaxWarning: invalid escape sequence '\('
+  elif re.match('(dbl)p?( \(default\))?$', token):
+/usr/local/lib/python3.13/dist-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+Download Vocos from huggingface charactr/vocos-mel-24khz
+
+vocab :  /content/phase0_f5_twi/vocab.txt
+token :  custom
+model :  /content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_backup_b.pt 
+
+[f5] twi B=1: ok RTF 0.357, 2.8 audio-h/GPU-h, peak 808 MB
+[f5] twi B=2: ok RTF 0.403, 2.5 audio-h/GPU-h, peak 901 MB
+[f5] twi B=4: ok RTF 0.523, 1.9 audio-h/GPU-h, peak 1090 MB
+[f5] twi B=8: ok RTF 0.633, 1.6 audio-h/GPU-h, peak 1462 MB
+[f5] twi B=16: ok RTF 0.695, 1.4 audio-h/GPU-h, peak 2209 MB
+[f5] twi EN->Twi: ok, 10 clips -> /content/drive/MyDrive/ghana_sts/phase0/full/f5/en_to_twi
+$ apt-get -qq install -y sox libsox-dev > /dev/null
+$ /usr/bin/python3 -m pip -q install uv
+$ git clone -q --recursive https://github.com/FunAudioLLM/CosyVoice /content/CosyVoice
+$ /usr/bin/python3 -m uv venv -q -p 3.10 /content/cv3venv
+$ /content/cv3venv/bin/python -c 'import sys; print(sys.version); sys.exit(0 if sys.version_info[:2] == (3, 10) else 1)'
+3.10.22 (main, Oct  9 2026, 15:21:30) [Clang 22.1.3 ]
+$ /usr/bin/python3 -m uv pip install -q -p /content/cv3venv/bin/python torch==2.3.1 torchaudio==2.3.1 --index-url https://download.pytorch.org/whl/cu121
+$ /usr/bin/python3 -m uv pip install -q -p /content/cv3venv/bin/python --index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cu121 -b /content/cv3_build_constraints.txt --override /content/cv3_overrides.txt -r /content/CosyVoice/requirements.txt transformers==4.51.3 onnxruntime-gpu==1.18.0 torch==2.3.1 torchaudio==2.3.1 soundfile huggingface_hub 'setuptools<81'
+$ /content/cv3venv/bin/python -c 'from huggingface_hub import snapshot_download; snapshot_download('"'"'FunAudioLLM/Fun-CosyVoice3-0.5B-2512'"'"', local_dir='"'"'/content/Fun-CosyVoice3-0.5B-2512'"'"')'
+
+Fetching 20 files:   0%|          | 0/20 [00:00<?, ?it/s]
+Fetching 20 files:  65%|██████▌   | 13/20 [00:10<00:05,  1.30it/s]
+Fetching 20 files:  70%|███████   | 14/20 [00:10<00:04,  1.28it/s]
+Fetching 20 files: 100%|██████████| 20/20 [00:27<00:00,  1.36s/it]
+$ /content/cv3venv/bin/python scripts/phase0_cosyvoice3.py --cosyvoice-repo /content/CosyVoice --model-dir /content/Fun-CosyVoice3-0.5B-2512 --out /content/drive/MyDrive/ghana_sts/phase0 --require-cuda --en-ref /content/drive/MyDrive/ghana_sts/phase0/full/cosyvoice3/basic_ref_en.wav --en-ref-text 'Some call me nature, others call me mother nature.'
+[2026-12-18 00:09:36,717] [INFO] [real_accelerator.py:203:get_accelerator] Setting ds_accelerator to cuda (auto detect)
+df: /root/.triton/autotune: No such file or directory
+Sliding Window Attention is enabled but not implemented for `sdpa`; unexpected results may be encountered.
+/content/cv3venv/lib/python3.10/site-packages/lightning/fabric/__init__.py:41: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+2026-12-18 00:09:49,826 INFO input frame rate=25
+/content/cv3venv/lib/python3.10/site-packages/torch/nn/utils/weight_norm.py:28: UserWarning: torch.nn.utils.weight_norm is deprecated in favor of torch.nn.utils.parametrizations.weight_norm.
+  warnings.warn("torch.nn.utils.weight_norm is deprecated in favor of torch.nn.utils.parametrizations.weight_norm.")
+[0;93m2026-12-18 00:09:53.477950556 [W:onnxruntime:, transformer_memcpy.cc:74 ApplyImpl] 14 Memcpy nodes are added to the graph main_graph for CUDAExecutionProvider. It might have negative impact on performance (including unable to run CUDA graph). Set session_options.log_severity_level=1 to see the detail logs before this message.[m
+[0;93m2026-12-18 00:09:53.487554609 [W:onnxruntime:, session_state.cc:1166 VerifyEachNodeIsAssignedToAnEp] Some nodes were not assigned to the preferred execution providers which may or may not have an negative impact on performance. e.g. ORT explicitly assigns shape related ops to CPU to improve perf.[m
+[0;93m2026-12-18 00:09:53.487578419 [W:onnxruntime:, session_state.cc:1168 VerifyEachNodeIsAssignedToAnEp] Rerunning with verbose output on a non-minimal build will show node assignments.[m
+2026-12-18 00:09:54,160 INFO use wetext frontend
+
+  0%|          | 0/1 [00:00<?, ?it/s]2026-12-18 00:10:01,955 INFO synthesis text Good morning, and welcome to the interpreter test.
+2026-12-18 00:10:05,554 INFO yield speech len 1.52, rtf 2.3672423864665784
+2026-12-18 00:10:07,095 INFO yield speech len 2.0, rtf 0.7704284191131592
+2026-12-18 00:10:07,935 INFO yield speech len 1.0, rtf 0.8401215076446533
+
+100%|██████████| 1/1 [00:09<00:00,  9.85s/it]
+[cosyvoice3] 0: TTFA 7.703s, 4.52s audio in 10.09s
+
+  0%|          | 0/1 [00:00<?, ?it/s]2026-12-18 00:10:08,066 INFO synthesis text Please tell me where the nearest clinic is located.
+2026-12-18 00:10:12,001 INFO yield speech len 4.2, rtf 0.9369682130359468
+
+100%|██████████| 1/1 [00:04<00:00,  4.05s/it]
+[cosyvoice3] 1: TTFA 4.047s, 4.20s audio in 4.05s
+
+  0%|          | 0/1 [00:00<?, ?it/s]2026-12-18 00:10:12,130 INFO synthesis text The market opens early on Saturday, so we should leave before seven.
+2026-12-18 00:10:17,721 INFO yield speech len 6.36, rtf 0.8791204143620137
+
+100%|██████████| 1/1 [00:05<00:00,  5.70s/it]
+[cosyvoice3] 2: TTFA 5.703s, 6.36s audio in 5.71s
+
+  0%|          | 0/1 [00:00<?, ?it/s]2026-12-18 00:10:17,852 INFO synthesis text I would like to send some money to my mother in Kumasi.
+2026-12-18 00:10:21,567 INFO yield speech len 4.2, rtf 0.8845283871605283
+
+100%|██████████| 1/1 [00:03<00:00,  3.83s/it]
+[cosyvoice3] 3: TTFA 3.827s, 4.20s audio in 3.83s
+
+  0%|          | 0/1 [00:00<?, ?it/s]2026-12-18 00:10:21,697 INFO synthesis text Thank you for waiting; your appointment is confirmed for tomorrow afternoon.
+2026-12-18 00:10:27,760 INFO yield speech len 6.52, rtf 0.9298912586610011
+2026-12-18 00:10:29,055 INFO yield speech len 1.28, rtf 1.0115770623087883
+
+100%|██████████| 1/1 [00:07<00:00,  7.47s/it]
+[cosyvoice3] 4: TTFA 6.176s, 7.80s audio in 7.48s
+[cosyvoice3] ok -> /content/drive/MyDrive/ghana_sts/phase0/full/cosyvoice3/results.json
+2026-12-18 00:10:29,109 DEBUG Attempting to acquire lock 132878311888240 on /root/.triton/autotune/Fp16Matmul_2d_kernel.pickle.lock
+2026-12-18 00:10:29,110 DEBUG Lock 132878311888240 acquired on /root/.triton/autotune/Fp16Matmul_2d_kernel.pickle.lock
+2026-12-18 00:10:29,110 DEBUG Attempting to release lock 132878311888240 on /root/.triton/autotune/Fp16Matmul_2d_kernel.pickle.lock
+2026-12-18 00:10:29,110 DEBUG Lock 132878311888240 released on /root/.triton/autotune/Fp16Matmul_2d_kernel.pickle.lock
+2026-12-18 00:10:29,113 DEBUG Attempting to acquire lock 132878311888432 on /root/.triton/autotune/Fp16Matmul_4d_kernel.pickle.lock
+2026-12-18 00:10:29,113 DEBUG Lock 132878311888432 acquired on /root/.triton/autotune/Fp16Matmul_4d_kernel.pickle.lock
+2026-12-18 00:10:29,113 DEBUG Attempting to release lock 132878311888432 on /root/.triton/autotune/Fp16Matmul_4d_kernel.pickle.lock
+2026-12-18 00:10:29,114 DEBUG Lock 132878311888432 released on /root/.triton/autotune/Fp16Matmul_4d_kernel.pickle.lock
+{
+  "status": "ok",
+  "stage": "done",
+  "returncode": null,
+  "error": null,
+  "device": "cuda",
+  "gpu_name": "NVIDIA L4",
+  "is_l4": true,
+  "ttfa_cold_secs": 7.70301548600014,
+  "ttfa_warm_mean_secs": 4.938175718750074,
+  "rtf": 1.150696346159526,
+  "peak_vram_mb": 3428.5
+}
+$ /usr/bin/python3 scripts/phase0_checks.py summary --out /content/drive/MyDrive/ghana_sts/phase0 --cu-per-hour 2.73
+[phase0] summary | NVIDIA L4 | -> /content/drive/MyDrive/ghana_sts/phase0/full
+# Phase 0 full-duplex checks
+
+Results folder: `/content/drive/MyDrive/ghana_sts/phase0/full`
+
+## ASR (scripts/compare_asr.py, WAXAL Akan test)
+
+| model | lang | clips | WER | CER | rtf | errors |
+|---|---|---|---|---|---|---|
+| griot-nano-1 | aka | 200.000 | 35.065 | 11.867 | 0.002 | 0.000 |
+| mms-1b-all | aka | 200.000 | 56.966 | 19.351 | 0.015 | 0.000 |
+
+## Codecs (encode -> decode, metrics at 16 kHz)
+
+| model | status | n_clips | mean_codebooks | mean_frames_per_sec | mean_len_delta_secs | mean_overlap_ratio | mean_si_snr_db | mean_log_mel_l1 | mean_f0_corr | mean_f0_rmse_cents | mean_f0_vde | mean_pesq_wb | mean_stoi | mean_enc_rtf | mean_dec_rtf | peak_vram_mb |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| kyutai/mimi | ok | 20 | 8.000 | 12.522 | 0.000 | 1.000 | 3.935 | 0.705 | 0.919 | 99.743 | 0.132 | 2.025 | 0.810 | 0.002 | 0.002 | 965.200 |
+| nvidia/nemo-nano-codec-22khz-0.6kbps-12.5fps | ok | 20 | 4.000 | 12.522 | 0.034 | 1.000 | -6.660 | 0.691 | 0.934 | 117.607 | 0.191 | 1.866 | 0.778 | 0.006 | 0.010 | 1517.300 |
+| nvidia/nemo-nano-codec-22khz-1.89kbps-21.5fps | ok | 20 | 8.000 | 21.548 | 0.014 | 1.000 | 5.409 | 0.516 | 0.936 | 99.032 | 0.128 | 2.643 | 0.877 | 0.008 | 0.012 | 1595.100 |
+
+## 0.6–1.7B LLMs on WAXAL Akan/Twi text (base models + Llama-3.2-1B-Instruct, the F-Actor reference)
+
+bits_per_byte = total NLL (nats) / (UTF-8 bytes x ln 2) over every token (sliding windows); comparable across tokenizers. token_ppl is not. unscored_first_tokens > 0 means the tokenizer has no BOS/EOS, so each text's first token was not scored.
+
+| model | status | tokens_per_word | tokens_per_byte | bits_per_byte | word_ppl | token_ppl | unscored_first_tokens | peak_vram_mb | run_secs |
+|---|---|---|---|---|---|---|---|---|---|
+| Qwen/Qwen2.5-1.5B | ok | 2.371 | 0.445 | 3.173 | 123153.242 | 140.370 | 0 | 6343.700 | 2.327 |
+| Qwen/Qwen3-0.6B-Base | ok | 2.371 | 0.445 | 3.370 | 255138.645 | 190.857 | 0 | 4535.100 | 1.862 |
+| Qwen/Qwen3-1.7B-Base | ok | 2.371 | 0.445 | 3.195 | 133461.192 | 145.211 | 0 | 6680.400 | 2.581 |
+| google/gemma-3-1b-pt | skipped_gated | - | - | - | - | - | - | - | - |
+| meta-llama/Llama-3.2-1B-Instruct | skipped_gated | - | - | - | - | - | - | - | - |
+| meta-llama/Llama-3.2-1B | skipped_gated | - | - | - | - | - | - | - | - |
+
+## F5-TTS batched throughput
+
+| ckpt_name | fallback | ckpt_loaded | ref_source | batch_size | status | stage | nfe | rtf | audio_hours_per_gpu_hour | cu_per_100h_audio | mean_batch_latency_secs | peak_vram_mb |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| twi | False | /content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_backup_b.pt | twi_dir | 1 | ok | sweep | 32 | 0.357 | 2.798 | 97.579 | 1.530 | 808.100 |
+| twi | False | /content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_backup_b.pt | twi_dir | 2 | ok | sweep | 32 | 0.403 | 2.482 | 109.987 | 3.449 | 901.300 |
+| twi | False | /content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_backup_b.pt | twi_dir | 4 | ok | sweep | 32 | 0.523 | 1.913 | 142.697 | 8.949 | 1090.000 |
+| twi | False | /content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_backup_b.pt | twi_dir | 8 | ok | sweep | 32 | 0.633 | 1.581 | 172.724 | 21.663 | 1461.700 |
+| twi | False | /content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_backup_b.pt | twi_dir | 16 | ok | sweep | 32 | 0.695 | 1.438 | 189.857 | 47.624 | 2208.800 |
+
+## F5-TTS English reference -> Twi
+
+| ckpt_name | fallback | ckpt_loaded | status | stage | mean_speech_secs_per_char | mean_trailing_silence_secs | bytes_over_chars_duration | run_secs |
+|---|---|---|---|---|---|---|---|---|
+| twi | False | /content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_backup_b.pt | ok | en_to_twi | 0.113 | 0.016 | 1.097 | 12.485 |
+
+## CosyVoice 3 (isolated venv, English streaming)
+
+| status | stage | device | gpu_name | is_l4 | ttfa_cold_secs | ttfa_warm_mean_secs | rtf | peak_vram_mb | error |
+|---|---|---|---|---|---|---|---|---|---|
+| ok | done | cuda | NVIDIA L4 | True | 7.703 | 4.938 | 1.151 | 3428.500 | - |
+
+Measured GPU run time 0.07 h, est. 0.19 CU at 2.73 CU/h for codecs, LLMs, F5 and CosyVoice 3 (ASR, model downloads and loading not included).
+
+# Phase 0 full-duplex checks
+
+Results folder: `/content/drive/MyDrive/ghana_sts/phase0/full`
+
+## ASR (scripts/compare_asr.py, WAXAL Akan test)
+
+| model | lang | clips | WER | CER | rtf | errors |
+|---|---|---|---|---|---|---|
+| griot-nano-1 | aka | 200.000 | 35.065 | 11.867 | 0.002 | 0.000 |
+| mms-1b-all | aka | 200.000 | 56.966 | 19.351 | 0.015 | 0.000 |
+
+## Codecs (encode -> decode, metrics at 16 kHz)
+
+| model | status | n_clips | mean_codebooks | mean_frames_per_sec | mean_len_delta_secs | mean_overlap_ratio | mean_si_snr_db | mean_log_mel_l1 | mean_f0_corr | mean_f0_rmse_cents | mean_f0_vde | mean_pesq_wb | mean_stoi | mean_enc_rtf | mean_dec_rtf | peak_vram_mb |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| kyutai/mimi | ok | 20 | 8.000 | 12.522 | 0.000 | 1.000 | 3.935 | 0.705 | 0.919 | 99.743 | 0.132 | 2.025 | 0.810 | 0.002 | 0.002 | 965.200 |
+| nvidia/nemo-nano-codec-22khz-0.6kbps-12.5fps | ok | 20 | 4.000 | 12.522 | 0.034 | 1.000 | -6.660 | 0.691 | 0.934 | 117.607 | 0.191 | 1.866 | 0.778 | 0.006 | 0.010 | 1517.300 |
+| nvidia/nemo-nano-codec-22khz-1.89kbps-21.5fps | ok | 20 | 8.000 | 21.548 | 0.014 | 1.000 | 5.409 | 0.516 | 0.936 | 99.032 | 0.128 | 2.643 | 0.877 | 0.008 | 0.012 | 1595.100 |
+
+## 0.6–1.7B LLMs on WAXAL Akan/Twi text (base models + Llama-3.2-1B-Instruct, the F-Actor reference)
+
+bits_per_byte = total NLL (nats) / (UTF-8 bytes x ln 2) over every token (sliding windows); comparable across tokenizers. token_ppl is not. unscored_first_tokens > 0 means the tokenizer has no BOS/EOS, so each text's first token was not scored.
+
+| model | status | tokens_per_word | tokens_per_byte | bits_per_byte | word_ppl | token_ppl | unscored_first_tokens | peak_vram_mb | run_secs |
+|---|---|---|---|---|---|---|---|---|---|
+| Qwen/Qwen2.5-1.5B | ok | 2.371 | 0.445 | 3.173 | 123153.242 | 140.370 | 0 | 6343.700 | 2.327 |
+| Qwen/Qwen3-0.6B-Base | ok | 2.371 | 0.445 | 3.370 | 255138.645 | 190.857 | 0 | 4535.100 | 1.862 |
+| Qwen/Qwen3-1.7B-Base | ok | 2.371 | 0.445 | 3.195 | 133461.192 | 145.211 | 0 | 6680.400 | 2.581 |
+| google/gemma-3-1b-pt | skipped_gated | - | - | - | - | - | - | - | - |
+| meta-llama/Llama-3.2-1B-Instruct | skipped_gated | - | - | - | - | - | - | - | - |
+| meta-llama/Llama-3.2-1B | skipped_gated | - | - | - | - | - | - | - | - |
+
+## F5-TTS batched throughput
+
+| ckpt_name | fallback | ckpt_loaded | ref_source | batch_size | status | stage | nfe | rtf | audio_hours_per_gpu_hour | cu_per_100h_audio | mean_batch_latency_secs | peak_vram_mb |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| twi | False | /content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_backup_b.pt | twi_dir | 1 | ok | sweep | 32 | 0.357 | 2.798 | 97.579 | 1.530 | 808.100 |
+| twi | False | /content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_backup_b.pt | twi_dir | 2 | ok | sweep | 32 | 0.403 | 2.482 | 109.987 | 3.449 | 901.300 |
+| twi | False | /content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_backup_b.pt | twi_dir | 4 | ok | sweep | 32 | 0.523 | 1.913 | 142.697 | 8.949 | 1090.000 |
+| twi | False | /content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_backup_b.pt | twi_dir | 8 | ok | sweep | 32 | 0.633 | 1.581 | 172.724 | 21.663 | 1461.700 |
+| twi | False | /content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_backup_b.pt | twi_dir | 16 | ok | sweep | 32 | 0.695 | 1.438 | 189.857 | 47.624 | 2208.800 |
+
+## F5-TTS English reference -> Twi
+
+| ckpt_name | fallback | ckpt_loaded | status | stage | mean_speech_secs_per_char | mean_trailing_silence_secs | bytes_over_chars_duration | run_secs |
+|---|---|---|---|---|---|---|---|---|
+| twi | False | /content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_backup_b.pt | ok | en_to_twi | 0.113 | 0.016 | 1.097 | 12.485 |
+
+## CosyVoice 3 (isolated venv, English streaming)
+
+| status | stage | device | gpu_name | is_l4 | ttfa_cold_secs | ttfa_warm_mean_secs | rtf | peak_vram_mb | error |
+|---|---|---|---|---|---|---|---|---|---|
+| ok | done | cuda | NVIDIA L4 | True | 7.703 | 4.938 | 1.151 | 3428.500 | - |
+
+Measured GPU run time 0.07 h, est. 0.19 CU at 2.73 CU/h for codecs, LLMs, F5 and CosyVoice 3 (ASR, model downloads and loading not included).
+
+PHASE0_RUN_DONE

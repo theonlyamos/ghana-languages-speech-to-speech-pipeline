@@ -1,0 +1,54 @@
+{
+  "gpu": "NVIDIA L4",
+  "quick": true,
+  "seed": 0,
+  "cu_per_hour": 1.94,
+  "finished_utc": "2026-12-14T19:54:07Z",
+  "check": "f5_throughput",
+  "batch_size": 4,
+  "ref": "/usr/local/lib/python3.13/dist-packages/f5_tts/infer/examples/basic/basic_ref_en.wav",
+  "ref_source": "bundled_en_fallback",
+  "ref_source_note": "no ref.wav+ref.txt",
+  "ckpt_name": "pretrained",
+  "ckpts": [
+    ""
+  ],
+  "ckpt": "",
+  "vocab": "",
+  "fallback": true,
+  "fallback_reason": "Twi F5 voice not found or incomplete in /content/drive/MyDrive/ghana_f5/models/tts_f5/twi (need vocab.txt + a complete model_backup_a.pt/model_backup_b.pt/model_last.pt); FALLING BACK to pretrained F5TTS_v1_Base",
+  "ckpt_failures": [],
+  "ckpt_loaded": "pretrained:F5TTS_v1_Base",
+  "load_secs": 21.8,
+  "nfe": 32,
+  "use_ema": true,
+  "versions": {
+    "python": "3.13.18",
+    "torch": "2.14.1+cu130",
+    "torchaudio": "2.11.0+cu130",
+    "f5-tts": "1.2.0"
+  },
+  "run_secs": 6.421699862999958,
+  "audio_secs": 19.65866666666667,
+  "n_items": 4,
+  "rtf": 0.32665999031809334,
+  "audio_hours_per_gpu_hour": 3.06128705577388,
+  "cu_per_100h_audio": 63.372038121710105,
+  "mean_batch_latency_secs": 6.421699862999958,
+  "min_dur": 3.6373333333333333,
+  "max_dur": 6.8693333333333335,
+  "est_cu": 0.0035,
+  "status": "ok",
+  "stage": "sweep",
+  "rows": [
+    {
+      "items": 4,
+      "secs": 6.421699862999958,
+      "audio_secs": 19.65866666666667,
+      "min_dur": 3.6373333333333333,
+      "max_dur": 6.8693333333333335,
+      "peak_vram_mb": 973.9
+    }
+  ],
+  "peak_vram_mb": 973.9
+}

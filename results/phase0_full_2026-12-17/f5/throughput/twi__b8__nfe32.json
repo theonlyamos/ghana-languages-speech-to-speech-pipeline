@@ -1,0 +1,64 @@
+{
+  "gpu": "NVIDIA L4",
+  "quick": false,
+  "seed": 0,
+  "cu_per_hour": 2.73,
+  "finished_utc": "2026-12-18T00:04:50Z",
+  "check": "f5_throughput",
+  "batch_size": 8,
+  "ref": "/content/phase0_f5_twi/ref.wav",
+  "ref_source": "twi_dir",
+  "ref_source_note": null,
+  "ckpt_name": "twi",
+  "ckpts": [
+    "/content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_backup_b.pt",
+    "/content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_last.pt"
+  ],
+  "ckpt": "/content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_backup_b.pt",
+  "vocab": "/content/phase0_f5_twi/vocab.txt",
+  "ref_wav": "/content/phase0_f5_twi/ref.wav",
+  "skipped_incomplete": [],
+  "fallback": false,
+  "ckpt_loaded": "/content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_backup_b.pt",
+  "ckpt_failures": [],
+  "load_secs": 87.6,
+  "nfe": 32,
+  "use_ema": true,
+  "versions": {
+    "python": "3.13.18",
+    "torch": "2.14.1+cu130",
+    "torchaudio": "2.11.0+cu130",
+    "f5-tts": "1.2.0"
+  },
+  "run_secs": 43.326633528,
+  "audio_secs": 68.48,
+  "n_items": 16,
+  "rtf": 0.6326903260514019,
+  "audio_hours_per_gpu_hour": 1.5805520628724719,
+  "cu_per_100h_audio": 172.7244590120327,
+  "mean_batch_latency_secs": 21.663316764,
+  "min_dur": 2.2613333333333334,
+  "max_dur": 9.525333333333334,
+  "est_cu": 0.0329,
+  "status": "ok",
+  "stage": "sweep",
+  "rows": [
+    {
+      "items": 8,
+      "secs": 19.167562696000005,
+      "audio_secs": 33.333333333333336,
+      "min_dur": 2.2613333333333334,
+      "max_dur": 6.165333333333334,
+      "peak_vram_mb": 1323.1
+    },
+    {
+      "items": 8,
+      "secs": 24.159070831999998,
+      "audio_secs": 35.14666666666667,
+      "min_dur": 2.8053333333333335,
+      "max_dur": 9.525333333333334,
+      "peak_vram_mb": 1461.7
+    }
+  ],
+  "peak_vram_mb": 1461.7
+}

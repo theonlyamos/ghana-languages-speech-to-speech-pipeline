@@ -1,0 +1,112 @@
+{
+  "gpu": "NVIDIA L4",
+  "quick": false,
+  "seed": 0,
+  "cu_per_hour": 2.73,
+  "finished_utc": "2026-12-18T00:03:46Z",
+  "check": "f5_throughput",
+  "batch_size": 2,
+  "ref": "/content/phase0_f5_twi/ref.wav",
+  "ref_source": "twi_dir",
+  "ref_source_note": null,
+  "ckpt_name": "twi",
+  "ckpts": [
+    "/content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_backup_b.pt",
+    "/content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_last.pt"
+  ],
+  "ckpt": "/content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_backup_b.pt",
+  "vocab": "/content/phase0_f5_twi/vocab.txt",
+  "ref_wav": "/content/phase0_f5_twi/ref.wav",
+  "skipped_incomplete": [],
+  "fallback": false,
+  "ckpt_loaded": "/content/drive/MyDrive/ghana_f5/models/tts_f5/twi/model_backup_b.pt",
+  "ckpt_failures": [],
+  "load_secs": 87.6,
+  "nfe": 32,
+  "use_ema": true,
+  "versions": {
+    "python": "3.13.18",
+    "torch": "2.14.1+cu130",
+    "torchaudio": "2.11.0+cu130",
+    "f5-tts": "1.2.0"
+  },
+  "run_secs": 27.589374687000145,
+  "audio_secs": 68.48,
+  "n_items": 16,
+  "rtf": 0.402882223817175,
+  "audio_hours_per_gpu_hour": 2.4821149727712797,
+  "cu_per_100h_audio": 109.98684710208879,
+  "mean_batch_latency_secs": 3.448671835875018,
+  "min_dur": 2.2613333333333334,
+  "max_dur": 9.525333333333334,
+  "est_cu": 0.0209,
+  "status": "ok",
+  "stage": "sweep",
+  "rows": [
+    {
+      "items": 2,
+      "secs": 3.8538529610000296,
+      "audio_secs": 9.514666666666667,
+      "min_dur": 3.530666666666667,
+      "max_dur": 5.984,
+      "peak_vram_mb": 862.8
+    },
+    {
+      "items": 2,
+      "secs": 3.488319244000195,
+      "audio_secs": 7.605333333333333,
+      "min_dur": 3.168,
+      "max_dur": 4.437333333333333,
+      "peak_vram_mb": 846.4
+    },
+    {
+      "items": 2,
+      "secs": 3.6412035329999526,
+      "audio_secs": 10.602666666666668,
+      "min_dur": 4.437333333333333,
+      "max_dur": 6.165333333333334,
+      "peak_vram_mb": 865.4
+    },
+    {
+      "items": 2,
+      "secs": 2.852076033000003,
+      "audio_secs": 5.610666666666667,
+      "min_dur": 2.2613333333333334,
+      "max_dur": 3.3493333333333335,
+      "peak_vram_mb": 834.8
+    },
+    {
+      "items": 2,
+      "secs": 2.9650134720000096,
+      "audio_secs": 7.242666666666667,
+      "min_dur": 3.3493333333333335,
+      "max_dur": 3.8933333333333335,
+      "peak_vram_mb": 840.6
+    },
+    {
+      "items": 2,
+      "secs": 3.2082708370001,
+      "audio_secs": 7.882666666666667,
+      "min_dur": 2.8053333333333335,
+      "max_dur": 5.077333333333334,
+      "peak_vram_mb": 854.0
+    },
+    {
+      "items": 2,
+      "secs": 2.866934166999954,
+      "audio_secs": 6.602666666666667,
+      "min_dur": 3.072,
+      "max_dur": 3.530666666666667,
+      "peak_vram_mb": 836.7
+    },
+    {
+      "items": 2,
+      "secs": 4.713704439999901,
+      "audio_secs": 13.418666666666667,
+      "min_dur": 3.8933333333333335,
+      "max_dur": 9.525333333333334,
+      "peak_vram_mb": 901.3
+    }
+  ],
+  "peak_vram_mb": 901.3
+}

@@ -1,0 +1,83 @@
+token file ok: len=37 starts_hf=True
+HEAD meta-llama/Llama-3.2-1B: 200
+HEAD meta-llama/Llama-3.2-1B-Instruct: 200
+HEAD google/gemma-3-1b-pt: 200
+$ git clone -q --depth 1 -b main https://github.com/theonlyamos/ghana-languages-speech-to-speech-pipeline /content/ghana_sts
+
+[exit 0]
+$ git -C /content/ghana_sts log -1 --oneline
+fc9d324 Override CosyVoice wetext pin to avoid ModelScope 403 stall
+
+[exit 0]
+$ /usr/bin/python3 -c "import transformers; from packaging.version import Version as V; import sys; sys.exit(0 if V(transformers.__version__) >= V('4.51.0') else 1)" || /usr/bin/python3 -m pip -q install -U 'transformers>=4.51.0'
+
+[exit 0]
+$ /usr/bin/python3 -c "import torch, transformers; print('torch', torch.__version__, '| transformers', transformers.__version__)"
+torch 2.14.1+cu130 | transformers 5.24.1
+
+[exit 0]
+$ cd /content/ghana_sts && /usr/bin/python3 scripts/phase0_checks.py lm --out /content/lm_gated --exact-out --cu-per-hour 2.73 --lms meta-llama/Llama-3.2-1B meta-llama/Llama-3.2-1B-Instruct google/gemma-3-1b-pt Qwen/Qwen2.5-1.5B
+[phase0] lm | NVIDIA L4 | -> /content/lm_gated
+[lm] 300 Twi texts, 53218 UTF-8 bytes, 9985 words
+
+Loading weights:   0%|          | 0/146 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 146/146 [00:00<00:00, 6762.84it/s]
+[lm] meta-llama/Llama-3.2-1B: ok bpb 2.783, 2.74 tok/word
+
+Loading weights:   0%|          | 0/146 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 146/146 [00:00<00:00, 6312.43it/s]
+[lm] meta-llama/Llama-3.2-1B-Instruct: ok bpb 3.121, 2.74 tok/word
+
+Loading weights:   0%|          | 0/340 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 340/340 [00:00<00:00, 4037.24it/s]
+[lm] google/gemma-3-1b-pt: ok bpb 2.899, 2.17 tok/word
+
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 338/338 [00:00<00:00, 6536.35it/s]
+[lm] Qwen/Qwen2.5-1.5B: ok bpb 3.173, 2.37 tok/word
+
+[exit 0]
+$ cd /content/ghana_sts && /usr/bin/python3 scripts/phase0_checks.py summary --out /content/lm_gated --exact-out --cu-per-hour 2.73
+[phase0] summary | NVIDIA L4 | -> /content/lm_gated
+# Phase 0 full-duplex checks
+
+Results folder: `/content/lm_gated`
+
+## ASR (scripts/compare_asr.py, WAXAL Akan test)
+
+_no results yet_
+
+## Codecs (encode -> decode, metrics at 16 kHz)
+
+_no results yet_
+
+## 0.6–1.7B LLMs on WAXAL Akan/Twi text (base models + Llama-3.2-1B-Instruct, the F-Actor reference)
+
+bits_per_byte = total NLL (nats) / (UTF-8 bytes x ln 2) over every token (sliding windows); comparable across tokenizers. token_ppl is not. unscored_first_tokens > 0 means the tokenizer has no BOS/EOS, so each text's first token was not scored.
+
+| model | status | tokens_per_word | tokens_per_byte | bits_per_byte | word_ppl | token_ppl | unscored_first_tokens | peak_vram_mb | run_secs |
+|---|---|---|---|---|---|---|---|---|---|
+| Qwen/Qwen2.5-1.5B | ok | 2.371 | 0.445 | 3.173 | 123153.242 | 140.370 | 0 | 6343.900 | 2.243 |
+| google/gemma-3-1b-pt | ok | 2.171 | 0.407 | 2.899 | 44791.738 | 138.824 | 0 | 7535.600 | 1.996 |
+| meta-llama/Llama-3.2-1B-Instruct | ok | 2.739 | 0.514 | 3.121 | 101878.651 | 67.395 | 0 | 5717.600 | 1.924 |
+| meta-llama/Llama-3.2-1B | ok | 2.739 | 0.514 | 2.783 | 29164.745 | 42.685 | 0 | 5717.600 | 2.720 |
+
+## F5-TTS batched throughput
+
+_no results yet_
+
+## F5-TTS English reference -> Twi
+
+_no results yet_
+
+## CosyVoice 3 (isolated venv, English streaming)
+
+_no results yet_
+
+Measured GPU run time 0.00 h, est. 0.01 CU at 2.73 CU/h for codecs, LLMs, F5 and CosyVoice 3 (ASR, model downloads and loading not included).
+
+
+[exit 0]
+TOKEN_VALUE_IN_OUTPUTS: none
+LM_RC 0
+LM_GATED_DONE

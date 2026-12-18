@@ -1,0 +1,10 @@
+{
+  "n": 20,
+  "device": "cuda",
+  "model_key": "mms",
+  "lang": "aka",
+  "griot_dir": null,
+  "mms_lora_resolved": null,
+  "total_clips": 20,
+  "error_clips": 0
+}

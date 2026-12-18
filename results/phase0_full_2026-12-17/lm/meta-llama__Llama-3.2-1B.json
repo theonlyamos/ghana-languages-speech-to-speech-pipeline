@@ -1,0 +1,20 @@
+{
+  "gpu": "NVIDIA L4",
+  "quick": false,
+  "seed": 0,
+  "cu_per_hour": 2.73,
+  "finished_utc": "2026-12-17T23:51:21Z",
+  "model": "meta-llama/Llama-3.2-1B",
+  "n_texts": 300,
+  "total_bytes": 53218,
+  "total_chars": 49427,
+  "total_words": 9985,
+  "dtype": "torch.bfloat16",
+  "versions": {
+    "python": "3.13.18",
+    "torch": "2.14.1+cu130",
+    "transformers": "5.24.1"
+  },
+  "status": "skipped_gated",
+  "error": "OSError('You are trying to access a gated repo.\\nMake sure to have access to it at https://huggingface.co/meta-llama/Llama-3.2-1B.\\n401 Client Error. (Request ID: Root=1-6b24757a-7f974c2a2f65a3623a568de9;bfbfc312-fe76-4c50-9d4a-0b16e57aae63)\\n\\nCannot access gated repo for url https://huggingface.co/meta-llama/Llama-3.2-1B/resolve/4e20de362430cd3b72f300e6b0f18e50e7166e08/config.json.\\nAccess to model meta-llama/Llama-3.2-1B is restricted. You must have access to it and be authenticated to access it. Please log in.')"
+}

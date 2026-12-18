@@ -1,0 +1,20 @@
+{
+  "gpu": "NVIDIA L4",
+  "quick": true,
+  "seed": 0,
+  "cu_per_hour": 1.94,
+  "finished_utc": "2026-12-14T19:49:03Z",
+  "model": "google/gemma-3-1b-pt",
+  "n_texts": 50,
+  "total_bytes": 8857,
+  "total_chars": 8248,
+  "total_words": 1667,
+  "dtype": "torch.bfloat16",
+  "versions": {
+    "python": "3.13.18",
+    "torch": "2.14.1+cu130",
+    "transformers": "5.24.1"
+  },
+  "status": "skipped_gated",
+  "error": "OSError('You are trying to access a gated repo.\\nMake sure to have access to it at https://huggingface.co/google/gemma-3-1b-pt.\\n401 Client Error. (Request ID: Root=1-6b204830-71135c8e26f7a29c7bb4055b;92246b02-ddd6-454c-b099-a2d11bb14a1f)\\n\\nCannot access gated repo for url https://huggingface.co/google/gemma-3-1b-pt/resolve/fcf18a2a879aab110ca39f8bffbccd5d49d8eb29/config.json.\\nAccess to model google/gemma-3-1b-pt is restricted. You must have access to it and be authenticated to access it. Please log in.')"
+}

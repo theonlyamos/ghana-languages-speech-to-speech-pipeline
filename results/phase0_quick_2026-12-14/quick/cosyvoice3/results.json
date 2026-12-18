@@ -1,0 +1,56 @@
+{
+  "status": "ok",
+  "stage": "done",
+  "device": "cuda",
+  "gpu_name": "NVIDIA L4",
+  "is_l4": true,
+  "model_dir": "/content/Fun-CosyVoice3-0.5B-2512",
+  "sample_rate": 24000,
+  "load_secs": 802.7498407980002,
+  "prompt_text": "You are a helpful assistant.<|endofprompt|>Some call me nature, others call me mother nature.",
+  "en_ref": "/content/phase0_out/quick/cosyvoice3/basic_ref_en.wav",
+  "rows": [
+    {
+      "i": 0,
+      "text": "Good morning, and welcome to the interpreter test.",
+      "ttfa_secs": 7.2409938589999,
+      "run_secs": 9.801982729999963,
+      "audio_secs": 4.52,
+      "rtf": 2.168580249999992,
+      "chunks": 3,
+      "empty_chunks": 0,
+      "wav": "en_00.wav"
+    },
+    {
+      "i": 1,
+      "text": "Please tell me where the nearest clinic is located.",
+      "ttfa_secs": 3.8699795709999307,
+      "run_secs": 3.8750774340001044,
+      "audio_secs": 4.2,
+      "rtf": 0.9226374842857391,
+      "chunks": 1,
+      "empty_chunks": 0,
+      "wav": "en_01.wav"
+    }
+  ],
+  "ttfa_cold_secs": 7.2409938589999,
+  "ttfa_warm_mean_secs": 3.8699795709999307,
+  "run_secs": 13.677060164000068,
+  "audio_secs": 8.719999999999999,
+  "rtf": 1.568470202293586,
+  "peak_vram_mb": 3425.7,
+  "versions": {
+    "python": "3.10.22",
+    "torch": "2.3.1+cu121",
+    "torchaudio": "2.3.1+cu121",
+    "transformers": "4.51.3",
+    "onnxruntime-gpu": "1.18.0",
+    "onnxruntime": null,
+    "numpy": "1.26.4",
+    "cuda_available": true,
+    "gpu": "NVIDIA L4",
+    "torch_cuda": "12.1"
+  },
+  "quick": true,
+  "finished_utc": "2026-12-14T20:44:12Z"
+}
