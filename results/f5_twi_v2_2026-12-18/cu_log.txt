@@ -1,3 +1,9 @@
 start_balance 982.88 (10:32 UTC)
 prep CPU session 10:32-11:49 UTC: balance 982.57 after stop = 0.31 CU
 train L4 session started 11:57 UTC (A100 503 at 11:49 and 11:53); training started 12:29:50 UTC, 7 epochs x 8995 updates, batch 8000 frames, 1.54 upd/s
+train L4 session died ~17:05 UTC (gone at 19:54; reason unknown, history says "pruned"). Last seen 16:50 at update 23,187. Balance 968.74 at 19:54 => 14.14 CU spent so far.
+resume: A100 503 at 19:56; L4 session `train` started 19:59 UTC (2.73 CU/h). Drive mounted 20:05 (second try after kernel restart).
+resume: restored Drive model_backup_a.pt (written 16:58 UTC) = update 23,500, epoch 3 (5510/8995). Training relaunched 20:12:16 UTC with the same args (7 8000 1e-5 0.9989); first update 23,501 ~20:16 UTC, same LR schedule (no "Extending training" reset), 1.49 upd/s. Balance 968.08 at 20:18.
+projection: 62,965 - 23,500 = 39,465 updates / 1.49 upd/s = 7.4 h => training ends ~03:40 UTC 19 Dec.
+  session 19:59 -> 03:40 = 7.7 h x 2.73 = 21.0 CU; eval + final backup ~0.5 h = 1.4 CU => this session ~22.4 CU.
+  run total ~14.1 + 22.4 = ~36.5 CU of the 40 CU budget (margin ~3.5 CU, ~1.3 h of L4). Stop the session right after eval.
