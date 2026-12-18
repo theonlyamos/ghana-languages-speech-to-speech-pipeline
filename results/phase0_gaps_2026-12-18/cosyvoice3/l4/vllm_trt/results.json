@@ -1,0 +1,237 @@
+{
+  "status": "ok",
+  "stage": "done",
+  "device": "cuda",
+  "gpu_name": "NVIDIA L4",
+  "is_l4": true,
+  "tag": "vllm_trt",
+  "model_dir": "/content/Fun-CosyVoice3-0.5B-2512",
+  "cosyvoice_commit": "06becc8476ae40d1cb9afe8143e7311e650a301c",
+  "sample_rate": 24000,
+  "settings": {
+    "fp16": false,
+    "load_trt": true,
+    "load_vllm": true,
+    "hop_reset": true,
+    "token_hop_len": 25,
+    "spk_cache": true,
+    "seed": 0
+  },
+  "load_secs": 81.87017101900005,
+  "trt_plan": "/content/Fun-CosyVoice3-0.5B-2512/flow.decoder.estimator.fp32.mygpu.plan",
+  "trt_build_secs_in_load": null,
+  "spk_cache_secs": 0.570903430000044,
+  "text_frontend": "",
+  "prompt_text": "You are a helpful assistant.<|endofprompt|>Some call me nature, others call me mother nature.",
+  "en_ref": "/content/basic_ref_en.wav",
+  "rows": [
+    {
+      "i": 0,
+      "phase": "cold",
+      "text": "Good morning, and welcome to the interpreter test.",
+      "ttfa_secs": 1.1551757380000254,
+      "gapless_start_secs": 1.1551757380000254,
+      "run_secs": 2.308231642999999,
+      "audio_secs": 4.44,
+      "rtf": 0.5198719916666664,
+      "chunks": 3,
+      "empty_chunks": 0,
+      "chunk_arrivals": [
+        [
+          1.1552,
+          1.52
+        ],
+        [
+          1.8122,
+          2.0
+        ],
+        [
+          2.2618,
+          0.92
+        ]
+      ],
+      "text_normalize_secs": 0.001101115999972535,
+      "wav": "en_00_cold.wav"
+    },
+    {
+      "i": 0,
+      "phase": "warm",
+      "text": "Good morning, and welcome to the interpreter test.",
+      "ttfa_secs": 0.9096501879998868,
+      "gapless_start_secs": 0.9096501879998868,
+      "run_secs": 1.8975988129998314,
+      "audio_secs": 4.44,
+      "rtf": 0.427387120045007,
+      "chunks": 3,
+      "empty_chunks": 0,
+      "chunk_arrivals": [
+        [
+          0.9097,
+          1.52
+        ],
+        [
+          1.4972,
+          2.0
+        ],
+        [
+          1.8962,
+          0.92
+        ]
+      ],
+      "text_normalize_secs": 0.0007678120000491617,
+      "wav": "en_00.wav"
+    },
+    {
+      "i": 1,
+      "phase": "warm",
+      "text": "Please tell me where the nearest clinic is located.",
+      "ttfa_secs": 0.9027070319998529,
+      "gapless_start_secs": 0.9027070319998529,
+      "run_secs": 2.01416793899989,
+      "audio_secs": 5.0,
+      "rtf": 0.40283358779997797,
+      "chunks": 3,
+      "empty_chunks": 0,
+      "chunk_arrivals": [
+        [
+          0.9027,
+          1.52
+        ],
+        [
+          1.5086,
+          2.0
+        ],
+        [
+          2.0127,
+          1.48
+        ]
+      ],
+      "text_normalize_secs": 0.000817207999944003,
+      "wav": "en_01.wav"
+    },
+    {
+      "i": 2,
+      "phase": "warm",
+      "text": "The market opens early on Saturday, so we should leave before seven.",
+      "ttfa_secs": 0.9075735690000784,
+      "gapless_start_secs": 0.9075735690000784,
+      "run_secs": 3.6508283769999252,
+      "audio_secs": 8.28,
+      "rtf": 0.44092130157003934,
+      "chunks": 4,
+      "empty_chunks": 0,
+      "chunk_arrivals": [
+        [
+          0.9076,
+          1.52
+        ],
+        [
+          1.6883,
+          2.0
+        ],
+        [
+          2.9219,
+          4.0
+        ],
+        [
+          3.6465,
+          0.76
+        ]
+      ],
+      "text_normalize_secs": 0.0008064250000643369,
+      "wav": "en_02.wav"
+    },
+    {
+      "i": 3,
+      "phase": "warm",
+      "text": "I would like to send some money to my mother in Kumasi.",
+      "ttfa_secs": 0.9019163109999226,
+      "gapless_start_secs": 0.9019163109999226,
+      "run_secs": 2.295177810000041,
+      "audio_secs": 6.28,
+      "rtf": 0.3654741735668855,
+      "chunks": 3,
+      "empty_chunks": 0,
+      "chunk_arrivals": [
+        [
+          0.9019,
+          1.52
+        ],
+        [
+          1.605,
+          2.0
+        ],
+        [
+          2.2925,
+          2.76
+        ]
+      ],
+      "text_normalize_secs": 0.0009060190000127477,
+      "wav": "en_03.wav"
+    },
+    {
+      "i": 4,
+      "phase": "warm",
+      "text": "Thank you for waiting; your appointment is confirmed for tomorrow afternoon.",
+      "ttfa_secs": 0.8998238710000805,
+      "gapless_start_secs": 0.8998238710000805,
+      "run_secs": 3.6928075929999977,
+      "audio_secs": 8.92,
+      "rtf": 0.41399188262331815,
+      "chunks": 4,
+      "empty_chunks": 0,
+      "chunk_arrivals": [
+        [
+          0.8998,
+          1.52
+        ],
+        [
+          1.6858,
+          2.0
+        ],
+        [
+          2.9209,
+          4.0
+        ],
+        [
+          3.6892,
+          1.4
+        ]
+      ],
+      "text_normalize_secs": 0.0009684090000519063,
+      "wav": "en_04.wav"
+    }
+  ],
+  "ttfa_cold_secs": 1.1551757380000254,
+  "gapless_start_cold_secs": 1.1551757380000254,
+  "ttfa_warm_mean_secs": 0.9043341941999643,
+  "ttfa_warm_p50_secs": 0.9027070319998529,
+  "ttfa_warm_max_secs": 0.9096501879998868,
+  "gapless_start_warm_mean_secs": 0.9043341941999643,
+  "gapless_start_warm_max_secs": 0.9096501879998868,
+  "warm_run_secs": 13.550580531999685,
+  "warm_audio_secs": 32.92,
+  "rtf": 0.4116215228432468,
+  "run_secs": 15.858812174999684,
+  "audio_secs": 37.36,
+  "rtf_incl_cold": 0.4244864072537389,
+  "peak_vram_mb": 5166.7,
+  "peak_vram_reserved_mb": 7242.0,
+  "versions": {
+    "python": "3.10.22",
+    "torch": "2.8.0",
+    "torchaudio": "2.8.0",
+    "transformers": "4.57.1",
+    "onnxruntime-gpu": "1.22.0",
+    "onnxruntime": null,
+    "numpy": "1.26.4",
+    "tensorrt": null,
+    "tensorrt-cu12": "10.13.3.9",
+    "vllm": "0.11.0",
+    "cuda_available": true,
+    "gpu": "NVIDIA L4",
+    "torch_cuda": "12.8"
+  },
+  "quick": false,
+  "finished_utc": "2026-12-18T07:12:06Z"
+}
