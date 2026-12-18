@@ -728,6 +728,10 @@ class _FakeF5:
         if ckpt in type(self).fail_ckpts:
             raise RuntimeError("PytorchStreamReader failed reading zip archive: failed finding central directory")
         self.use_ema = use_ema
+        self.dtype = "float32"
+
+    def est_frames(self, ref_wav, ref_text, texts, speed=1.0):
+        return P.prepare_f5_batch(ref_text, texts, len(ref_wav) // P.F5_HOP, speed)["durations"]
 
     def synth(self, ref_wav, ref_rms, ref_text, texts, nfe=32, seed=0, **kw):
         if type(self).synth_hook:
@@ -770,7 +774,7 @@ def test_f5_falls_back_to_older_slot_when_newest_fails_to_load(f5_env):
     _FakeF5.fail_ckpts = {str(drive / "model_backup_b.pt")}
     f5 = f5_env["run"]("--f5-batch-sizes", "1")
     assert _FakeF5.loads == [str(drive / "model_backup_b.pt"), str(drive / "model_backup_a.pt")]
-    rec = _strict_json(f5 / "throughput" / "twi__b1__nfe32.json")
+    rec = _strict_json(f5 / "throughput" / "twi__b1__nfe32__bucketed.json")
     assert rec["status"] == "ok" and rec["fallback"] is False
     assert rec["ckpt_loaded"] == str(drive / "model_backup_a.pt")
     assert [f["ckpt"] for f in rec["ckpt_failures"]] == [str(drive / "model_backup_b.pt")]
@@ -784,10 +788,51 @@ def test_f5_all_slots_fail_falls_back_to_pretrained(f5_env):
     _FakeF5.fail_ckpts = {str(drive / "model_backup_b.pt"), str(drive / "model_backup_a.pt")}
     f5 = f5_env["run"]("--f5-batch-sizes", "1", "--f5-no-ema")
     assert _FakeF5.loads[-1] == ""
-    rec = _strict_json(f5 / "throughput" / "pretrained_fallback__b1__nfe32.json")
+    rec = _strict_json(f5 / "throughput" / "pretrained_fallback__b1__nfe32__bucketed.json")
     assert rec["status"] == "ok" and rec["fallback"] is True and rec["ckpt_loaded"] == "pretrained:F5TTS_v1_Base"
     assert len(rec["ckpt_failures"]) == 2 and rec["use_ema"] is False
-    assert not (f5 / "throughput" / "twi__b1__nfe32.json").exists()
+    assert not (f5 / "throughput" / "twi__b1__nfe32__bucketed.json").exists()
+
+
+def test_f5_bucket_batches_group_similar_lengths():
+    items = ["a", "b", "c", "d", "e", "f"]
+    frames = [10, 50, 20, 40, 30, 50]
+    assert P.f5_bucket_batches(items, 2, frames) == [["b", "f"], ["d", "e"], ["c", "a"]]
+    assert P.f5_bucket_batches(items, 4, frames) == [["b", "f", "d", "e"], ["c", "a"]]
+    assert P.f5_bucket_batches(items, 1, frames) == [["b"], ["f"], ["d"], ["e"], ["c"], ["a"]]
+    # bucketing never computes more padded frames than input order
+    def padded(batches):
+        f = dict(zip(items, frames))
+        return sum(P.f5_padding([f[x] for x in bt])["frames_padded"] for bt in batches)
+    in_order = [items[i:i + 2] for i in range(0, 6, 2)]
+    assert padded(P.f5_bucket_batches(items, 2, frames)) == 220 < padded(in_order) == 280
+
+
+def test_f5_frame_stats():
+    assert P.f5_padding([100, 300, 200]) == {"frames_padded": 900, "frames_useful": 600}
+    rows = [{"items": 2, "secs": 1.0, "audio_secs": 4.0, "min_dur": 1.0, "max_dur": 3.0,
+             "frames_padded": 600, "frames_useful": 400},
+            {"items": 2, "secs": 1.0, "audio_secs": 4.0, "min_dur": 1.0, "max_dur": 3.0,
+             "frames_padded": 400, "frames_useful": 400}]
+    s = P.f5_sweep_summary(rows, 2.73)
+    assert s["pad_waste_frac"] == pytest.approx(0.2) and s["ms_per_kframe"] == pytest.approx(2000.0)
+    assert "pad_waste_frac" not in P.f5_sweep_summary([{k: v for k, v in rows[0].items() if "frames" not in k}], 2.73)
+
+
+def test_f5_sweep_bucketed_and_unbucketed_units_are_separate(f5_env):
+    seen = []
+    _FakeF5.synth_hook = lambda ref_text, texts: seen.append(list(texts))
+    f5 = f5_env["run"]("--f5-batch-sizes", "2", "--f5-sweep-n", "6", "--f5-no-bucket")
+    old = _strict_json(f5 / "throughput" / "twi__b2__nfe32.json")
+    assert old["status"] == "ok" and old["bucketed"] is False and old["n_items"] == 6
+    assert old["model_dtype"] == "float32" and old["ref_frames"] > 0
+    assert all({"frames_padded", "frames_useful"} <= set(r) for r in old["rows"])
+    seen.clear()
+    f5 = f5_env["run"]("--f5-batch-sizes", "2", "--f5-sweep-n", "6")
+    new = _strict_json(f5 / "throughput" / "twi__b2__nfe32__bucketed.json")
+    assert new["status"] == "ok" and new["bucketed"] is True and new["n_items"] == 6
+    assert len([b for b in seen if len(b) == 2]) == 3
+    assert new["pad_waste_frac"] <= old["pad_waste_frac"]
 
 
 def test_f5_ckpt_integrity_needs_tensor_records(tmp_path):
@@ -818,7 +863,7 @@ def test_f5_silent_twi_ref_is_tagged_bundled_fallback(f5_env, tmp_path):
 
     sf.write(f5_env["drive"] / "ref.wav", np.zeros(24000, np.float32), 24000)
     f5 = f5_env["run"]("--f5-batch-sizes", "1")
-    rec = _strict_json(f5 / "throughput" / "twi__b1__nfe32.json")
+    rec = _strict_json(f5 / "throughput" / "twi__b1__nfe32__bucketed.json")
     assert rec["status"] == "ok" and rec["ref_source"] == "bundled_en_fallback" and rec["ref"] == f5_env["en"]
     assert "silent" in rec["ref_source_note"]
 
@@ -835,7 +880,7 @@ def test_f5_batch_sizes_sorted_and_validated(f5_env):
 
     _FakeF5.synth_hook = oom_from_4
     f5 = f5_env["run"]("--f5-batch-sizes", "4", "1", "2")
-    st = {B: _strict_json(f5 / "throughput" / f"twi__b{B}__nfe32.json")["status"] for B in (1, 2, 4)}
+    st = {B: _strict_json(f5 / "throughput" / f"twi__b{B}__nfe32__bucketed.json")["status"] for B in (1, 2, 4)}
     assert st == {1: "ok", 2: "ok", 4: "oom"}  # unsorted input would stop at B=4 before timing 1 and 2
 
 
@@ -850,7 +895,7 @@ def test_f5_warmup_oom_writes_structured_records(f5_env):
     _FakeF5.synth_hook = warmup_oom
     f5 = f5_env["run"]("--f5-batch-sizes", "1", "2")
     for B in (1, 2):
-        rec = _strict_json(f5 / "throughput" / f"twi__b{B}__nfe32.json")
+        rec = _strict_json(f5 / "throughput" / f"twi__b{B}__nfe32__bucketed.json")
         assert rec["status"] == "oom" and rec["stage"] == "warmup" and "out of memory" in rec["error"]
     assert _strict_json(f5 / "en_to_twi" / "twi.json")["status"] == "ok"  # cloning still ran
 
@@ -864,12 +909,12 @@ def test_f5_clone_oom_and_load_error_write_structured_records(f5_env):
     f5 = f5_env["run"]("--f5-batch-sizes", "1", "--en-ref", f5_env["en"], "--en-ref-text", "Hello there.")
     rec = _strict_json(f5 / "en_to_twi" / "twi.json")
     assert rec["status"] == "oom" and rec["stage"] == "en_to_twi" and rec["rows"] == []
-    assert _strict_json(f5 / "throughput" / "twi__b1__nfe32.json")["status"] == "ok"
+    assert _strict_json(f5 / "throughput" / "twi__b1__nfe32__bucketed.json")["status"] == "ok"
 
     _FakeF5.synth_hook = None
     _FakeF5.fail_ckpts = {""}  # pretrained load fails too (non-OOM error)
     out = f5_env["run"]("--f5-ckpts", "pretrained", "--f5-batch-sizes", "1")
-    rec = _strict_json(out / "throughput" / "pretrained__b1__nfe32.json")
+    rec = _strict_json(out / "throughput" / "pretrained__b1__nfe32__bucketed.json")
     assert rec["status"] == "error" and rec["stage"] == "load" and rec["traceback"]
     assert _strict_json(out / "en_to_twi" / "pretrained.json")["stage"] == "load"
 
