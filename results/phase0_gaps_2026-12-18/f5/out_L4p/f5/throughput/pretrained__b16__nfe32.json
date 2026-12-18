@@ -1,0 +1,92 @@
+{
+  "gpu": "NVIDIA L4",
+  "quick": false,
+  "seed": 0,
+  "cu_per_hour": 2.73,
+  "finished_utc": "2026-12-18T07:40:41Z",
+  "check": "f5_throughput",
+  "batch_size": 16,
+  "ref": "/usr/local/lib/python3.13/dist-packages/f5_tts/infer/examples/basic/basic_ref_en.wav",
+  "ref_source": "bundled_en_fallback",
+  "ref_source_note": "no ref.wav+ref.txt",
+  "ckpt_name": "pretrained",
+  "ckpts": [
+    ""
+  ],
+  "ckpt": "",
+  "vocab": "",
+  "fallback": false,
+  "ckpt_loaded": "pretrained:F5TTS_v1_Base",
+  "ckpt_failures": [],
+  "load_secs": 10.5,
+  "nfe": 32,
+  "use_ema": true,
+  "bucketed": false,
+  "model_dtype": "float16",
+  "versions": {
+    "python": "3.13.18",
+    "torch": "2.14.1+cu130",
+    "torchaudio": "2.11.0+cu130",
+    "f5-tts": "1.2.0"
+  },
+  "ref_frames": 499,
+  "run_secs": 193.3994381340001,
+  "audio_secs": 365.81333333333333,
+  "n_items": 64,
+  "rtf": 0.5286834035591925,
+  "audio_hours_per_gpu_hour": 1.8914911897514064,
+  "cu_per_100h_audio": 144.33056917165956,
+  "mean_batch_latency_secs": 48.34985953350002,
+  "min_dur": 2.592,
+  "max_dur": 15.008,
+  "est_cu": 0.1467,
+  "frames_padded": 109072,
+  "frames_useful": 66295,
+  "pad_waste_frac": 0.39219047968314513,
+  "ms_per_kframe": 1773.135526386241,
+  "status": "ok",
+  "stage": "sweep",
+  "rows": [
+    {
+      "items": 16,
+      "secs": 42.89195287100006,
+      "audio_secs": 78.64533333333334,
+      "min_dur": 2.592,
+      "max_dur": 10.944,
+      "peak_vram_mb": 2100.3,
+      "frames_padded": 24416,
+      "frames_useful": 15373
+    },
+    {
+      "items": 16,
+      "secs": 54.37965317199996,
+      "audio_secs": 88.34133333333334,
+      "min_dur": 3.008,
+      "max_dur": 15.008,
+      "peak_vram_mb": 2441.9,
+      "frames_padded": 30512,
+      "frames_useful": 16282
+    },
+    {
+      "items": 16,
+      "secs": 49.76592140699995,
+      "audio_secs": 105.056,
+      "min_dur": 3.1146666666666665,
+      "max_dur": 13.237333333333334,
+      "peak_vram_mb": 2289.9,
+      "frames_padded": 27856,
+      "frames_useful": 17849
+    },
+    {
+      "items": 16,
+      "secs": 46.36191068400012,
+      "audio_secs": 93.77066666666667,
+      "min_dur": 3.2213333333333334,
+      "max_dur": 12.192,
+      "peak_vram_mb": 2200.9,
+      "frames_padded": 26288,
+      "frames_useful": 16791
+    }
+  ],
+  "peak_vram_mb": 2441.9
+}
