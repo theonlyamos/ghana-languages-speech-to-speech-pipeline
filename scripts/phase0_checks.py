@@ -804,6 +804,22 @@ def prepare_f5_batch(ref_text: str, texts: list[str], ref_frames: int, speed: fl
             "est_secs": [(d - ref_frames) * F5_HOP / F5_SR for d in durations]}
 
 
+def f5_bucket_batches(items: list[str], batch_size: int, frames: list[int]) -> list[list[str]]:
+    """Length-bucketed batches: items sorted by estimated mel frames (longest first, ties
+    in input order), then cut into batch_size groups. CFM.sample pads every item to the
+    batch's longest duration and F5TTS_v1_Base runs attention unmasked, so every padded
+    frame costs as much as a real one; grouping similar lengths removes most of it."""
+    order = sorted(range(len(items)), key=lambda i: -frames[i])
+    return [[items[i] for i in order[k:k + batch_size]] for k in range(0, len(order), batch_size)]
+
+
+def f5_padding(durations: list[int]) -> dict:
+    """Mel frames CFM.sample computes for one batch (every item padded to the longest,
+    reference included) vs. the frames the items need."""
+    padded, useful = len(durations) * max(durations), sum(durations)
+    return {"frames_padded": padded, "frames_useful": useful}
+
+
 def load_ref_audio(path: str, target_sr: int = F5_SR, max_sec: float = F5_MAX_REF_SEC, target_rms=0.1):
     """Reference clip via soundfile (no torchaudio/torchcodec), mono, resampled, clipped to
     max_sec like F5 does, RMS raised to target_rms. Returns (wav, rms_before)."""
@@ -888,6 +904,16 @@ class F5Batch:
 
         self.api = F5TTS(model="F5TTS_v1_Base", ckpt_file=ckpt, vocab_file=vocab, device=device, use_ema=use_ema)
         self.model, self.vocoder, self.device, self.torch = self.api.ema_model, self.api.vocoder, device, torch
+        self.dtype = str(next(self.model.parameters()).dtype).replace("torch.", "")
+
+    def est_frames(self, ref_wav: np.ndarray, ref_text: str, texts: list[str], speed: float = 1.0) -> list[int]:
+        """Mel frames (reference included) CFM.sample will use for each text."""
+        from f5_tts.model.utils import convert_char_to_pinyin
+
+        ref_frames = len(ref_wav) // F5_HOP
+        b = prepare_f5_batch(ref_text, texts, ref_frames, speed)
+        chars = convert_char_to_pinyin(b["texts"])
+        return [max(d, len(c) + 1, ref_frames + 1) for d, c in zip(b["durations"], chars)]
 
     def synth(self, ref_wav: np.ndarray, ref_rms: float, ref_text: str, texts: list[str],
               nfe: int = 32, cfg: float = 2.0, sway: float = -1.0, speed: float = 1.0, seed: int | None = 0):
@@ -904,9 +930,9 @@ class F5Batch:
                                        cfg_strength=cfg, sway_sampling_coef=sway, seed=seed)
             mel = mel.to(torch.float32)
             waves = []
-            for i, d in enumerate(b["durations"]):
-                # CFM.sample stretches a duration to at least len(text)+1 / ref length+1.
-                d_eff = max(d, len(char_lists[i]) + 1, ref_frames + 1)
+            # CFM.sample stretches a duration to at least len(text)+1 / ref length+1.
+            b["eff_durations"] = [max(d, len(c) + 1, ref_frames + 1) for d, c in zip(b["durations"], char_lists)]
+            for i, d_eff in enumerate(b["eff_durations"]):
                 w = self.vocoder.decode(mel[i:i + 1, ref_frames:d_eff].permute(0, 2, 1))
                 w = w.squeeze().float().cpu().numpy()
                 if ref_rms < 0.1:
@@ -968,8 +994,11 @@ def f5_batch_sizes(args) -> list[int]:
     return sorted({int(b) for b in sizes})
 
 
-def f5_units(out: Path, tag: str, batch_sizes: list[int], nfe: int) -> tuple[dict, Path]:
-    sweep = {B: out / "f5" / "throughput" / f"{tag}__b{B}__nfe{nfe}.json" for B in batch_sizes}
+def f5_units(out: Path, tag: str, batch_sizes: list[int], nfe: int, bucket: bool = True) -> tuple[dict, Path]:
+    """Unbucketed sweeps (the pre-2026-12-18 behaviour) keep the old file names; bucketed
+    ones get a __bucketed suffix so the two never resume into each other."""
+    sfx = "__bucketed" if bucket else ""
+    sweep = {B: out / "f5" / "throughput" / f"{tag}__b{B}__nfe{nfe}{sfx}.json" for B in batch_sizes}
     return sweep, out / "f5" / "en_to_twi" / f"{tag}.json"
 
 
@@ -1005,7 +1034,8 @@ def speech_secs(wav: np.ndarray, sr: int = F5_SR, top_db=40) -> tuple[float, flo
 def cmd_f5(args, out: Path):
     batch_sizes = f5_batch_sizes(args)
     n_clone = args.f5_clone_n or (3 if args.quick else 10)
-    n_per_b = 4 if args.quick else 16  # utterances timed per batch size (at least one batch)
+    n_per_b = args.f5_sweep_n or (4 if args.quick else 16)  # utterances timed per batch size (at least one batch)
+    bucket = not args.f5_no_bucket
     use_ema = not getattr(args, "f5_no_ema", False)
     # --en-ref and --en-ref-text go together; neither means F5's bundled clip and its transcript.
     if bool(args.en_ref) != bool(args.en_ref_text):
@@ -1014,7 +1044,7 @@ def cmd_f5(args, out: Path):
     for name in args.f5_ckpts:
         info = resolve_f5_ckpt(name, args, out)
         tag = f5_tag(info)
-        sweep_units, clone_unit = f5_units(out, tag, batch_sizes, args.f5_nfe)
+        sweep_units, clone_unit = f5_units(out, tag, batch_sizes, args.f5_nfe, bucket)
         sweep_todo, clone_todo = f5_todo(sweep_units, clone_unit)
         if not sweep_todo and not clone_todo:
             print(f"[f5] {tag}: done")
@@ -1042,11 +1072,12 @@ def cmd_f5(args, out: Path):
             continue
         if f5_tag(info) != tag:  # every Twi slot failed: results go to the pretrained_fallback units
             tag = f5_tag(info)
-            sweep_units, clone_unit = f5_units(out, tag, batch_sizes, args.f5_nfe)
+            sweep_units, clone_unit = f5_units(out, tag, batch_sizes, args.f5_nfe, bucket)
             sweep_todo, clone_todo = f5_todo(sweep_units, clone_unit)
         load_secs = round(time.perf_counter() - t0, 1)
         common = {k: v for k, v in info.items() if k not in ("ref_text",)}
-        common.update(load_secs=load_secs, nfe=args.f5_nfe, use_ema=use_ema,
+        common.update(load_secs=load_secs, nfe=args.f5_nfe, use_ema=use_ema, bucketed=bucket,
+                      model_dtype=getattr(f5, "dtype", None),
                       versions=versions("torch", "torchaudio", "f5-tts"))
 
         # (a) speed sweep with the voice's own reference (Twi ref.wav, else F5's English one)
@@ -1078,15 +1109,20 @@ def cmd_f5(args, out: Path):
             rec = base_record(args, check="f5_throughput", batch_size=B, ref=ref_path, ref_source=ref_source,
                               ref_source_note=ref_note, **common)
             items = (sents * (1 + max(n_per_b, B) // len(sents)))[: max(n_per_b, B)]
-            batches = [items[i:i + B] for i in range(0, len(items), B)]
             rows, peak = [], 0.0
             try:
+                if bucket:
+                    batches = f5_bucket_batches(items, B, f5.est_frames(ref_wav, ref_text, items))
+                else:
+                    batches = [items[i:i + B] for i in range(0, len(items), B)]
+                rec["ref_frames"] = len(ref_wav) // F5_HOP
                 for bt in batches:
                     with gpu_timer() as g:
-                        waves, _ = f5.synth(ref_wav, ref_rms, ref_text, bt, nfe=args.f5_nfe, seed=args.seed)
+                        waves, b = f5.synth(ref_wav, ref_rms, ref_text, bt, nfe=args.f5_nfe, seed=args.seed)
                     audio = [len(w) / F5_SR for w in waves]
                     rows.append({"items": len(bt), "secs": g["secs"], "audio_secs": sum(audio),
-                                 "min_dur": min(audio), "max_dur": max(audio), "peak_vram_mb": g["peak_vram_mb"]})
+                                 "min_dur": min(audio), "max_dur": max(audio), "peak_vram_mb": g["peak_vram_mb"],
+                                 **f5_padding(b.get("eff_durations") or b["durations"])})
                     peak = max(peak, g["peak_vram_mb"] or 0)
                 rec.update(f5_sweep_summary(rows, args.cu_per_hour), status="ok", stage="sweep", rows=rows,
                            peak_vram_mb=peak)
@@ -1151,7 +1187,20 @@ def f5_sweep_summary(rows: list[dict], cu_per_hour: float) -> dict:
             "cu_per_100h_audio": 100 / ah_per_h * cu_per_hour if ah_per_h else float("nan"),
             "mean_batch_latency_secs": secs / len(rows) if rows else float("nan"),
             "min_dur": min(r["min_dur"] for r in rows), "max_dur": max(r["max_dur"] for r in rows),
-            "est_cu": est_cu(secs, cu_per_hour)}
+            "est_cu": est_cu(secs, cu_per_hour), **f5_frame_stats(rows, secs)}
+
+
+def f5_frame_stats(rows: list[dict], secs: float) -> dict:
+    """Share of computed mel frames that were batch padding, and GPU ms per 1000 computed
+    frames (flat across batch sizes = batching only adds padding; rising = the GPU is
+    already saturated at batch 1 and slows per frame, e.g. an L4 at its 72 W power cap)."""
+    if not rows or any("frames_padded" not in r for r in rows):
+        return {}
+    padded = sum(r["frames_padded"] for r in rows)
+    useful = sum(r["frames_useful"] for r in rows)
+    return {"frames_padded": padded, "frames_useful": useful,
+            "pad_waste_frac": 1 - useful / padded if padded else float("nan"),
+            "ms_per_kframe": 1e6 * secs / padded if padded else float("nan")}
 
 
 # =========================================================================== summary
@@ -1189,7 +1238,7 @@ def collect(out: Path) -> dict:
     for p in sorted((out / "f5" / "throughput").glob("*.json")):
         d = read_json(p) or {}
         res["f5_throughput"].append({k: v for k, v in d.items() if k != "rows"})
-    res["f5_throughput"].sort(key=lambda r: (str(r.get("ckpt_name")), r.get("batch_size") or 0))
+    res["f5_throughput"].sort(key=lambda r: (str(r.get("ckpt_name")), bool(r.get("bucketed")), r.get("batch_size") or 0))
     for p in sorted((out / "f5" / "en_to_twi").glob("*.json")):
         d = read_json(p) or {}
         res["f5_en_to_twi"].append({k: v for k, v in d.items() if k != "rows"})
@@ -1226,10 +1275,10 @@ def render_md(res: dict, cu_per_hour: float) -> str:
     L += _table(res["lm"], ["model", "status", "tokens_per_word", "tokens_per_byte", "bits_per_byte",
                             "word_ppl", "token_ppl", "unscored_first_tokens", "peak_vram_mb", "run_secs"])
     L += ["## F5-TTS batched throughput", ""]
-    L += _table(res["f5_throughput"], ["ckpt_name", "fallback", "ckpt_loaded", "ref_source", "batch_size", "status",
-                                       "stage", "nfe", "rtf",
+    L += _table(res["f5_throughput"], ["ckpt_name", "fallback", "ckpt_loaded", "ref_source", "bucketed", "batch_size",
+                                       "status", "stage", "nfe", "rtf",
                                        "audio_hours_per_gpu_hour", "cu_per_100h_audio", "mean_batch_latency_secs",
-                                       "peak_vram_mb"])
+                                       "pad_waste_frac", "ms_per_kframe", "peak_vram_mb"])
     L += ["## F5-TTS English reference -> Twi", ""]
     L += _table(res["f5_en_to_twi"], ["ckpt_name", "fallback", "ckpt_loaded", "status", "stage", "mean_speech_secs_per_char",
                                       "mean_trailing_silence_secs", "bytes_over_chars_duration", "run_secs"])
@@ -1287,6 +1336,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--f5-local-dir", default="/content/phase0_f5_twi" if Path("/content").exists() else "phase0_f5_twi")
     ap.add_argument("--f5-batch-sizes", nargs="+", type=int, default=None, help="default 1 2 4 8 16 (quick 1 2 4)")
     ap.add_argument("--f5-nfe", type=int, default=32)
+    ap.add_argument("--f5-sweep-n", type=int, default=None, help="Twi sentences timed per batch size (default 16, quick 4)")
+    ap.add_argument("--f5-no-bucket", action="store_true",
+                    help="batch sentences in input order (old behaviour) instead of length-bucketed")
     ap.add_argument("--f5-clone-n", type=int, default=None, help="Twi sentences for EN->Twi (default 10, quick 3)")
     ap.add_argument("--f5-text-file", default=None, help="Twi sentences, one per line (default: from WAXAL)")
     ap.add_argument("--en-ref", default=None, help="English reference wav (default: F5's basic_ref_en.wav)")
