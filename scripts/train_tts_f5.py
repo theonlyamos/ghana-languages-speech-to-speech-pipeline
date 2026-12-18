@@ -653,11 +653,11 @@ def cmd_train(args):
         inner = getattr(sched, "scheduler", sched)  # unwrap accelerate's wrapper
         return inner._milestones[0] + inner._schedulers[1].total_iters
 
-    def load_with_schedule_check():
+    def load_with_schedule_check(*a, **kw):  # newer f5-tts passes batches_per_epoch
         from torch.optim.lr_scheduler import LinearLR, SequentialLR
 
         planned = total_updates(trainer.scheduler)
-        start = orig_load()
+        start = orig_load(*a, **kw)
         if start and total_updates(trainer.scheduler) != planned and start < planned:
             remaining = planned - start
             warm = max(1, min(args.warmup, remaining // 10))
