@@ -32,7 +32,7 @@ setup_b)
   common
   [ -x $W/cv3vllm/bin/python ] || $UV venv -q -p 3.10 $W/cv3vllm
   # CosyVoice's requirements minus serving/training extras whose pins clash with vLLM 0.11 (torch 2.8).
-  grep -Ev '^(deepspeed|gradio|fastapi|fastapi-cli|uvicorn|grpcio|grpcio-tools|tensorboard|pydantic|protobuf|torch|torchaudio|transformers|onnxruntime|onnxruntime-gpu|wetext|numpy|lightning)==' \
+  grep -Ev '^(deepspeed|gradio|fastapi|fastapi-cli|uvicorn|grpcio|grpcio-tools|tensorboard|pydantic|protobuf|torch|torchaudio|transformers|onnxruntime|onnxruntime-gpu|wetext|numpy)==' \
     $REPO/requirements.txt | grep -v '^--' > $W/cv3vllm_reqs.txt
   printf 'wetext==0.2.1\ntriton==3.4.0\nnumpy==1.26.4\n' > $W/cv3vllm_overrides.txt
   $UV pip install -q -p $W/cv3vllm/bin/python -b $W/cv3_build_constraints.txt --override $W/cv3vllm_overrides.txt \

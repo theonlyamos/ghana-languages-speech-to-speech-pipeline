@@ -1,0 +1,33 @@
+2026-12-18 07:00:25,968 INFO input frame rate=25
+/content/cv3venv/lib/python3.10/site-packages/torch/nn/utils/weight_norm.py:28: UserWarning: torch.nn.utils.weight_norm is deprecated in favor of torch.nn.utils.parametrizations.weight_norm.
+  warnings.warn("torch.nn.utils.weight_norm is deprecated in favor of torch.nn.utils.parametrizations.weight_norm.")
+[0;93m2026-12-18 07:00:29.846121107 [W:onnxruntime:, transformer_memcpy.cc:74 ApplyImpl] 14 Memcpy nodes are added to the graph main_graph for CUDAExecutionProvider. It might have negative impact on performance (including unable to run CUDA graph). Set session_options.log_severity_level=1 to see the detail logs before this message.[m
+[0;93m2026-12-18 07:00:29.857353242 [W:onnxruntime:, session_state.cc:1166 VerifyEachNodeIsAssignedToAnEp] Some nodes were not assigned to the preferred execution providers which may or may not have an negative impact on performance. e.g. ORT explicitly assigns shape related ops to CPU to improve perf.[m
+[0;93m2026-12-18 07:00:29.857380602 [W:onnxruntime:, session_state.cc:1168 VerifyEachNodeIsAssignedToAnEp] Rerunning with verbose output on a non-minimal build will show node assignments.[m
+2026-12-18 07:00:30,588 INFO use wetext frontend
+2026-12-18 07:00:42,725 INFO yield speech len 1.52, rtf 2.4873735089051094
+2026-12-18 07:00:44,171 INFO yield speech len 2.0, rtf 0.7225233316421509
+2026-12-18 07:00:45,001 INFO yield speech len 1.0, rtf 0.8301854133605957
+[cosyvoice3] cold 0: TTFA 3.787s, gapless start 3.787s, 4.52s audio in 6.07s, 3 chunks
+2026-12-18 07:00:47,003 INFO yield speech len 1.52, rtf 1.2905232216182507
+2026-12-18 07:00:48,928 INFO yield speech len 2.0, rtf 0.9619889259338379
+2026-12-18 07:00:49,728 INFO yield speech len 1.0, rtf 0.7994961738586426
+[cosyvoice3] warm 0: TTFA 1.967s, gapless start 2.371s, 4.52s audio in 4.70s, 3 chunks
+2026-12-18 07:00:51,719 INFO yield speech len 1.52, rtf 1.2933274633006047
+2026-12-18 07:00:53,538 INFO yield speech len 2.0, rtf 0.9093842506408691
+2026-12-18 07:00:55,132 INFO yield speech len 1.84, rtf 0.8662927409876947
+[cosyvoice3] warm 1: TTFA 1.971s, gapless start 2.270s, 5.36s audio in 5.39s, 3 chunks
+2026-12-18 07:00:57,141 INFO yield speech len 1.52, rtf 1.3036205580360012
+2026-12-18 07:00:58,965 INFO yield speech len 2.0, rtf 0.9119610786437988
+2026-12-18 07:01:00,879 INFO yield speech len 2.32, rtf 0.8248109242011762
+[cosyvoice3] warm 2: TTFA 1.988s, gapless start 2.292s, 5.84s audio in 5.73s, 3 chunks
+2026-12-18 07:01:02,863 INFO yield speech len 1.52, rtf 1.288351573442158
+2026-12-18 07:01:04,678 INFO yield speech len 2.0, rtf 0.9077126979827881
+2026-12-18 07:01:05,911 INFO yield speech len 1.36, rtf 0.9059730698080624
+[cosyvoice3] warm 3: TTFA 1.964s, gapless start 2.260s, 4.88s audio in 5.02s, 3 chunks
+2026-12-18 07:01:07,905 INFO yield speech len 1.52, rtf 1.2935541178050793
+2026-12-18 07:01:09,723 INFO yield speech len 2.0, rtf 0.908495306968689
+2026-12-18 07:01:12,407 INFO yield speech len 3.2, rtf 0.8389555662870407
+[cosyvoice3] warm 4: TTFA 1.972s, gapless start 2.954s, 6.72s audio in 6.48s, 3 chunks
+[cosyvoice3] ok -> /content/cv3out/cosyvoice3/base/results.json
+EXIT 0 07:01:15
