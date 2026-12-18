@@ -1,0 +1,3 @@
+start_balance 982.88 (10:32 UTC)
+prep CPU session 10:32-11:49 UTC: balance 982.57 after stop = 0.31 CU
+train L4 session started 11:57 UTC (A100 503 at 11:49 and 11:53); training started 12:29:50 UTC, 7 epochs x 8995 updates, batch 8000 frames, 1.54 upd/s

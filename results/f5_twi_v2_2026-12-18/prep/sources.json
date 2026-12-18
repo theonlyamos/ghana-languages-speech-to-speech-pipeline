@@ -1,0 +1,41 @@
+[
+  {
+    "source": "folder:/content/src",
+    "license": "see source (BibleTTS: CC-BY-SA-4.0)",
+    "clips": 20399,
+    "hours": 53.85,
+    "bibletts_restore": {
+      "tier": {
+        "markup": 3301,
+        "exact": 11356,
+        "mismatch": 1044,
+        "initial": 5928
+      },
+      "kept": {
+        "restored": 20399,
+        "drop_digits": 186,
+        "drop_unmatched": 1044
+      },
+      "text_from": "/content/vpl/twiasante_vpl.txt",
+      "text_license": "CC-BY-SA-4.0 (Biblica Open Contemporary Bible, eBible.org)"
+    }
+  },
+  {
+    "source": "waxal_twi",
+    "license": "CC-BY-4.0",
+    "clips": 793,
+    "hours": 3.03
+  },
+  {
+    "source": "loud_lounge",
+    "license": "CC-BY-NC-4.0",
+    "clips": 36439,
+    "hours": 64.76
+  },
+  {
+    "source": "twi_multispeaker",
+    "license": "CC-BY-NC-4.0",
+    "clips": 7800,
+    "hours": 65.0
+  }
+]

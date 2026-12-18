@@ -1,0 +1,109 @@
+STAGE tests 1797592281
+Initialised from /tmp/tmp4x5p3qc_/model_backup_b.pt (EMA weights, 4 embedding rows) -> /tmp/tmp4x5p3qc_/pretrained_init.pt
+ok
+TESTS_EXIT 0
+STAGE prepare 1797592283
+/usr/local/lib/python3.13/dist-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+Reading folder:/content/src ...
+  20399 clips, 53.85 h
+Reading waxal_twi ...
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+  793 clips, 3.03 h
+Reading loud_lounge ...
+  36439 clips, 64.76 h
+Reading twi_multispeaker ...
+  7800 clips, 65.0 h
+BibleTTS text restore: {'markup': 3301, 'exact': 11356, 'mismatch': 1044, 'initial': 5928} -> {'restored': 20399, 'drop_digits': 186, 'drop_unmatched': 1044}
+
+Processing 62472 audio files using 7 workers...
+
+Saving to /content/data/f5_twi_v2 ...
+
+For f5_twi_v2, sample count: 62472
+For f5_twi_v2, vocab size is: 0
+For f5_twi_v2, total 178.76 hours
+New symbols added to vocab: none
+Prepared 65431 clips (186.6 h) in /content/data/f5_twi_v2
+PREPARE_EXIT 0
+STAGE prune 1797593611
+pruned 1230 unused BibleTTS flacs
+[
+ {
+  "source": "folder:/content/src",
+  "license": "see source (BibleTTS: CC-BY-SA-4.0)",
+  "clips": 20399,
+  "hours": 53.85,
+  "bibletts_restore": {
+   "tier": {
+    "markup": 3301,
+    "exact": 11356,
+    "mismatch": 1044,
+    "initial": 5928
+   },
+   "kept": {
+    "restored": 20399,
+    "drop_digits": 186,
+    "drop_unmatched": 1044
+   },
+   "text_from": "/content/vpl/twiasante_vpl.txt",
+   "text_license": "CC-BY-SA-4.0 (Biblica Open Contemporary Bible, eBible.org)"
+  }
+ },
+ {
+  "source": "waxal_twi",
+  "license": "CC-BY-4.0",
+  "clips": 793,
+  "hours": 3.03
+ },
+ {
+  "source": "loud_lounge",
+  "license": "CC-BY-NC-4.0",
+  "clips": 36439,
+  "hours": 64.76
+ },
+ {
+  "source": "twi_multispeaker",
+  "license": "CC-BY-NC-4.0",
+  "clips": 7800,
+  "hours": 65.0
+ }
+]
+JOB_003_Verse_025 
+  BT : De na mesuro no aba me so e na b me hu no ato me 
+  NEW: Deɛ na mesuro no aba me so; deɛ na ɛbɔ me hu no ato me.
+JOS_015_Verse_047 
+  BT : Saa ara na Asdod nkuro ne ne nkuraase Gasa nkuro ne ne nkuraase k si Misraim asuwa no de k fa po K se no mpoano ka ho 
+  NEW: Saa ara na Asdod nkuro ne ne nkuraaseɛ, Gasa nkuro ne ne nkuraaseɛ kɔsi Misraim asuwa no, de kɔfa Ɛpo Kɛseɛ no mpoano ka ho.
+1KI_015_Verse_013 
+  BT : Na mpo tuu ne nanabaa Maaka firii ahemaadwa no so firi s na way Asera ahoni dua a na y akyiwade Asa twaa dua no na hyee no w Kidron b nhwa mu 
+  NEW: Na mpo, ɔtuu ne nanabaa Maaka firii ahemaadwa no so, ɛfiri sɛ, na wayɛ Asera ahoni dua a na ɛyɛ akyiwadeɛ. Asa twaa dua no na ɔhyee no wɔ Kidron bɔnhwa mu.
+GEN_024_Verse_031 
+  BT : Laban ka kyer somfo no s Bra wo a nd Awurade nd ahyira wo bisaa somfo no s Ad n enti na wogyina kurotia ha? Masiesie wo daber ne baabi a nyoma no nso b da 
+  NEW: Laban ka kyerɛɛ ɔsomfoɔ no sɛ, "Bra, wo a Awurade ahyira wo." Ɔbisaa ɔsomfoɔ no sɛ, "Adɛn enti na wogyina kurotia ha? Masiesie wo daberɛ ne baabi a nyoma no nso
+NUM_032_Verse_025 
+  BT : Ruben ne Gad nkur fo no kaa s Y b di w ahy de no so p p p 
+  NEW: Ruben ne Gad nkurɔfoɔ no kaa sɛ, "Yɛbɛdi w'ahyɛdeɛ no so pɛpɛɛpɛ.
+NEH_013_Verse_016 
+  BT : Na mmarima bi nso firi Tiro a w de nsuomnam ne adwade ahodo bebree aba Na w ret n no Homeda ama Yudafo w Yerusalem fie ankasa 
+  NEW: Na mmarima bi nso firi Tiro a wɔde nsuomnam ne adwadeɛ ahodoɔ bebree aba. Na wɔretɔn no Homeda ama Yudafoɔ wɔ Yerusalem fie ankasa!
+JOB_036_Verse_004 
+  BT : Monnye ntom s me ns m y nokor turodoo a mey obi a ne nimde so w mo mu 
+  NEW: Monnye ntom sɛ me nsɛm yɛ nokorɛ turodoo; na meyɛ obi a ne nimdeɛ so wɔ mo mu.
+ISA_026_Verse_017 
+  BT : S de pemfo a awo aka no iri yea mu nukanuka ne mu na su no aa ara na y y e w w anim Ao nd Awurade nd 
+  NEW: Sɛdeɛ ɔpemfoɔ a awoɔ aka no firi ɔyea mu nukanuka ne mu na ɔsu no, saa ara na yɛyɛeɛ wɔ w'anim, Ao Awurade.
+MAT_027_Verse_009 
+  BT : Yei maa de Odiyifo Yeremia kaa s W gyee dwet mp aduasa bo a Israelfo sese hunuu s fata 
+  NEW: Yei maa deɛ Odiyifoɔ Yeremia kaa sɛ, "Wɔgyee dwetɛ mpɔ aduasa, ɛboɔ a Israelfoɔ sese hunuu sɛ ɛfata,
+JER_032_Verse_004 
+  BT : Yudahene Sedekia renya kwan nnwane mfiri Babiloniafo nsam na ampa ara hy na w de no b hy Babiloniahene nsa na ne no akasa anim ne anim na de n ani ahunu no 
+  NEW: Yudahene Sedekia renya ɛkwan nnwane mfiri Babiloniafoɔ nsam, na ampa ara hyɛ na wɔde no bɛhyɛ Babiloniahene nsa, na ɔne no akasa anim ne anim na ɔde n'ani ahunu
+PRUNE_EXIT 0
+STAGE tar 1797593614
+TAR_EXIT 0
+total 15837538
+drwx------ 2 root root        4096 Dec 18 11:38 .
+drwx------ 4 root root        4096 Dec 18 11:33 ..
+-rw------- 1 root root 16217630720 Dec 18 11:38 f5_twi_v2.tar
+STAGE done 1797593916
