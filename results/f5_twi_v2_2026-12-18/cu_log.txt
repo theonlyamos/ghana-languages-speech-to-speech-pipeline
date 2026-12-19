@@ -1,0 +1,64 @@
+start_balance 982.88 (10:32 UTC)
+prep CPU session 10:32-11:49 UTC: balance 982.57 after stop = 0.31 CU
+train L4 session started 11:57 UTC (A100 503 at 11:49 and 11:53); training started 12:29:50 UTC, 7 epochs x 8995 updates, batch 8000 frames, 1.54 upd/s
+train L4 session died ~17:05 UTC (gone at 19:54; reason unknown, history says "pruned"). Last seen 16:50 at update 23,187. Balance 968.74 at 19:54 => 14.14 CU spent so far.
+resume: A100 503 at 19:56; L4 session `train` started 19:59 UTC (2.73 CU/h). Drive mounted 20:05 (second try after kernel restart).
+resume: restored Drive model_backup_a.pt (written 16:58 UTC) = update 23,500, epoch 3 (5510/8995). Training relaunched 20:12:16 UTC with the same args (7 8000 1e-5 0.9989); first update 23,501 ~20:16 UTC, same LR schedule (no "Extending training" reset), 1.49 upd/s. Balance 968.08 at 20:18.
+projection: 62,965 - 23,500 = 39,465 updates / 1.49 upd/s = 7.4 h => training ends ~03:40 UTC 19 Dec.
+  session 19:59 -> 03:40 = 7.7 h x 2.73 = 21.0 CU; eval + final backup ~0.5 h = 1.4 CU => this session ~22.4 CU.
+  run total ~14.1 + 22.4 = ~36.5 CU of the 40 CU budget (margin ~3.5 CU, ~1.3 h of L4). Stop the session right after eval.
+second death: L4 session `train` (started 19:59) last seen healthy 20:33 UTC at update 25,231 (balance 967.39). At 22:47 `colab sessions` showed no sessions; balance 966.93 at 0.00/h => died ~20:43 UTC. Spent so far 982.88 -> 966.93 = 15.95 CU.
+  Newest Drive backup was model_backup_a.pt written 20:21:06 UTC = update 23,750 (b: 16:28, update 20,750). The updates 23,751-~25,500 done after 20:21 were lost (backup every 30 min; next was due ~20:51).
+resume #2: A100 503 at 22:50 and 22:53 (retried once); L4 session `train` (gpu-l4-s-ut-ass1b0-15vmekmai2tt4) started 22:56:55 UTC, 2.73 CU/h. Drive consent approved by Amos; the first mount timed out before approval (23:00), the retry after a kernel restart mounted at 23:01 with no new link.
+  gpu_setup.sh done 23:07 (pip, tests, 16 GB data, eval prep). train_vm.sh 7 8000 1e-5 0.9989 relaunched unchanged at 23:07:42 UTC (Drive backup still every 30 min + each epoch start).
+  Log: "Restoring .../twi_v2/model_backup_a.pt"; first update 23,751 (epoch 3, 5761/8995); no "Extending training" message. 23:14:25: update 24,250, 1.46 upd/s, balance 966.15 (16.73 CU spent).
+projection #2 (measured 23:18-23:24 incl. the local checkpoint-save stall at 25,000: ~1.42 upd/s effective; 23:24:21 update 25,024, balance 965.92):
+  62,965 - 25,024 = 37,941 updates / 1.42 upd/s = 7.4 h => training ends ~06:50 UTC 19 Dec.
+  session 22:57 -> 06:50 = 7.9 h x 2.73 = 21.5 CU; eval + final backup ~1.4 CU => this session ~22.9 CU.
+  run total ~15.95 + 22.9 = ~38.9 CU of 40 (margin ~1.1 CU, ~25 min of L4). One more death would push the run past 40 CU: stop and report instead of resuming again. Stop the session right after eval.
+cause of the deaths (investigated 18 Dec 23:00, google-colab-cli 0.8.1 source + ~/.config/colab-cli/colab.log + history/train.jsonl):
+  - Status checks are not the cause. `colab sessions`, `colab download`, `colab status` and `colab usage` only GET /tun/m/assignments, /tun/m/ccu-info and the runtime contents API. "Pruned N stale local session(s)" only deletes the entry from that client's own sessions.json AFTER the server no longer lists the assignment, so it is a symptom of a death, not its cause. The CLI only unassigns in `colab stop` (incl. `stop --all`) and at the end of `colab run` without --keep; no unassign call was logged by this CLI state today after 12:00. A different CLI state running `colab stop --all` or `colab run`, or `colab new` while at the account's one-session limit (seen 09:42), could still end a session; we can't see other states' logs.
+  - The CLI has no keep-alive. Its README/SKILL say "Sessions stay alive as long as the kernel is active, with the Colab backend automatically maintaining liveness." Training was launched over ssh (setsid nohup), so the Jupyter kernel sat IDLE.
+  - Timeline fits idle reclaim: session 1's kernel was contacted (GET /api/kernels/<id>, a `colab status`-style poll) every ~10 min from 12:51 to 16:05; it survived 4 h and died ~17:05, ~60 min after the polling stopped. Session 2's last kernel contact was the drive mount at 20:05:36 (only contents-API downloads after); it died ~20:43, ~38 min later. Not proven (Colab doesn't report why), but both deaths came after 35-60 min with no kernel activity.
+  - Mitigation (this session): vm_scripts/keepalive_cell.py runs as a kernel cell via `colab exec -s train -f keepalive_cell.py --timeout 20`. The local client gives up after 20 s, but the cell keeps running so the kernel stays BUSY. It writes a heartbeat to /content/keepalive.log every 5 min and exits on /content/keepalive.stop, 90 min after TRAIN_EXIT appears in train.log (time to run eval_vm.sh), or after 12 h. Started 23:09:49.
+  - Safe progress check (read-only, does not touch the kernel): colab ssh -s train -- 'tail -c 300 /content/train.log; echo; tail -1 /content/keepalive.log' </dev/null
+    Do NOT use `colab exec` while the keep-alive cell runs (it queues behind the cell and times out), and never `colab stop --all` / `colab new` / `colab run` from another CLI state while `train` is up.
+third death: L4 session `train` (22:56) last seen healthy 23:24:21 UTC at update 25,024 (keepalive beats 23:09:49, 23:14:49, 23:19:49 seen). Gone at 23:53:56 (`colab sessions` pruned it). Balance 965.92 at 23:24 -> 964.78 final (1.14 CU = ~25 min at 2.73/h => billing stopped ~23:49).
+  Drive check 19 Dec 11:36: model_backup_a.pt written 23:17:13 = update 24,000 (newest); model_backup_b.pt still 16:28:19 = update 20,750. The next 30-min backup (to slot b, due ~23:45) and the epoch-4 start backup (update 26,985, ~23:47) never landed, so the VM died ~23:45-23:49.
+  No train.log or keepalive.log was on Drive (both lived only on /content), so the last heartbeat can't be read. What we know: the keepalive cell was BUSY at 23:24 (beat at 23:19:49) and the session died ~20-25 min later. So an idle kernel is unlikely to be the cause; this looks like a reclaim with a busy kernel (Colab gives no reason). No CLI state here ran stop/new/run between 23:24 and 23:53 (colab.log shows only ccu-info GETs at 23:24 and the 23:53 assignments GET).
+resume #3 (final try approved by Amos, accepted to go over 40 CU; stop if projection > 45 CU):
+  A100 503 at 11:16:42; L4 503 at 11:19:59; A100 503 again at 11:23:17; L4 granted: session `train` (gpu-l4-s-ut-ass1b0-2y69ifhj2cvuq) READY 11:23:52 UTC, 2.73 CU/h.
+  First kernel exec hit "Connection was lost" (11:24); retry fine. Drive consent approved by Amos (board b8f63e3a); first mount said "mount failed", restart-kernel + retry mounted ~11:36 with no new link.
+  gpu_setup.sh done 11:41:24. train_vm.sh 7 8000 1e-5 0.9989 launched unchanged at 11:42:04 UTC (Drive backup still every 30 min + each epoch start).
+  Log: "Restoring .../twi_v2/model_backup_a.pt"; first update 24,001 (epoch 3); no "Extending training" message. Start-of-run backup rewrote model_backup_a.pt (same update 24,000 state) at 11:46:07.
+  keepalive_cell.py started 11:42:13 (beats 11:42:13, 11:47:13, 11:52:13). New: vm_scripts/logsync.sh copies train.log tail, keepalive.log and smi.csv to Drive ghana_f5/logs/twi_v2_session4/ every 5 min (first copy 11:56:56).
+projection #3 (measured 11:46:50 update 24,346 -> 11:56:26 update 25,224 incl. the save stall at 25,000: 1.52 upd/s; previous session measured 1.42):
+  62,965 - 25,224 = 37,741 updates => 6.9 h at 1.52 (ends ~18:50 UTC 19 Dec) or 7.4 h at 1.42 (~19:20).
+  session 11:24 -> 18:50/19:20 + 0.5 h eval = 7.9-8.4 h x 2.73 = 21.6-22.9 CU.
+  spent before this session 982.88 -> 964.78 = 18.10 CU => run total ~39.7-41.0 CU (under the 45 CU stop line; margin ~4-5 CU, ~1.5 h of L4). Balance 963.42 at 11:56.
+  If this session dies too, the 45 CU line leaves no room for another full resume.
+fourth death (session 4, `train` gpu-l4-s-ut-ass1b0-2y69ifhj2cvuq, started 11:23:52): healthy at 12:13:54 (update 26,773); at 12:44:19 `colab sessions` showed none, rate 0.00/h, balance 961.59.
+  Drive logsync copies (ghana_f5/logs/twi_v2_session4/, read 19 Dec via the Drive connector, no Colab session started):
+    logsync_last.txt = 12:31:57 (Drive mtime 12:32:06). The next sync (due 12:36:57) never landed.
+    train_tail.log last line: epoch 4/7, 1412/8995, update 28,397, 1.51 upd/s, normal losses, no error/traceback. Local "Saved last checkpoint at update 28250".
+    keepalive.log: beats every 5 min 11:42:13 ... 12:27:13 (10 beats, none missed). The 12:32:13 beat fell after the last sync, so it can't be seen.
+    smi.csv: GPU 93-100% every minute up to the last sample 12:31:04 (dips to 2-4% only at the save stalls 11:54, 12:08, 12:22).
+  => VM died between 12:31:57 and 12:36:57 UTC with training running and the keep-alive cell BUSY (beat at 12:27:13). Balance 963.42 (11:56) -> 961.59 = 1.83 CU = ~40 min at 2.73/h => billing stopped ~12:36. Fits.
+  This CLI state sent no stop/new/run/unassign after 12:00 (colab.log: only GET /tun/m/assignments at 12:13:54 and 12:44:19/36).
+  Pattern over 4 L4 sessions: lifetimes ~5 h, ~45 min, ~50 min, ~1 h 10 min; the last two died with a busy kernel. Colab gives no reason; the keep-alive did not prevent it.
+Drive checkpoints after the fourth death (metadata via Drive connector):
+  model_backup_b.pt: 5,394,346,150 bytes, Drive revision 12:22:58 UTC. Backup trigger = first local save after the epoch-4 progress bar opened (epoch 4 starts at update 3 x 8995 = 26,985; saves every 250) => update 27,000 (the 30-min timer from 11:46 was due at the same moment). NEWEST.
+  model_backup_a.pt: 5,394,346,150 bytes, Drive revision 11:51:41 (VM mtime 11:46:07). Trigger = first local save after resume (epoch-3 bar re-opened) => update 24,250. Correction: the resume #3 line above says this rewrite held "the same update 24,000 state"; by the save logic it is 24,250.
+  Integrity: NOT load-tested. No machine here can read these files (no Colab session allowed; the Colab CLI token has only drive.file scope; this box has 3 GB RAM, no torch, and the Drive connector returns base64 only). Evidence it is complete: b's size equals a's to the byte (the same checkpoint layout from this session), and Drive only records a new revision after the uploader closes the file. b finished uploading 12:22:58, ~10 min before the death, so the copy was not interrupted.
+  The update numbers 27,000 / 24,250 are inferred from the backup code + log timing, not read from the files. Confirm on the next VM with: torch.load(path, map_location="cpu", weights_only=False)["update"] (or the step key the trainer stores).
+  Fallbacks: Drive keeps earlier revisions of both slots, e.g. a @ 18 Dec 23:17:14 = update 24,000, which loaded cleanly at 11:42 today (b has 6 revisions, a has 9; old revisions of a 5.4 GB file may count against Drive quota).
+status: stopped after the fourth death, no new session (Amos: that was the last try).
+  newest good checkpoint (assumed, see above): model_backup_b.pt = update 27,000. Remaining 62,965 - 27,000 = 35,965 updates (~6.6 h at 1.52 upd/s, ~18 CU of L4 + setup/eval). Updates 27,001-~28,400 done in session 4 were lost.
+  Total CU spent on the run: 982.88 -> 961.59 = 21.29 CU (session 4: 964.78 -> 961.59 = 3.19 CU).
+session 5 (19 Dec, A100 via the browser notebook train_resume_web.ipynb, 9.59 CU/h; went over the 45 CU line, accepted by Amos):
+  GPU sampling (Drive twi_v2_session5/smi.csv) starts 13:22:59 UTC. Training finished: update 62,965/62,965, "Saved last checkpoint at update 62965",
+  backup to model_backup_a.pt, TRAIN_EXIT 0 at 15:57:39 UTC (epoch 7 avg 3.83 upd/s). Eval 15:59:53-16:06:22 (synth wall 304 s = ~0.81 CU at A100 rate).
+  Runtime deleted after eval (~16:3x UTC). Session ~13:20 -> ~16:35 = ~3.2 h x 9.59 = ~31 CU (estimate; balance not read for this entry).
+  Run total ~21.3 (sessions 1-4) + ~31 = ~52-53 CU.
+  Result: WER 34.0 / CER 8.7 vs baseline 41.8 / 11.4 (see eval_session5/README.md).
+status: DONE. Final model = Drive ghana_f5/models/tts_f5/twi_v2/model_backup_a.pt (update 62,965).

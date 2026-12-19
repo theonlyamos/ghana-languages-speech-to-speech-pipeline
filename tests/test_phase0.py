@@ -728,6 +728,10 @@ class _FakeF5:
         if ckpt in type(self).fail_ckpts:
             raise RuntimeError("PytorchStreamReader failed reading zip archive: failed finding central directory")
         self.use_ema = use_ema
+        self.dtype = "float32"
+
+    def est_frames(self, ref_wav, ref_text, texts, speed=1.0):
+        return P.prepare_f5_batch(ref_text, texts, len(ref_wav) // P.F5_HOP, speed)["durations"]
 
     def synth(self, ref_wav, ref_rms, ref_text, texts, nfe=32, seed=0, **kw):
         if type(self).synth_hook:
@@ -770,7 +774,7 @@ def test_f5_falls_back_to_older_slot_when_newest_fails_to_load(f5_env):
     _FakeF5.fail_ckpts = {str(drive / "model_backup_b.pt")}
     f5 = f5_env["run"]("--f5-batch-sizes", "1")
     assert _FakeF5.loads == [str(drive / "model_backup_b.pt"), str(drive / "model_backup_a.pt")]
-    rec = _strict_json(f5 / "throughput" / "twi__b1__nfe32.json")
+    rec = _strict_json(f5 / "throughput" / "twi__b1__nfe32__bucketed.json")
     assert rec["status"] == "ok" and rec["fallback"] is False
     assert rec["ckpt_loaded"] == str(drive / "model_backup_a.pt")
     assert [f["ckpt"] for f in rec["ckpt_failures"]] == [str(drive / "model_backup_b.pt")]
@@ -784,10 +788,51 @@ def test_f5_all_slots_fail_falls_back_to_pretrained(f5_env):
     _FakeF5.fail_ckpts = {str(drive / "model_backup_b.pt"), str(drive / "model_backup_a.pt")}
     f5 = f5_env["run"]("--f5-batch-sizes", "1", "--f5-no-ema")
     assert _FakeF5.loads[-1] == ""
-    rec = _strict_json(f5 / "throughput" / "pretrained_fallback__b1__nfe32.json")
+    rec = _strict_json(f5 / "throughput" / "pretrained_fallback__b1__nfe32__bucketed.json")
     assert rec["status"] == "ok" and rec["fallback"] is True and rec["ckpt_loaded"] == "pretrained:F5TTS_v1_Base"
     assert len(rec["ckpt_failures"]) == 2 and rec["use_ema"] is False
-    assert not (f5 / "throughput" / "twi__b1__nfe32.json").exists()
+    assert not (f5 / "throughput" / "twi__b1__nfe32__bucketed.json").exists()
+
+
+def test_f5_bucket_batches_group_similar_lengths():
+    items = ["a", "b", "c", "d", "e", "f"]
+    frames = [10, 50, 20, 40, 30, 50]
+    assert P.f5_bucket_batches(items, 2, frames) == [["b", "f"], ["d", "e"], ["c", "a"]]
+    assert P.f5_bucket_batches(items, 4, frames) == [["b", "f", "d", "e"], ["c", "a"]]
+    assert P.f5_bucket_batches(items, 1, frames) == [["b"], ["f"], ["d"], ["e"], ["c"], ["a"]]
+    # bucketing never computes more padded frames than input order
+    def padded(batches):
+        f = dict(zip(items, frames))
+        return sum(P.f5_padding([f[x] for x in bt])["frames_padded"] for bt in batches)
+    in_order = [items[i:i + 2] for i in range(0, 6, 2)]
+    assert padded(P.f5_bucket_batches(items, 2, frames)) == 220 < padded(in_order) == 280
+
+
+def test_f5_frame_stats():
+    assert P.f5_padding([100, 300, 200]) == {"frames_padded": 900, "frames_useful": 600}
+    rows = [{"items": 2, "secs": 1.0, "audio_secs": 4.0, "min_dur": 1.0, "max_dur": 3.0,
+             "frames_padded": 600, "frames_useful": 400},
+            {"items": 2, "secs": 1.0, "audio_secs": 4.0, "min_dur": 1.0, "max_dur": 3.0,
+             "frames_padded": 400, "frames_useful": 400}]
+    s = P.f5_sweep_summary(rows, 2.73)
+    assert s["pad_waste_frac"] == pytest.approx(0.2) and s["ms_per_kframe"] == pytest.approx(2000.0)
+    assert "pad_waste_frac" not in P.f5_sweep_summary([{k: v for k, v in rows[0].items() if "frames" not in k}], 2.73)
+
+
+def test_f5_sweep_bucketed_and_unbucketed_units_are_separate(f5_env):
+    seen = []
+    _FakeF5.synth_hook = lambda ref_text, texts: seen.append(list(texts))
+    f5 = f5_env["run"]("--f5-batch-sizes", "2", "--f5-sweep-n", "6", "--f5-no-bucket")
+    old = _strict_json(f5 / "throughput" / "twi__b2__nfe32.json")
+    assert old["status"] == "ok" and old["bucketed"] is False and old["n_items"] == 6
+    assert old["model_dtype"] == "float32" and old["ref_frames"] > 0
+    assert all({"frames_padded", "frames_useful"} <= set(r) for r in old["rows"])
+    seen.clear()
+    f5 = f5_env["run"]("--f5-batch-sizes", "2", "--f5-sweep-n", "6")
+    new = _strict_json(f5 / "throughput" / "twi__b2__nfe32__bucketed.json")
+    assert new["status"] == "ok" and new["bucketed"] is True and new["n_items"] == 6
+    assert len([b for b in seen if len(b) == 2]) == 3
+    assert new["pad_waste_frac"] <= old["pad_waste_frac"]
 
 
 def test_f5_ckpt_integrity_needs_tensor_records(tmp_path):
@@ -818,7 +863,7 @@ def test_f5_silent_twi_ref_is_tagged_bundled_fallback(f5_env, tmp_path):
 
     sf.write(f5_env["drive"] / "ref.wav", np.zeros(24000, np.float32), 24000)
     f5 = f5_env["run"]("--f5-batch-sizes", "1")
-    rec = _strict_json(f5 / "throughput" / "twi__b1__nfe32.json")
+    rec = _strict_json(f5 / "throughput" / "twi__b1__nfe32__bucketed.json")
     assert rec["status"] == "ok" and rec["ref_source"] == "bundled_en_fallback" and rec["ref"] == f5_env["en"]
     assert "silent" in rec["ref_source_note"]
 
@@ -835,7 +880,7 @@ def test_f5_batch_sizes_sorted_and_validated(f5_env):
 
     _FakeF5.synth_hook = oom_from_4
     f5 = f5_env["run"]("--f5-batch-sizes", "4", "1", "2")
-    st = {B: _strict_json(f5 / "throughput" / f"twi__b{B}__nfe32.json")["status"] for B in (1, 2, 4)}
+    st = {B: _strict_json(f5 / "throughput" / f"twi__b{B}__nfe32__bucketed.json")["status"] for B in (1, 2, 4)}
     assert st == {1: "ok", 2: "ok", 4: "oom"}  # unsorted input would stop at B=4 before timing 1 and 2
 
 
@@ -850,7 +895,7 @@ def test_f5_warmup_oom_writes_structured_records(f5_env):
     _FakeF5.synth_hook = warmup_oom
     f5 = f5_env["run"]("--f5-batch-sizes", "1", "2")
     for B in (1, 2):
-        rec = _strict_json(f5 / "throughput" / f"twi__b{B}__nfe32.json")
+        rec = _strict_json(f5 / "throughput" / f"twi__b{B}__nfe32__bucketed.json")
         assert rec["status"] == "oom" and rec["stage"] == "warmup" and "out of memory" in rec["error"]
     assert _strict_json(f5 / "en_to_twi" / "twi.json")["status"] == "ok"  # cloning still ran
 
@@ -864,12 +909,12 @@ def test_f5_clone_oom_and_load_error_write_structured_records(f5_env):
     f5 = f5_env["run"]("--f5-batch-sizes", "1", "--en-ref", f5_env["en"], "--en-ref-text", "Hello there.")
     rec = _strict_json(f5 / "en_to_twi" / "twi.json")
     assert rec["status"] == "oom" and rec["stage"] == "en_to_twi" and rec["rows"] == []
-    assert _strict_json(f5 / "throughput" / "twi__b1__nfe32.json")["status"] == "ok"
+    assert _strict_json(f5 / "throughput" / "twi__b1__nfe32__bucketed.json")["status"] == "ok"
 
     _FakeF5.synth_hook = None
     _FakeF5.fail_ckpts = {""}  # pretrained load fails too (non-OOM error)
     out = f5_env["run"]("--f5-ckpts", "pretrained", "--f5-batch-sizes", "1")
-    rec = _strict_json(out / "throughput" / "pretrained__b1__nfe32.json")
+    rec = _strict_json(out / "throughput" / "pretrained__b1__nfe32__bucketed.json")
     assert rec["status"] == "error" and rec["stage"] == "load" and rec["traceback"]
     assert _strict_json(out / "en_to_twi" / "pretrained.json")["stage"] == "load"
 
@@ -897,7 +942,7 @@ class _FakeCV:
     sample_rate = 24000
     plan = []  # per sentence: list of chunk sizes
 
-    def inference_zero_shot(self, text, ptext, ref, stream=True):
+    def inference_zero_shot(self, text, ptext, ref, stream=True, **kw):
         import torch
 
         sizes = type(self).plan.pop(0) if type(self).plan else [2400, 2400]
@@ -909,7 +954,7 @@ def _cv_run(tmp_path, monkeypatch, plan, *extra, ref=True, model=None):
     pytest.importorskip("torch")
     _FakeCV.plan = [list(p) for p in plan]
     model = _FakeCV() if model is None else model
-    monkeypatch.setattr(C, "load_model", lambda repo, model_dir: model)
+    monkeypatch.setattr(C, "load_model", lambda repo, model_dir, **kw: model)
     argv = ["--out", str(tmp_path), "--quick", "--en-ref-text", "Hi."]
     if ref:
         argv += ["--en-ref", _wav(tmp_path / "en.wav")]
@@ -1132,3 +1177,77 @@ def test_notebook_cosyvoice_overrides_wetext_pin(tmp_path, monkeypatch):
     assert "setuptools<81" in argv and "transformers==4.51.3" in argv
     src = _cell(_nb(), "cell-14")
     assert "wetext==0.0.4" in src and "ModelScope" in src and "403" in src  # the why stays next to the fix
+
+
+# ----------------------------------------------------------------------------- cosyvoice3 streaming speed
+def test_cosyvoice_gapless_start():
+    assert C.gapless_start_secs([]) is None
+    assert C.gapless_start_secs([(0.5, 2.0)]) == pytest.approx(0.5)
+    # chunk 2 arrives at 3.0 s but only 1 s of audio precedes it: start must be >= 2.0 s
+    assert C.gapless_start_secs([(0.5, 1.0), (3.0, 1.0)]) == pytest.approx(2.0)
+    # faster than real time: the first chunk dominates
+    assert C.gapless_start_secs([(0.4, 1.0), (0.9, 1.0), (1.2, 2.0)]) == pytest.approx(0.4)
+
+
+def test_cosyvoice_warm_stats():
+    rows = [{"ttfa_secs": 0.2, "gapless_start_secs": 0.3, "run_secs": 1.0, "audio_secs": 2.0},
+            {"ttfa_secs": 0.4, "gapless_start_secs": 0.5, "run_secs": 2.0, "audio_secs": 2.0}]
+    w = C.warm_stats(rows)
+    assert w["ttfa_warm_mean_secs"] == pytest.approx(0.3) and w["ttfa_warm_max_secs"] == pytest.approx(0.4)
+    assert w["gapless_start_warm_max_secs"] == pytest.approx(0.5) and w["rtf"] == pytest.approx(0.75)
+
+
+class _HopModel(_FakeCV):
+    """Mimics CosyVoice3Model growing token_hop_len after each streamed chunk."""
+
+    def __init__(self):
+        from types import SimpleNamespace
+
+        self.model = SimpleNamespace(token_hop_len=25)
+        self.seen_hops, self.spk, self.calls = [], {}, []
+        self.frontend = SimpleNamespace(text_frontend="wetext", text_normalize=lambda t, split=True: [t] if split else t)
+
+    def add_zero_shot_spk(self, ptext, wav, spk_id):
+        self.spk[spk_id] = (ptext, wav)
+
+    def inference_zero_shot(self, text, ptext, ref, stream=True, **kw):
+        self.seen_hops.append(self.model.token_hop_len)
+        self.calls.append(kw)
+        yield from super().inference_zero_shot(text, ptext, ref, stream=stream)
+        self.model.token_hop_len = min(100, self.model.token_hop_len * 2)
+
+
+def test_cosyvoice_resets_hop_and_caches_speaker(tmp_path, monkeypatch):
+    m = _HopModel()
+    rc, res = _cv_run(tmp_path, monkeypatch, [], model=m)
+    assert rc == 0 and res["status"] == "ok"
+    assert m.seen_hops == [25, 25, 25]  # cold + 2 warm, each starting from the trained hop
+    assert all(c == {"zero_shot_spk_id": "en_ref"} for c in m.calls) and "en_ref" in m.spk
+    assert [r["phase"] for r in res["rows"]] == ["cold", "warm", "warm"]
+    assert res["settings"]["hop_reset"] and res["settings"]["spk_cache"]
+    assert res["ttfa_cold_secs"] == res["rows"][0]["ttfa_secs"] and res["rtf"] is not None
+    assert all(r["gapless_start_secs"] is not None and r["chunk_arrivals"] for r in res["rows"])
+    assert (tmp_path / "quick" / "cosyvoice3" / "en_00_cold.wav").is_file()
+
+
+def test_cosyvoice_legacy_flags_and_tag(tmp_path, monkeypatch):
+    m = _HopModel()
+    rc, res = _cv_run(tmp_path, monkeypatch, [], "--no-hop-reset", "--no-spk-cache", "--tag", "legacy", model=m)
+    assert rc == 0 and m.seen_hops == [25, 50, 100] and m.calls == [{}, {}, {}]
+    assert not res["settings"]["hop_reset"] and not res["settings"]["spk_cache"]
+
+
+def test_cosyvoice_speed_flags_reach_load_model(tmp_path, monkeypatch):
+    pytest.importorskip("torch")
+    seen = {}
+
+    def fake_load(repo, model_dir, **kw):
+        seen.update(kw)
+        return _FakeCV()
+
+    monkeypatch.setattr(C, "load_model", fake_load)
+    rc = C.main(["--out", str(tmp_path), "--quick", "--en-ref-text", "Hi.", "--en-ref", _wav(tmp_path / "en.wav"),
+                 "--fp16", "--load-trt", "--tag", "fast"])
+    res = json.loads((tmp_path / "quick" / "cosyvoice3" / "fast" / "results.json").read_text(encoding="utf-8"))
+    assert rc == 0 and seen == {"fp16": True, "load_trt": True, "load_vllm": False}
+    assert res["settings"]["fp16"] and res["trt_plan"].endswith("flow.decoder.estimator.fp16.mygpu.plan")

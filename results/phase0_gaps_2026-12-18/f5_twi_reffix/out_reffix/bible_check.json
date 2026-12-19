@@ -1,0 +1,126 @@
+{
+ "counts": {
+  "n": 19676,
+  "match_nonascii_to_space": 8951,
+  "match_delete_open_only": 7,
+  "no_verse": 1953
+ },
+ "mismatch_examples": [
+  [
+   "EZR_001_Verse_001",
+   "Na Persiahene Kores afe a di kan no mu no nd Awurade nd kaa Kores akoma maa twer saa dawurob ns m yi de k ahemman yi nyinaa mu maa Yeremia nk mhy no b",
+   "Na Persiahene Kores afe a di kan no mu no Awurade kaa Kores akoma maa twer saa dawurob ns m yi de k ahemman yi nyinaa mu maa Yeremia nk mhy no baa mu",
+   "Na Persiahene Kores afe a ɛdi ɛkan no mu no, Awurade kaa Kores akoma maa ɔtwerɛɛ saa dawurobɔ nsɛm yi de kɔɔ ahemman yi nyinaa mu, maa Yeremia nkɔmhyɛ"
+  ],
+  [
+   "EZR_001_Verse_003",
+   "Mo a moy ne nkur fo nyinaa monsane nk Yerusalem w Yuda nsane nk si saa nd Awurade nd Israel Onyankop n a te Yerusalem no as redan Na mo Onyankop n b k",
+   "Mo a moy ne nkur fo nyinaa monsane nk Yerusalem w Yuda nsane nk si saa Awurade Israel Onyankop n a te Yerusalem no as redan Na mo Onyankop n b ka mo h",
+   "Mo a moyɛ ne nkurɔfoɔ nyinaa, monsane nkɔ Yerusalem wɔ Yuda, nsane nkɔsi saa Awurade, Israel Onyankopɔn, a ɔte Yerusalem no asɔredan. Na mo Onyankopɔn"
+  ],
+  [
+   "EZR_001_Verse_005",
+   "Na Onyankop n kaa Lewifo Yuda ne Benyamin mmusuakuo ntuanofo akoma s w nsane mmra Yerusalem mm siesie nd Awurade nd as redan no",
+   "Na Onyankop n kaa Lewifo Yuda ne Benyamin mmusuakuo ntuanofo akoma s w nsane mmra Yerusalem mm siesie Awurade as redan no",
+   "Na Onyankopɔn kaa Lewifoɔ, Yuda ne Benyamin mmusuakuo ntuanofoɔ akoma sɛ, wɔnsane mmra Yerusalem mmɛsiesie Awurade asɔredan no."
+  ],
+  [
+   "EZR_001_Verse_007",
+   "hene Kores no ankasa de abo denne a hene Nebukadnessar tase firii nd Awurade nd as redan mu w Yerusalem de k guu no ankasa anyame as redan mu no bae",
+   "hene Kores no ankasa de abo denne a hene Nebukadnessar tase firii Awurade as redan mu w Yerusalem de k guu no ankasa anyame as redan mu no bae",
+   "Ɔhene Kores no ankasa de aboɔdenneɛ a ɔhene Nebukadnessar tase firii Awurade asɔredan mu wɔ Yerusalem de kɔguu ɔno ankasa anyame asɔredan mu no baeɛ."
+  ],
+  [
+   "EZR_001_Verse_009",
+   "Yeinom ne nne ma a Kores de b ky e tc1 sikak k nsiase tcr2 30 tc1 dwet nsiase tcr2 1 000 tc1 dwet hye s n tcr2 29 tc1",
+   "Yeinom ne nne ma a Kores de b ky e sikak k nsiase 30 dwet nsiase 1 000 dwet hye s n 29",
+   "Yeinom ne nneɛma a Kores de bɛkyɛeɛ: sikakɔkɔɔ nsiaseɛ 30 dwetɛ nsiaseɛ 1,000 dwetɛ ɔhyeɛsɛn 29"
+  ],
+  [
+   "EZR_001_Verse_010",
+   "sikak k atam tcr2 30 tc1 dwet atam tcr2 410 tc1 nne ma a keka ho tcr2 1 000",
+   "sikak k atam 30 dwet atam 410 nne ma a keka ho 1 000",
+   "sikakɔkɔɔ atam 30 dwetɛ atam 410 nneɛma a ɛkeka ho 1,000"
+  ],
+  [
+   "EZR_002_Verse_002",
+   "Na w n ntuanofo y Serubabel Yesua Nehemia f fr 2 2 ft Saa Nehemia yi ny Nehemia a twer Nehemia Nwoma no f Seraia Reelaia Mordekai Bilsan Mispar Bigwai",
+   "Na w n ntuanofo y Serubabel Yesua Nehemia Seraia Reelaia Mordekai Bilsan Mispar Bigwai Rehum ne Baana Israel mmarima a w firi asutwa mu bae no dodo ni",
+   "Na wɔn ntuanofoɔ yɛ Serubabel, Yesua, Nehemia, Seraia, Reelaia, Mordekai, Bilsan, Mispar, Bigwai, Rehum ne Baana. Israel mmarima a wɔfiri asutwa mu ba"
+  ],
+  [
+   "EZR_002_Verse_009",
+   "Sakai abusuafo tcr2 760 tc1",
+   "Sakai abusuafo 760",
+   "Sakai abusuafoɔ 760"
+  ]
+ ],
+ "ref_txt": "fr Israel nyinaa asahene ne asraad m ntuanofo atemmufo amany ne mmusua ntuanofo nyinaa",
+ "vpl_hits": [
+  [
+   "2CH 1 2",
+   "Ɔfrɛɛ Israel nyinaa, asahene ne asraadɔm ntuanofoɔ, atemmufoɔ, amanyɛ ne mmusua ntuanofoɔ nyinaa."
+  ]
+ ],
+ "bibletts_files_with_ref_text": [
+  "/content/bible/asante-twi/train/2CH/2CH_001_Verse_002.txt"
+ ],
+ "nonascii_chars_in_bible": [
+  [
+   "ɛ",
+   165373
+  ],
+  [
+   "ɔ",
+   142375
+  ],
+  [
+   "ʼ",
+   8516
+  ],
+  [
+   "“",
+   7960
+  ],
+  [
+   "”",
+   6046
+  ],
+  [
+   "Ɛ",
+   4908
+  ],
+  [
+   "Ɔ",
+   4395
+  ],
+  [
+   "‘",
+   1571
+  ],
+  [
+   "’",
+   1208
+  ],
+  [
+   " ",
+   804
+  ],
+  [
+   "ã",
+   313
+  ],
+  [
+   "—",
+   45
+  ],
+  [
+   "õ",
+   33
+  ],
+  [
+   " ",
+   14
+  ]
+ ]
+}

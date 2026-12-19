@@ -1,0 +1,10 @@
+1797575566.2 [f5] pretrained: WARNING sweep uses F5's bundled English reference (no ref.wav+ref.txt)
+1797575656.1 [f5] pretrained B=1: ok RTF 0.233, 4.3 audio-h/GPU-h, peak 822 MB
+1797575755.1 [f5] pretrained B=2: ok RTF 0.270, 3.7 audio-h/GPU-h, peak 930 MB
+1797575887.9 [f5] pretrained B=4: ok RTF 0.362, 2.8 audio-h/GPU-h, peak 1147 MB
+1797576052.2 [f5] pretrained B=8: ok RTF 0.448, 2.2 audio-h/GPU-h, peak 1579 MB
+1797576246.9 [f5] pretrained B=16: ok RTF 0.531, 1.9 audio-h/GPU-h, peak 2442 MB
+1797576268.3 [f5] pretrained EN->Twi: ok, 1 clips -> /content/f5fix/out_L4/f5/en_to_twi
+1797576272.2 EXIT 0 ['--f5-no-bucket']
+1797576285.9 [f5] pretrained: WARNING sweep uses F5's bundled English reference (no ref.wav+ref.txt)
+1797576374.4 [f5] pretrained B=1: ok RTF 0.236, 4.2 audio-h/GPU-h, peak 822 MB

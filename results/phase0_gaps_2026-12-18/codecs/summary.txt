@@ -1,0 +1,19 @@
+n clips = 160, audio = 3152 s
+
+| codec | kbps | fps | codebooks | si_snr_db | log_mel_l1 | pesq_wb | stoi | f0_corr | f0_rmse_hz | f0_rmse_cents | f0_vde |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| kyutai__mimi | 1.1 | 12.5 | 8 | 3.393 (med 3.515) | 0.734 (med 0.730) | 2.034 (med 2.021) | 0.814 (med 0.835) | 0.942 (med 0.984) | 11.893 (med 4.806) | 107.512 (med 60.465) | 0.143 (med 0.137) |
+| nvidia__nemo-nano-codec-22khz-0.6kbps-12.5fps | 0.6 | 12.5 | 4 | -7.434 (med -7.071) | 0.725 (med 0.719) | 1.869 (med 1.849) | 0.781 (med 0.811) | 0.884 (med 0.963) | 17.129 (med 7.254) | 174.066 (med 107.461) | 0.181 (med 0.168) |
+| nvidia__nemo-nano-codec-22khz-1.89kbps-21.5fps | 1.89 | 21.6 | 8 | 4.037 (med 3.811) | 0.539 (med 0.539) | 2.618 (med 2.609) | 0.883 (med 0.903) | 0.947 (med 0.989) | 9.827 (med 4.203) | 93.505 (med 56.826) | 0.128 (med 0.120) |
+
+Paired per clip (A better than B count / n, by metric):
+
+- kyutai__mimi vs nvidia__nemo-nano-codec-22khz-0.6kbps-12.5fps: f0_corr: 124/160, f0_rmse_cents: 126/160, f0_vde: 118/160, si_snr_db: 159/160, pesq_wb: 146/160
+- kyutai__mimi vs nvidia__nemo-nano-codec-22khz-1.89kbps-21.5fps: f0_corr: 48/160, f0_rmse_cents: 53/160, f0_vde: 56/160, si_snr_db: 50/160, pesq_wb: 0/160
+- nvidia__nemo-nano-codec-22khz-0.6kbps-12.5fps vs nvidia__nemo-nano-codec-22khz-1.89kbps-21.5fps: f0_corr: 25/160, f0_rmse_cents: 26/160, f0_vde: 20/160, si_snr_db: 0/160, pesq_wb: 0/160
+
+kyutai__mimi: status ok, run_secs 14.3, est_cu 0.011, peak VRAM 1019 MB, min overlap 1.000, enc_rtf 0.0025, dec_rtf 0.0021, versions {'python': '3.13.18', 'torch': '2.14.1+cu130', 'transformers': '5.24.1', 'nemo_toolkit': '3.1.0', 'librosa': '0.11.0'}
+
+nvidia__nemo-nano-codec-22khz-0.6kbps-12.5fps: status ok, run_secs 53.9, est_cu 0.041, peak VRAM 1517 MB, min overlap 0.998, enc_rtf 0.0064, dec_rtf 0.0106, versions {'python': '3.13.18', 'torch': '2.14.1+cu130', 'transformers': '5.24.1', 'nemo_toolkit': '3.1.0', 'librosa': '0.11.0'}
+
+nvidia__nemo-nano-codec-22khz-1.89kbps-21.5fps: status ok, run_secs 68.0, est_cu 0.052, peak VRAM 1595 MB, min overlap 1.000, enc_rtf 0.0084, dec_rtf 0.0130, versions {'python': '3.13.18', 'torch': '2.14.1+cu130', 'transformers': '5.24.1', 'nemo_toolkit': '3.1.0', 'librosa': '0.11.0'}

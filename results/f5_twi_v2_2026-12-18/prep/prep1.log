@@ -1,0 +1,159 @@
+STAGE pip 1797590041
+PIP_EXIT 0
+STAGE tests 1797590057
+Initialised from /tmp/tmprhsv0csm/model_backup_b.pt (EMA weights, 4 embedding rows) -> /tmp/tmprhsv0csm/pretrained_init.pt
+ok
+TESTS_EXIT 0
+STAGE vpl 1797590060
+VPL_EXIT 0
+STAGE bible 1797590067
+BIBLE_EXIT 0 0
+21629
+21629
+15G	/content/src
+STAGE prepass 1797591253
+prepass 0 21629
+prepass 2000 21629
+prepass 4000 21629
+prepass 6000 21629
+prepass 8000 21629
+prepass 10000 21629
+prepass 12000 21629
+prepass 14000 21629
+prepass 16000 21629
+prepass 18000 21629
+prepass 20000 21629
+prepass done 21629
+PREPASS_EXIT 0
+STAGE wait_drive 1797591547
+STAGE inspect 1797591547
+model_backup_b.pt 5.39 GB mtime 1793283456.0
+keys ['model_state_dict', 'optimizer_state_dict', 'ema_model_state_dict', 'scheduler_state_dict', 'update']
+update 198912 step None
+embed (2564, 512) torch.float32 ema step tensor(1448912)
+scheduler {'_milestones': [1000], 'last_epoch': 34412}
+ sched 0 {'total_iters': 1000, 'last_epoch': 999}
+ sched 1 {'total_iters': 33420, 'last_epoch': 33412}
+vocab size 2563 first ' '
+ in vocab 'ɛ' True
+ in vocab 'ɔ' True
+ in vocab 'Ɛ' True
+ in vocab 'Ɔ' True
+ in vocab 'ã' True
+ in vocab 'õ' True
+ in vocab '—' True
+ in vocab "'" True
+ in vocab '"' True
+ in vocab '-' True
+ in vocab '(' True
+ in vocab ')' True
+ in vocab ';' True
+ in vocab ':' True
+ in vocab '!' True
+ in vocab '?' True
+sources.json [
+  {
+    "source": "folder:data/raw/bibletis/asante_twi",
+    "license": "see source (BibleTTS: CC-BY-SA-4.0)",
+    "clips": 21629,
+    "hours": 57.67
+  },
+  {
+    "source": "waxal_twi",
+    "license": "CC-BY-4.0",
+    "clips": 793,
+    "hours": 3.03
+  },
+  {
+    "source": "loud_lounge",
+    "license": "CC-BY-NC-4.0",
+    "clips": 36439,
+    "hours": 64.76
+  },
+  {
+    "source": "twi_multispeaker",
+    "license": "CC-BY-NC-4.0",
+    "clips": 7800,
+    "hours": 65.0
+  }
+]
+/usr/local/lib/python3.13/dist-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+load_checkpoint:
+    def load_checkpoint(self, batches_per_epoch: int | None = None):
+        if (
+            not exists(self.checkpoint_path)
+            or not os.path.exists(self.checkpoint_path)
+            or not any(filename.endswith((".pt", ".safetensors")) for filename in os.listdir(self.checkpoint_path))
+        ):
+            return 0
+
+        self.accelerator.wait_for_everyone()
+        if "model_last.pt" in os.listdir(self.checkpoint_path):
+            latest_checkpoint = "model_last.pt"
+        else:
+            # Updated to consider pretrained models for loading but prioritize training checkpoints
+            all_checkpoints = [
+                f
+                for f in os.listdir(self.checkpoint_path)
+                if (f.startswith("model_") or f.startswith("pretrained_")) and f.endswith((".pt", ".safetensors"))
+            ]
+
+            # First try to find regular training checkpoints
+            training_checkpoints = [f for f in all_checkpoints if f.startswith("model_") and f != "model_last.pt"]
+            if training_checkpoints:
+                latest_checkpoint = sorted(
+                    training_checkpoints,
+                    key=lambda x: int("".join(filter(str.isdigit, x))),
+                )[-1]
+            else:
+                # If no training checkpoints, use pretrained model
+                latest_checkpoint = next(f for f in all_checkpoints if f.startswith("pretrained_"))
+
+        if latest_checkpoint.endswith(".safetensors"):  # always a pretrained checkpoint
+            from safetensors.torch import load_file
+
+            checkpoint = load_file(f"{self.checkpoint_path}/{latest_checkpoint}", device="cpu")
+            checkpoint = {"ema_model_state_dict": checkpoint}
+        elif latest_checkpoint.endswith(".pt"):
+            # checkpoint = torch.load(f"{self.checkpoint_path}/{latest_checkpoint}", map_location=self.accelerator.device)  # rather use accelerator.load_state ಥ_ಥ
+            checkpoint = torch.load(
+                f"{self.checkpoint_path}/{latest_checkpoint}", weights_only=True, map_location="cpu"
+            )
+
+        # patch for backward compatibility, 305e3ea
+        for key in ["ema_model.mel_spec.mel_stft.mel_scale.fb", "ema_model.mel_spec.mel_stft.spectrogram.window"]:
+            if key in checkpoint["ema_model_state_dict"]:
+                del checkpoint["ema_model_state_dict"][key]
+
+        if self.is_main:
+            self.ema_model.load_state_dict(checkpoint["ema_model_state_dict"])
+
+        if "update" in checkpoint or "step" in checkpoint:
+            # patch for backward compatibility, with before f992c4e
+            if "step" in checkpoint:
+                steps = checkpoint["step"]
+                if batches_per_epoch:
+                    epochs, steps = divmod(steps, batches_per_epoch)
+                    checkpoint["update"] = epochs * math.ceil(batches_per_epoch / self.grad_accumulation_steps)
+                else:
+                    checkpoint["update"] = 0
+                checkpoint["update"] += steps // self.grad_accumulation_steps
+                if self.grad_accumulation_steps > 1 and self.is_main:
+                    print(
+                        "F5-TTS WARNING: Loading checkpoint saved with per_steps logic (before f992c4e), will convert to per_updates according to grad_accumulation_steps setting, may have unexpected behaviour."
+                    )
+            # patch for backward compatibility, 305e3ea
+            for key in ["mel_spec.mel_stft.mel_scale.fb", "mel_spec
+f5_tts 1.2.0
+drive usage(total=242486079488, used=36870799360, free=205615280128)
+INSPECT_EXIT 0
+STAGE prepare 1797591625
+/usr/local/lib/python3.13/dist-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+Reading folder:/content/src ...
+  12411 clips, 33.66 h
+Reading waxal_twi ...
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+  793 clips, 3.03 h
+Reading loud_lounge ...

@@ -1,0 +1,46 @@
+1797578535.7 START pretrained bucketed
+1797578539.7 [phase0] f5 | NVIDIA L4 | -> /content/f5fix/out_L4p
+1797578541.0 Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+1797578559.8 /usr/local/lib/python3.13/dist-packages/pydub/utils.py:300: SyntaxWarning: invalid escape sequence '\('
+1797578559.8   m = re.match('([su]([0-9]{1,2})p?) \(([0-9]{1,2}) bit\)$', token)
+1797578559.8 /usr/local/lib/python3.13/dist-packages/pydub/utils.py:301: SyntaxWarning: invalid escape sequence '\('
+1797578559.8   m2 = re.match('([su]([0-9]{1,2})p?)( \(default\))?$', token)
+1797578559.8 /usr/local/lib/python3.13/dist-packages/pydub/utils.py:310: SyntaxWarning: invalid escape sequence '\('
+1797578559.8   elif re.match('(flt)p?( \(default\))?$', token):
+1797578559.8 /usr/local/lib/python3.13/dist-packages/pydub/utils.py:314: SyntaxWarning: invalid escape sequence '\('
+1797578559.8   elif re.match('(dbl)p?( \(default\))?$', token):
+1797578571.6 /usr/local/lib/python3.13/dist-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+1797578571.6   warnings.warn(
+1797578574.3 Download Vocos from huggingface charactr/vocos-mel-24khz
+1797578585.5 
+1797578585.5 vocab :  /usr/local/lib/python3.13/dist-packages/f5_tts/infer/examples/vocab.txt
+1797578585.5 token :  custom
+1797578585.5 model :  /root/.cache/huggingface/hub/models--SWivid--F5-TTS/snapshots/84e5a410d9cead4de2f847e7c9369a6440bdfaca/F5TTS_v1_Base/model_1250000.safetensors 
+1797578585.5 
+1797578588.9 [f5] pretrained: WARNING sweep uses F5's bundled English reference (no ref.wav+ref.txt)
+1797578676.0 [f5] pretrained B=1: ok RTF 0.226, 4.4 audio-h/GPU-h, peak 822 MB
+1797578762.4 [f5] pretrained B=2: ok RTF 0.235, 4.2 audio-h/GPU-h, peak 930 MB
+1797578863.1 [f5] pretrained B=4: ok RTF 0.274, 3.6 audio-h/GPU-h, peak 1148 MB
+1797578986.3 [f5] pretrained B=8: ok RTF 0.336, 3.0 audio-h/GPU-h, peak 1581 MB
+1797579123.9 [f5] pretrained B=16: ok RTF 0.375, 2.7 audio-h/GPU-h, peak 2445 MB
+1797579145.3 [f5] pretrained EN->Twi: ok, 1 clips -> /content/f5fix/out_L4p/f5/en_to_twi
+1797579150.4 EXIT 0 pretrained bucketed
+1797579150.4 START pretrained nobucket
+1797579152.3 [phase0] f5 | NVIDIA L4 | -> /content/f5fix/out_L4p
+1797579152.9 Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+1797579157.8 /usr/local/lib/python3.13/dist-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+1797579157.8   warnings.warn(
+1797579159.1 Download Vocos from huggingface charactr/vocos-mel-24khz
+1797579160.4 
+1797579160.4 vocab :  /usr/local/lib/python3.13/dist-packages/f5_tts/infer/examples/vocab.txt
+1797579160.4 token :  custom
+1797579160.4 model :  /root/.cache/huggingface/hub/models--SWivid--F5-TTS/snapshots/84e5a410d9cead4de2f847e7c9369a6440bdfaca/F5TTS_v1_Base/model_1250000.safetensors 
+1797579160.4 
+1797579163.9 [f5] pretrained: WARNING sweep uses F5's bundled English reference (no ref.wav+ref.txt)
+1797579251.3 [f5] pretrained B=1: ok RTF 0.233, 4.3 audio-h/GPU-h, peak 822 MB
+1797579348.8 [f5] pretrained B=2: ok RTF 0.265, 3.8 audio-h/GPU-h, peak 930 MB
+1797579478.7 [f5] pretrained B=4: ok RTF 0.354, 2.8 audio-h/GPU-h, peak 1147 MB
+1797579641.5 [f5] pretrained B=8: ok RTF 0.444, 2.3 audio-h/GPU-h, peak 1579 MB
+1797579835.2 [f5] pretrained B=16: ok RTF 0.529, 1.9 audio-h/GPU-h, peak 2442 MB
+1797579837.8 EXIT 0 pretrained nobucket
+1797579837.8 ALLDONE pretrained

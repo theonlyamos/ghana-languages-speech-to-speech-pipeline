@@ -1,0 +1,113 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[NeMo W 2026-12-18 08:49:06 modelPT:177] If you intend to do training or fine-tuning, please call the ModelPT.setup_training_data() method and provide a valid configuration file to setup the train data loader.
+    Train config : 
+    dataset:
+      dataset_type: tarred_vocoder
+      dataset_args:
+        dataset_meta:
+          mls_english:
+            manifest_path: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/mls_english/filtered_22khz/tarred_audio/train_manifest.json
+            tar_filepath: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/mls_english/filtered_22khz/tarred_audio/audio_{0..1999}.tar
+          cv:
+            manifest_path: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/commonvoice13/22khz/tarred_audio/train_manifest.json
+            tar_filepath: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/commonvoice13/22khz/tarred_audio/audio_{0..279}.tar
+        sample_rate: 22050
+        n_samples: 24696
+        min_duration: 0.4
+        max_duration: null
+        shard_strategy: replicate
+        sample_type: weighted_random
+        sample_args:
+          batch_size: 32
+          steps_per_epoch: 1000
+          dataset_weights:
+          - 0.75
+          - 0.25
+        shuffle_n: 10000
+    dataloader_params:
+      batch_size: 32
+      drop_last: true
+      num_workers: 4
+    
+[NeMo W 2026-12-18 08:49:06 modelPT:184] If you intend to do validation, please call the ModelPT.setup_validation_data() or ModelPT.setup_multiple_validation_data() method and provide a valid configuration file to setup the validation data loader(s). 
+    Validation config : 
+    dataset:
+      dataset_type: vocoder
+      dataset_args:
+        sample_rate: 22050
+        n_samples: null
+        min_duration: null
+        max_duration: null
+        trunc_duration: 10.0
+        dataset_meta:
+          mls_english:
+            manifest_path: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/mls_english/filtered_22khz/val_manifest_unseen.json
+            audio_dir: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/mls_english/filtered_22khz/audio_22khz
+          cv:
+            manifest_path: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/commonvoice13/22khz/val_manifest.json
+            audio_dir: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/commonvoice13/22khz/audio_22khz
+    dataloader_params:
+      batch_size: 4
+      num_workers: 2
+    
+[phase0] codecs | NVIDIA L4 | -> /content/f5fix/out_codecs
+[codecs] 160 WAXAL Akan clips, 3152 s
+[NeMo I 2026-12-18 08:49:07 audio_codec:106] Codebook dropout rate: 0.0
+[NeMo I 2026-12-18 08:49:07 audio_codec:115] Vector quantizer does not support commit loss.
+Loading weights:   0%|          | 0/248 [00:00<?, ?it/s]Loading weights: 100%|██████████| 248/248 [00:00<00:00, 25014.73it/s]
+[NeMo I 2026-12-18 08:49:30 save_restore_connector:312] Model AudioCodecModel was successfully restored from /root/.cache/huggingface/hub/models--nvidia--nemo-nano-codec-22khz-0.6kbps-12.5fps/snapshots/5c8e22ed763c14d81337fbe6ca74062f3d10f7e5/nemo-nano-codec-22khz-0.6kbps-12.5fps.nemo.
+[NeMo W 2026-12-18 09:06:26 modelPT:177] If you intend to do training or fine-tuning, please call the ModelPT.setup_training_data() method and provide a valid configuration file to setup the train data loader.
+    Train config : 
+    dataset:
+      dataset_type: tarred_vocoder
+      dataset_args:
+        dataset_meta:
+          mls_english:
+            manifest_path: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/mls_english/filtered_22khz/tarred_audio/train_manifest.json
+            tar_filepath: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/mls_english/filtered_22khz/tarred_audio/audio_{0..1999}.tar
+          cv:
+            manifest_path: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/commonvoice13/22khz/tarred_audio/train_manifest.json
+            tar_filepath: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/commonvoice13/22khz/tarred_audio/audio_{0..279}.tar
+        sample_rate: 22050
+        n_samples: 24576
+        min_duration: 0.4
+        max_duration: null
+        shard_strategy: replicate
+        sample_type: weighted_random
+        sample_args:
+          batch_size: 32
+          steps_per_epoch: 1000
+          dataset_weights:
+          - 0.75
+          - 0.25
+        shuffle_n: 10000
+    dataloader_params:
+      batch_size: 32
+      drop_last: true
+      num_workers: 4
+    
+[NeMo W 2026-12-18 09:06:26 modelPT:184] If you intend to do validation, please call the ModelPT.setup_validation_data() or ModelPT.setup_multiple_validation_data() method and provide a valid configuration file to setup the validation data loader(s). 
+    Validation config : 
+    dataset:
+      dataset_type: vocoder
+      dataset_args:
+        sample_rate: 22050
+        n_samples: null
+        min_duration: null
+        max_duration: null
+        trunc_duration: 10.0
+        dataset_meta:
+          mls_english:
+            manifest_path: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/mls_english/filtered_22khz/val_manifest_unseen.json
+            audio_dir: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/mls_english/filtered_22khz/audio_22khz
+          cv:
+            manifest_path: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/commonvoice13/22khz/val_manifest.json
+            audio_dir: /lustre/fsw/portfolios/llmservice/projects/llmservice_nemo_speechlm/data/TTS/commonvoice13/22khz/audio_22khz
+    dataloader_params:
+      batch_size: 4
+      num_workers: 2
+    
+[codecs] nvidia/nemo-nano-codec-22khz-0.6kbps-12.5fps: ok SI-SNR -7.43 dB, F0 corr 0.884
+[NeMo I 2026-12-18 09:06:26 audio_codec:106] Codebook dropout rate: 0.0
+[NeMo I 2026-12-18 09:06:26 audio_codec:115] Vector quantizer does not support commit loss.
+Loading weights:   0%|          | 0/248 [00:00<?, ?it/s]Loading weights: 100%|██████████| 248/248 [00:00<00:00, 15674.92it/s]

@@ -1,0 +1,6 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[phase0] codecs | NVIDIA L4 | -> /content/f5fix/out_codecs_mimi
+[codecs] 160 WAXAL Akan clips, 3152 s
+Loading weights:   0%|          | 0/350 [00:00<?, ?it/s]Loading weights: 100%|██████████| 350/350 [00:00<00:00, 4532.27it/s]
+[codecs] kyutai/mimi: ok SI-SNR 3.39 dB, F0 corr 0.942
+CODEC_EXIT 0

@@ -1,0 +1,8 @@
+
+Epoch 7/7: 100%|█████████▉| 8994/8995 [38:54<00:00,  3.90update/s, loss=0.509, update=62964]
+Epoch 7/7: 100%|██████████| 8995/8995 [38:54<00:00,  3.90update/s, loss=0.514, update=62965]Saved last checkpoint at update 62965
+
+Epoch 7/7: 100%|██████████| 8995/8995 [39:07<00:00,  3.83update/s, loss=0.514, update=62965]
+Backed up model_last.pt to /content/drive/MyDrive/ghana_f5/models/tts_f5/twi_v2/model_backup_a.pt
+Done. Checkpoints in /content/ghana/models/tts_f5/twi_v2 (inference loads model_last.pt).
+TRAIN_EXIT 0 1797695859
