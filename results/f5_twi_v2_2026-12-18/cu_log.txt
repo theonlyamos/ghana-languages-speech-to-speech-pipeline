@@ -23,3 +23,17 @@ cause of the deaths (investigated 18 Dec 23:00, google-colab-cli 0.8.1 source + 
   - Mitigation (this session): vm_scripts/keepalive_cell.py runs as a kernel cell via `colab exec -s train -f keepalive_cell.py --timeout 20`. The local client gives up after 20 s, but the cell keeps running so the kernel stays BUSY. It writes a heartbeat to /content/keepalive.log every 5 min and exits on /content/keepalive.stop, 90 min after TRAIN_EXIT appears in train.log (time to run eval_vm.sh), or after 12 h. Started 23:09:49.
   - Safe progress check (read-only, does not touch the kernel): colab ssh -s train -- 'tail -c 300 /content/train.log; echo; tail -1 /content/keepalive.log' </dev/null
     Do NOT use `colab exec` while the keep-alive cell runs (it queues behind the cell and times out), and never `colab stop --all` / `colab new` / `colab run` from another CLI state while `train` is up.
+third death: L4 session `train` (22:56) last seen healthy 23:24:21 UTC at update 25,024 (keepalive beats 23:09:49, 23:14:49, 23:19:49 seen). Gone at 23:53:56 (`colab sessions` pruned it). Balance 965.92 at 23:24 -> 964.78 final (1.14 CU = ~25 min at 2.73/h => billing stopped ~23:49).
+  Drive check 19 Dec 11:36: model_backup_a.pt written 23:17:13 = update 24,000 (newest); model_backup_b.pt still 16:28:19 = update 20,750. The next 30-min backup (to slot b, due ~23:45) and the epoch-4 start backup (update 26,985, ~23:47) never landed, so the VM died ~23:45-23:49.
+  No train.log or keepalive.log was on Drive (both lived only on /content), so the last heartbeat can't be read. What we know: the keepalive cell was BUSY at 23:24 (beat at 23:19:49) and the session died ~20-25 min later. So an idle kernel is unlikely to be the cause; this looks like a reclaim with a busy kernel (Colab gives no reason). No CLI state here ran stop/new/run between 23:24 and 23:53 (colab.log shows only ccu-info GETs at 23:24 and the 23:53 assignments GET).
+resume #3 (final try approved by Amos, accepted to go over 40 CU; stop if projection > 45 CU):
+  A100 503 at 11:16:42; L4 503 at 11:19:59; A100 503 again at 11:23:17; L4 granted: session `train` (gpu-l4-s-ut-ass1b0-2y69ifhj2cvuq) READY 11:23:52 UTC, 2.73 CU/h.
+  First kernel exec hit "Connection was lost" (11:24); retry fine. Drive consent approved by Amos (board b8f63e3a); first mount said "mount failed", restart-kernel + retry mounted ~11:36 with no new link.
+  gpu_setup.sh done 11:41:24. train_vm.sh 7 8000 1e-5 0.9989 launched unchanged at 11:42:04 UTC (Drive backup still every 30 min + each epoch start).
+  Log: "Restoring .../twi_v2/model_backup_a.pt"; first update 24,001 (epoch 3); no "Extending training" message. Start-of-run backup rewrote model_backup_a.pt (same update 24,000 state) at 11:46:07.
+  keepalive_cell.py started 11:42:13 (beats 11:42:13, 11:47:13, 11:52:13). New: vm_scripts/logsync.sh copies train.log tail, keepalive.log and smi.csv to Drive ghana_f5/logs/twi_v2_session4/ every 5 min (first copy 11:56:56).
+projection #3 (measured 11:46:50 update 24,346 -> 11:56:26 update 25,224 incl. the save stall at 25,000: 1.52 upd/s; previous session measured 1.42):
+  62,965 - 25,224 = 37,741 updates => 6.9 h at 1.52 (ends ~18:50 UTC 19 Dec) or 7.4 h at 1.42 (~19:20).
+  session 11:24 -> 18:50/19:20 + 0.5 h eval = 7.9-8.4 h x 2.73 = 21.6-22.9 CU.
+  spent before this session 982.88 -> 964.78 = 18.10 CU => run total ~39.7-41.0 CU (under the 45 CU stop line; margin ~4-5 CU, ~1.5 h of L4). Balance 963.42 at 11:56.
+  If this session dies too, the 45 CU line leaves no room for another full resume.
