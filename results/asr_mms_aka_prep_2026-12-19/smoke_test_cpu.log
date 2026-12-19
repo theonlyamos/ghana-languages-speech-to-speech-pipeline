@@ -1,0 +1,67 @@
+# CPU smoke test 2026-12-19T22:13:47Z: tiny random model with the mms-1b-all layout, 24/8/10 real WAXAL aka clips
+## eval (baseline path)
+[22:13:53] [cache] waxal_test: 10 clips, 0.05 h, 0 undecodable 
+[22:14:00] [eval] baseline_tiny: full WER 100.00 CER 254.41 (10 clips) | phase0-200 WER 100.00 | 1 s
+## train --probe (6 updates)
+[22:14:06] [setup] device=cpu gpu=cpu (0 GB) profile=cpu cu/h=2.73 batch_seconds=40 grad_accum=1
+[22:14:08] [cache] waxal_train: 24 clips, 0.13 h, 0 undecodable 
+[22:14:08] [data] waxal: {'rows': 24, 'too_long_or_short': 0, 'test_text_overlap': 0, 'test_speaker_overlap': 0, 'untargetable': 0, 'kept': 24, 'kept_hours': 0.12701333333333334}
+[22:14:09] [cache] waxal_validation: 8 clips, 0.04 h, 0 undecodable 
+[22:14:14] [setup] 24 clips (0.13 h), 17 batches/epoch, 17 updates/epoch, plan 34 updates, stop at 6; trainable 2,585
+[22:14:15] [dev] start update 0: WER 100.00 CER 400.28 (4 clips, 1 s)
+[22:14:16] [train] upd 2/6 ep 0 loss 16.9285 lr 5.00e-03 0.71 s/upd 56 audio-s/s mem 0.0 GB cu~0.00
+[22:14:17] [train] upd 4/6 ep 0 loss 13.3963 lr 4.84e-03 0.57 s/upd 71 audio-s/s mem 0.0 GB cu~0.00
+[22:14:18] [train] upd 6/6 ep 0 loss 16.0028 lr 4.52e-03 0.52 s/upd 80 audio-s/s mem 0.0 GB cu~0.00
+[22:14:18] [train] stopped at update 6: planned updates done
+[22:14:18] [dev] end update 6: WER 100.00 CER 92.16 (4 clips, 0 s) *best*
+[22:14:18] [backup] update 6 -> <scratch>/smoke/drive/ckpt/state_a.pt
+[22:14:18] [projection] 0.28 s/update x 34 updates = 0.00 h train + 0.21 h eval = 0.6 CU at 2.73 CU/h
+## train --resume (to update 34 = 2 epochs), final test eval
+[22:14:24] [setup] device=cpu gpu=cpu (0 GB) profile=cpu cu/h=2.73 batch_seconds=40 grad_accum=1
+[22:14:24] [data] waxal: {'rows': 24, 'too_long_or_short': 0, 'test_text_overlap': 0, 'test_speaker_overlap': 0, 'untargetable': 0, 'kept': 24, 'kept_hours': 0.12701333333333334}
+[22:14:28] [setup] 24 clips (0.13 h), 17 batches/epoch, 17 updates/epoch, plan 34 updates, stop at 34; trainable 2,585
+[22:14:28] [resume] <scratch>/smoke/out/ckpt/last.pt: update 6, epoch 0, batch 6, best dev WER 100.0
+[22:14:29] [train] upd 8/34 ep 0 loss 11.5268 lr 4.19e-03 0.39 s/upd 76 audio-s/s mem 0.0 GB cu~0.00
+[22:14:30] [train] upd 10/34 ep 0 loss 9.3543 lr 3.87e-03 0.40 s/upd 72 audio-s/s mem 0.0 GB cu~0.00
+[22:14:30] [dev] periodic update 10: WER 100.00 CER 97.90 (4 clips, 0 s)
+[22:14:30] [train] upd 12/34 ep 0 loss 6.3527 lr 3.55e-03 0.32 s/upd 125 audio-s/s mem 0.0 GB cu~0.00
+[22:14:31] [train] upd 14/34 ep 0 loss 6.9770 lr 3.23e-03 0.33 s/upd 82 audio-s/s mem 0.0 GB cu~0.00
+[22:14:32] [train] upd 16/34 ep 0 loss 5.7177 lr 2.90e-03 0.34 s/upd 65 audio-s/s mem 0.0 GB cu~0.00
+[22:14:32] [train] upd 18/34 ep 1 loss 5.5029 lr 2.58e-03 0.33 s/upd 158 audio-s/s mem 0.0 GB cu~0.00
+[22:14:33] [train] upd 20/34 ep 1 loss 5.5443 lr 2.26e-03 0.31 s/upd 148 audio-s/s mem 0.0 GB cu~0.00
+[22:14:33] [dev] periodic update 20: WER 100.00 CER 98.88 (4 clips, 0 s)
+[22:14:33] [train] upd 22/34 ep 1 loss 5.0767 lr 1.94e-03 0.30 s/upd 141 audio-s/s mem 0.0 GB cu~0.00
+[22:14:34] [train] upd 24/34 ep 1 loss 5.6118 lr 1.61e-03 0.29 s/upd 128 audio-s/s mem 0.0 GB cu~0.00
+[22:14:34] [train] upd 26/34 ep 1 loss 5.3425 lr 1.29e-03 0.28 s/upd 156 audio-s/s mem 0.0 GB cu~0.00
+[22:14:34] [backup] update 27 -> <scratch>/smoke/drive/ckpt/state_a.pt
+[22:14:34] [train] upd 28/34 ep 1 loss 5.3149 lr 9.68e-04 0.27 s/upd 219 audio-s/s mem 0.0 GB cu~0.00
+[22:14:35] [train] upd 30/34 ep 1 loss 5.5584 lr 6.45e-04 0.28 s/upd 69 audio-s/s mem 0.0 GB cu~0.01
+[22:14:35] [dev] periodic update 30: WER 100.00 CER 99.44 (4 clips, 0 s)
+[22:14:36] [train] upd 32/34 ep 1 loss 5.6807 lr 3.23e-04 0.30 s/upd 78 audio-s/s mem 0.0 GB cu~0.01
+[22:14:37] [train] upd 34/34 ep 1 loss 5.1474 lr 0.00e+00 0.29 s/upd 71 audio-s/s mem 0.0 GB cu~0.01
+[22:14:37] [train] stopped at update 34: planned updates done
+[22:14:37] [dev] end update 34: WER 100.00 CER 99.44 (4 clips, 0 s)
+[22:14:37] [backup] update 34 -> <scratch>/smoke/drive/ckpt/state_b.pt
+[22:14:37] [projection] 0.28 s/update x 34 updates = 0.00 h train + 0.21 h eval = 0.6 CU at 2.73 CU/h
+[22:14:37] [eval] finetuned_best_adapter: full WER 100.00 CER 92.26 (10 clips) | phase0-200 WER 100.00 | 0 s
+## train --cu-cap check (cap 0.005 CU at 2.73 CU/h, fresh run)
+[22:14:42] [setup] 24 clips (0.13 h), 17 batches/epoch, 17 updates/epoch, plan 34 updates, stop at 34; trainable 2,585
+[22:14:49] [train] stopped at update 14: CU cap: 0.01 spent + 0.00 eval reserve >= 0.005
+## gated source error
+Lagyamfi/fisd-asanti-twi-100p is gated or private: request access on huggingface.co/datasets/Lagyamfi/fisd-asanti-twi-100p with the account whose token is in HF_TOKEN, or drop it from --sources. (GatedRepoError)
+## Drive folder after the run
+drive/best_adapter/adapter.aka_ft.safetensors
+drive/best_adapter/adapter_meta.json
+drive/best_adapter/vocab.json
+drive/ckpt/state_a.pt
+drive/ckpt/state_b.pt
+drive/logs/events.jsonl
+drive/logs/logsync_last.txt
+drive/logs/probe_projection.json
+drive/logs/run_config.json
+drive/logs/test_baseline_tiny.csv
+drive/logs/test_baseline_tiny.json
+drive/logs/test_finetuned_best_adapter.csv
+drive/logs/test_finetuned_best_adapter.json
+drive/logs/train.log
+drive/logs/train_summary.json
