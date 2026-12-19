@@ -34,3 +34,20 @@ Baseline row: `results/.../f5_twi_speed/comparison.md`, commit 3bca2c6 (branch `
 - Left on Drive: `eval/intel/per_sentence.csv` (id 1-KVW6L8mbv99uslIBFrDIo0ZCC9f3kYz), the 10 sample WAVs
   under `eval/intel/samples/`, full `train_tail.log`, `smi.csv`.
 - Final model: Drive `ghana_f5/models/tts_f5/twi_v2/model_backup_a.pt` (written ~15:57 UTC 19 Dec).
+
+## Significance against the baseline (added 19 Dec 2026)
+
+Baseline: v1 checkpoint `model_backup_b.pt`, fixed ref.txt, speed 1.0 (`results/phase0_gaps_2026-12-18/f5_twi_reffix/out_reffix/intel/`).
+Same 220 sentences, seed 1, NFE 32, griot-nano-1. `intel/per_sentence.csv` is the v2 file copied from Drive.
+
+| metric | baseline | v2 | diff | 95% CI (paired bootstrap, 10k) | sentences better / same / worse | sign test p | Wilcoxon p |
+|---|---|---|---|---|---|---|---|
+| WER | 41.8 | 34.0 | -7.7 | [-9.2, -6.3] | 160 / 23 / 37 | 2.0e-19 | 5.1e-19 |
+| CER | 11.4 | 8.7 | -2.7 | [-3.2, -2.3] | 167 / 20 / 33 | 9.3e-23 | 6.1e-22 |
+
+The gain is real and holds in both length buckets (`comparison.md`). Output length is unchanged (synth/real 0.688,
+2833 s of audio): F5 sets duration from the reference text, so the gain is not from slower speech.
+CER ignores tone marks, so tone accuracy still needs a listening check by a Twi speaker.
+
+Reproduce: `python compare_v2.py "baseline=<base intel dir>" "v2=intel" > comparison.md` and
+`python bootstrap_v2.py <base intel dir> intel > bootstrap.md` (needs jiwer, scipy).
