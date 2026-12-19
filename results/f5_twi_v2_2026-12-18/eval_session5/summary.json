@@ -1,0 +1,54 @@
+{
+  "n_requested": 220,
+  "n_ok": 220,
+  "n_error": 0,
+  "max_chars": 200,
+  "seed": 1,
+  "nfe": 32,
+  "batch_size": 1,
+  "speed": 1.0,
+  "ckpt_loaded": "/content/twi_v2_eval/model_last.pt",
+  "ref_text": "Ɔfrɛɛ Israel nyinaa asahene ne asraadɔm ntuanofoɔ atemmufoɔ amanyɛ ne mmusua ntuanofoɔ nyinaa",
+  "asr": "Qlerqly/griot-nano-1 (greedy CTC)",
+  "normalizer": "compare_asr.normalize",
+  "synth": {
+    "WER": 34.02980713033314,
+    "CER": 8.651740082745194
+  },
+  "real_ceiling": {
+    "WER": 35.08182349503215,
+    "CER": 11.438306157215868
+  },
+  "by_length": {
+    "mid 80-140": {
+      "n": 64,
+      "synth": {
+        "WER": 36.20906801007557,
+        "CER": 9.385327164573695
+      },
+      "real": {
+        "WER": 36.649874055415616,
+        "CER": 12.84864507600793
+      }
+    },
+    "long >=140": {
+      "n": 156,
+      "synth": {
+        "WER": 33.371385083713854,
+        "CER": 8.43244951989568
+      },
+      "real": {
+        "WER": 34.60806697108067,
+        "CER": 11.016714742956495
+      }
+    }
+  },
+  "synth_run_secs": 278.3767605810026,
+  "synth_audio_secs": 2833.088,
+  "rtf": 0.09825912946615234,
+  "synth_wall_secs": 304.2922730559985,
+  "cu_per_hour": 2.73,
+  "est_cu_synth": 0.21110237677392696,
+  "mean_trailing_silence_secs": 0.5179151515151514,
+  "gpu": "NVIDIA A100-SXM4-40GB"
+}

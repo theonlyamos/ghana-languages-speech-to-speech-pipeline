@@ -1,0 +1,21 @@
++ E=/content/twi_v2_eval
++ mkdir -p /content/twi_v2_eval
++ T=/content/drive/MyDrive/ghana_f5/models/tts_f5/twi
++ cp /content/drive/MyDrive/ghana_f5/models/tts_f5/twi/vocab.txt /content/drive/MyDrive/ghana_f5/models/tts_f5/twi/ref.wav /content/drive/MyDrive/ghana_f5/models/tts_f5/twi/ref.txt /content/twi_v2_eval/
++ ln -f /content/ghana/models/tts_f5/twi_v2/model_last.pt /content/twi_v2_eval/model_last.pt
++ cd /content/f5fix
++ mkdir -p /content/f5fix/out_v2
++ export PYTHONUNBUFFERED=1 TQDM_DISABLE=1
++ PYTHONUNBUFFERED=1
++ TQDM_DISABLE=1
++ for SP in "$@"
+++ date +%s
++ echo 'START 1.0 1797695993'
+START 1.0 1797695993
++ python intelligibility.py /content/f5fix/out_v2/s1.0/intel 220 2.73 1.0 /content/twi_v2_eval model_last.pt
+++ date +%s
++ echo 'EXIT 1.0 0 1797696382'
+EXIT 1.0 0 1797696382
+++ date +%s
++ echo ALLDONE 1797696382
+ALLDONE 1797696382

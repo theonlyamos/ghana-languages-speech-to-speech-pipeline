@@ -55,3 +55,10 @@ Drive checkpoints after the fourth death (metadata via Drive connector):
 status: stopped after the fourth death, no new session (Amos: that was the last try).
   newest good checkpoint (assumed, see above): model_backup_b.pt = update 27,000. Remaining 62,965 - 27,000 = 35,965 updates (~6.6 h at 1.52 upd/s, ~18 CU of L4 + setup/eval). Updates 27,001-~28,400 done in session 4 were lost.
   Total CU spent on the run: 982.88 -> 961.59 = 21.29 CU (session 4: 964.78 -> 961.59 = 3.19 CU).
+session 5 (19 Dec, A100 via the browser notebook train_resume_web.ipynb, 9.59 CU/h; went over the 45 CU line, accepted by Amos):
+  GPU sampling (Drive twi_v2_session5/smi.csv) starts 13:22:59 UTC. Training finished: update 62,965/62,965, "Saved last checkpoint at update 62965",
+  backup to model_backup_a.pt, TRAIN_EXIT 0 at 15:57:39 UTC (epoch 7 avg 3.83 upd/s). Eval 15:59:53-16:06:22 (synth wall 304 s = ~0.81 CU at A100 rate).
+  Runtime deleted after eval (~16:3x UTC). Session ~13:20 -> ~16:35 = ~3.2 h x 9.59 = ~31 CU (estimate; balance not read for this entry).
+  Run total ~21.3 (sessions 1-4) + ~31 = ~52-53 CU.
+  Result: WER 34.0 / CER 8.7 vs baseline 41.8 / 11.4 (see eval_session5/README.md).
+status: DONE. Final model = Drive ghana_f5/models/tts_f5/twi_v2/model_backup_a.pt (update 62,965).
