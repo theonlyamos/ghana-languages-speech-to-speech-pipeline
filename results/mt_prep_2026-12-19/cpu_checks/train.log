@@ -1,0 +1,17 @@
+2026-12-19 22:11:55 mode=smoke gpu=cpu (0 GB, 0.0 CU/h) model=tiny-random out=/home/cognitrix/.cognitrix/workspaces/chat-b8c960b6-2596-4f3d-9f7d-a639d97de758/smoke_out
+2026-12-19 22:11:57 data: 200 train pairs (x2 directions), 20 val, test sets [4, 4, 4, 4]
+2026-12-19 22:12:09 batch 4 x accum 2 = 8 examples/update; 100 micro-batches/epoch; 6 updates planned; resume at update 0; CU so far 0.00 (cap 1.0)
+2026-12-19 22:12:19 val (MAFAND test sample, greedy) at 3: {'en2tw': 8.24, 'tw2en': 10.5}
+2026-12-19 22:12:23 update 6/6 loss 12.4691 lr 1.00e-05 0.44 upd/s 3.5 ex/s 71 tok/s CU 0.00
+2026-12-19 22:12:35 val (MAFAND test sample, greedy) at 6: {'en2tw': 8.24, 'tw2en': 10.5}
+2026-12-19 22:12:35 training stopped (done): {'updates': 6, 'train_seconds': 26.3, 'examples_per_s': 1.83, 'tokens_per_s': 37, 'updates_per_s': 0.228, 'peak_gpu_gb': None, 'gpu': 'cpu', 'cu_rate': 0.0}
+2026-12-19 22:12:37 projection for --mode full at the measured speed: {'full_run_updates': 69475, 'train_hours': 84.64, 'train_cu': 0.0, 'plus_eval_and_setup_cu': 0.0, 'gpu': 'cpu', 'epochs': 2.0}
+2026-12-19 22:12:49   eval finetuned en2tw crowd674   n=4    chrF 1.03  (12.8s)
+2026-12-19 22:12:59   eval finetuned en2tw akuapem150 n=4    chrF 1.25  (10.0s)
+2026-12-19 22:13:11   eval finetuned en2tw flores_aka n=4    chrF 8.14  (11.6s)
+2026-12-19 22:13:17   eval finetuned en2tw flores_twi n=4    chrF 7.41  (6.1s)
+2026-12-19 22:13:20   eval finetuned tw2en crowd674   n=4    chrF 1.54  (2.7s)
+2026-12-19 22:13:24   eval finetuned tw2en akuapem150 n=4    chrF 1.89  (3.9s)
+2026-12-19 22:13:28   eval finetuned tw2en flores_aka n=4    chrF 9.32  (4.7s)
+2026-12-19 22:13:36   eval finetuned tw2en flores_twi n=4    chrF 9.33  (7.6s)
+2026-12-19 22:13:36 finished; CU spent (all sessions, by wall clock) 0.00

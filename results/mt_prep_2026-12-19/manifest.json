@@ -1,0 +1,278 @@
+{
+ "sources": {
+  "azunre_verified": {
+   "url": "https://zenodo.org/api/records/4432117/files/verified_data.csv/content",
+   "licence": "CC BY 4.0",
+   "variety": "Akuapem",
+   "note": "Zenodo 4432117 v1.0.1 verified_data.csv; MT first, corrected by native speakers. akuapem150 was drawn from this file, so those rows are removed.",
+   "raw_pairs": 25420,
+   "dropped_by_cleaning": {
+    "empty": 0,
+    "too_long": 0,
+    "untranslated": 4,
+    "length_ratio": 1,
+    "twi_lookalikes_fixed": 0,
+    "long_pairs_split": 0
+   },
+   "removed_eval_exact": 194,
+   "removed_eval_contained": 6,
+   "removed_val": 0,
+   "removed_duplicates": 252,
+   "final_pairs": 24963,
+   "share_tw_with_open_vowels": 0.843
+  },
+  "ghananlp_en_tw": {
+   "url": "https://huggingface.co/datasets/Ghana-NLP/ENGLISH_TWI_PARALLEL_TEXT",
+   "licence": "CC BY 4.0 (card body; no licence tag)",
+   "variety": "Asante (card)",
+   "note": "professional translation of Wikipedia-style English",
+   "raw_pairs": 6090,
+   "dropped_by_cleaning": {
+    "empty": 3,
+    "too_long": 1,
+    "untranslated": 4,
+    "length_ratio": 2,
+    "twi_lookalikes_fixed": 1,
+    "long_pairs_split": 3
+   },
+   "removed_eval_exact": 0,
+   "removed_eval_contained": 1,
+   "removed_val": 0,
+   "removed_duplicates": 5,
+   "final_pairs": 6092,
+   "share_tw_with_open_vowels": 0.987
+  },
+  "ghananlp_tw_en": {
+   "url": "https://huggingface.co/datasets/Ghana-NLP/TWI_ENGLISH_PARALLEL_TEXT",
+   "licence": "CC BY 4.0 (card body; no licence tag)",
+   "variety": "Asante (card)",
+   "note": "Twi originals with English translations",
+   "raw_pairs": 4322,
+   "dropped_by_cleaning": {
+    "empty": 0,
+    "too_long": 10,
+    "untranslated": 2,
+    "length_ratio": 2,
+    "twi_lookalikes_fixed": 999,
+    "long_pairs_split": 2
+   },
+   "removed_eval_exact": 0,
+   "removed_eval_contained": 0,
+   "removed_val": 0,
+   "removed_duplicates": 20,
+   "final_pairs": 4291,
+   "share_tw_with_open_vowels": 0.983
+  },
+  "mafand": {
+   "url": "https://github.com/masakhane-io/lafand-mt (en-twi train+dev)",
+   "licence": "CC BY-NC 4.0",
+   "variety": "not stated",
+   "note": "MAFAND-MT news, human translated; test split used as validation",
+   "raw_pairs": 4621,
+   "dropped_by_cleaning": {
+    "empty": 0,
+    "too_long": 36,
+    "untranslated": 1,
+    "length_ratio": 6,
+    "twi_lookalikes_fixed": 0,
+    "long_pairs_split": 17
+   },
+   "removed_eval_exact": 1,
+   "removed_eval_contained": 1,
+   "removed_val": 0,
+   "removed_duplicates": 541,
+   "final_pairs": 4080,
+   "share_tw_with_open_vowels": 0.99
+  },
+  "smol": {
+   "url": "https://huggingface.co/datasets/google/smol (smolsent/smoldoc/gatitos en_ak)",
+   "licence": "CC BY 4.0",
+   "variety": "'Twi' (card: Akan incl. Akuapem, Fante; Asante)",
+   "note": "professional translations; GATITOS are words/short phrases",
+   "raw_pairs": 8884,
+   "dropped_by_cleaning": {
+    "empty": 0,
+    "too_long": 4,
+    "untranslated": 58,
+    "length_ratio": 0,
+    "twi_lookalikes_fixed": 0,
+    "long_pairs_split": 29
+   },
+   "removed_eval_exact": 138,
+   "removed_eval_contained": 1,
+   "removed_val": 0,
+   "removed_duplicates": 20,
+   "final_pairs": 8824,
+   "share_tw_with_open_vowels": 0.762
+  },
+  "flores_dev": {
+   "url": "https://dl.fbaipublicfiles.com/nllb/flores200_dataset.tar.gz (dev split)",
+   "licence": "CC BY-SA 4.0",
+   "variety": "aka_Latn=Asante, twi_Latn=Akuapem",
+   "note": "FLORES-200 dev only; the test sets use devtest, which is a different 1012 sentences",
+   "raw_pairs": 1994,
+   "dropped_by_cleaning": {
+    "empty": 0,
+    "too_long": 0,
+    "untranslated": 0,
+    "length_ratio": 0,
+    "twi_lookalikes_fixed": 148,
+    "long_pairs_split": 0
+   },
+   "removed_eval_exact": 0,
+   "removed_eval_contained": 5,
+   "removed_val": 0,
+   "removed_duplicates": 5,
+   "final_pairs": 1984,
+   "share_tw_with_open_vowels": 0.988
+  },
+  "agric": {
+   "url": "https://huggingface.co/datasets/ghananlpcommunity/twi-english-agric",
+   "licence": "CC BY-NC 4.0",
+   "variety": "spoken Twi, not stated",
+   "note": "YouTube farming talk transcribed, translated to English",
+   "raw_pairs": 15175,
+   "dropped_by_cleaning": {
+    "empty": 0,
+    "too_long": 1939,
+    "untranslated": 50,
+    "length_ratio": 2,
+    "twi_lookalikes_fixed": 0,
+    "long_pairs_split": 0
+   },
+   "removed_eval_exact": 14,
+   "removed_eval_contained": 2,
+   "removed_val": 0,
+   "removed_duplicates": 45,
+   "final_pairs": 13123,
+   "share_tw_with_open_vowels": 0.983
+  },
+  "navigation": {
+   "url": "https://huggingface.co/datasets/ghananlpcommunity/navigation-corpus-twi",
+   "licence": "CC BY-NC 4.0",
+   "variety": "not stated (card names Asante and Akuapem)",
+   "note": "map/navigation instructions",
+   "raw_pairs": 4642,
+   "dropped_by_cleaning": {
+    "empty": 0,
+    "too_long": 70,
+    "untranslated": 517,
+    "length_ratio": 0,
+    "twi_lookalikes_fixed": 2,
+    "long_pairs_split": 4557
+   },
+   "removed_eval_exact": 0,
+   "removed_eval_contained": 0,
+   "removed_val": 0,
+   "removed_duplicates": 42,
+   "final_pairs": 4958,
+   "share_tw_with_open_vowels": 0.799
+  },
+  "citizens_budget": {
+   "url": "https://huggingface.co/datasets/ghananlpcommunity/twi-english-citizens-budget",
+   "licence": "CC BY-NC 4.0",
+   "variety": "Asante (card)",
+   "note": "Ghana MoF Citizens Budget",
+   "raw_pairs": 317,
+   "dropped_by_cleaning": {
+    "empty": 0,
+    "too_long": 43,
+    "untranslated": 4,
+    "length_ratio": 3,
+    "twi_lookalikes_fixed": 0,
+    "long_pairs_split": 9
+   },
+   "removed_eval_exact": 0,
+   "removed_eval_contained": 0,
+   "removed_val": 0,
+   "removed_duplicates": 0,
+   "final_pairs": 277,
+   "share_tw_with_open_vowels": 1.0
+  },
+  "wikimedia": {
+   "url": "OPUS wikimedia v20260327 en-tw + ak-en",
+   "licence": "CC BY-SA (Wikipedia content)",
+   "variety": "Twi/Akan Wikipedia, mixed",
+   "note": "Content Translation tool output, often MT post-edited",
+   "raw_pairs": 11117,
+   "dropped_by_cleaning": {
+    "empty": 6,
+    "too_long": 748,
+    "untranslated": 63,
+    "length_ratio": 142,
+    "twi_lookalikes_fixed": 87,
+    "long_pairs_split": 57
+   },
+   "removed_eval_exact": 36,
+   "removed_eval_contained": 3,
+   "removed_val": 0,
+   "removed_duplicates": 1314,
+   "final_pairs": 8895,
+   "share_tw_with_open_vowels": 0.894
+  },
+  "translatewiki": {
+   "url": "OPUS translatewiki v2026-07-01 en-tw",
+   "licence": "CC BY (translatewiki.net)",
+   "variety": "not stated",
+   "note": "software UI strings",
+   "raw_pairs": 3201,
+   "dropped_by_cleaning": {
+    "empty": 0,
+    "too_long": 3,
+    "untranslated": 75,
+    "length_ratio": 4,
+    "twi_lookalikes_fixed": 105,
+    "long_pairs_split": 3
+   },
+   "removed_eval_exact": 28,
+   "removed_eval_contained": 0,
+   "removed_val": 0,
+   "removed_duplicates": 393,
+   "final_pairs": 2707,
+   "share_tw_with_open_vowels": 0.805
+  },
+  "pristine": {
+   "url": "https://huggingface.co/datasets/ghanaopenai/pristine-twi-english (shard 0000)",
+   "licence": "CC BY-NC 4.0 (+ Gemini terms on the English side)",
+   "variety": "written formal Twi, mixed",
+   "note": "Twi originals, English made by Gemini; capped sample of short passages",
+   "raw_pairs": 20000,
+   "dropped_by_cleaning": {
+    "empty": 15,
+    "too_long": 12146,
+    "untranslated": 2740,
+    "length_ratio": 23,
+    "twi_lookalikes_fixed": 9,
+    "long_pairs_split": 7836
+   },
+   "removed_eval_exact": 144,
+   "removed_eval_contained": 1,
+   "removed_val": 0,
+   "removed_duplicates": 1100,
+   "final_pairs": 58755,
+   "share_tw_with_open_vowels": 0.984
+  }
+ },
+ "excluded": {
+  "OPUS NLLB en-tw (4,037,214) / ak-en (133,151)": "LASER-mined, already in NLLB-200's own training data; noisy, Bible-heavy",
+  "ghananlpcommunity/english-twi_sentence-pairs-4m (4,037,439)": "same as OPUS NLLB en-tw with a similarity column",
+  "ghananlpcommunity/twi-english-paragraph-dataset_news (256,797)": "Twi side is NLLB-3.3B output (card): would teach the model its own errors",
+  "michsethowusu/twi-english-parallel-synthetic-50m (47.9M)": "synthetic fragments, English is a paraphrase; only 45% of Twi sample has ɛ/ɔ",
+  "ghananlpcommunity/twi-english-parallel-text (124,445)": "dictionary headwords and glosses, not sentences; tone-marked old orthography",
+  "kweku2088/twi_to_english (561,216)": "no licence; looks like Watchtower/JW content (copyrighted)",
+  "ghanaopenai/twi-asr-english-parallel (1,430,129)": "ASR podcast text + Gemini English; rows carry audio (huge download). Good v2 candidate for spoken style",
+  "ghananlpcommunity/english-twi-sentences-non-nouns (1,763,936)": "no provenance on the card",
+  "ghanaopenai/english-twi-translate-llm-instruct-160k, *-reasoning-*": "instruction/LLM formats derived from the above",
+  "OPUS CCAligned ak-en (479), QED en-tw (16), Ubuntu ak-en": "tiny and noisy",
+  "rootabytes/ghanaian-language-eval, Zenodo crowdsourced_data.csv": "these ARE the test sets"
+ },
+ "train_pairs": 138949,
+ "val_pairs": 500,
+ "val_overlap_removed": 0,
+ "train_sha256": "79d049003116f35bb51584465aabc1ac9880d967371a1deb7290245baa289fd2",
+ "val_sha256": "8c327b436f42258627b3731f91621d0a5d1dc8e6c05d8657ca1b3d50aad3eea8",
+ "share_tw_with_open_vowels": 0.929,
+ "overlap_rule": "a pair is removed if either side equals a test sentence (either side) after bare() normalisation, or contains any 8-word run of one, or contains a whole 6-7-word test sentence",
+ "seed": 1,
+ "pristine_cap": 60000
+}

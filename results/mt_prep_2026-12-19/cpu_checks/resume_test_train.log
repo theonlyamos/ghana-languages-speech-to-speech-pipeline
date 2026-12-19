@@ -1,0 +1,52 @@
+2026-12-19 22:19:09 mode=probe gpu=cpu (0 GB, 1.0 CU/h) model=tiny-random out=/home/cognitrix/.cognitrix/workspaces/chat-b8c960b6-2596-4f3d-9f7d-a639d97de758/resume_test
+2026-12-19 22:19:11 data: 200 train pairs (x2 directions), 500 val, test sets [2, 2, 2, 2]
+2026-12-19 22:19:18 batch 4 x accum 1 = 4 examples/update; 100 micro-batches/epoch; 20 updates planned; resume at update 0; CU so far 0.25 (cap 5.0)
+2026-12-19 22:19:19 drive backup done: step 2 -> /home/cognitrix/.cognitrix/workspaces/chat-b8c960b6-2596-4f3d-9f7d-a639d97de758/resume_test/ckpt (0s)
+2026-12-19 22:19:21 drive backup done: step 5 -> /home/cognitrix/.cognitrix/workspaces/chat-b8c960b6-2596-4f3d-9f7d-a639d97de758/resume_test/ckpt (0s)
+2026-12-19 22:19:22 drive backup done: step 7 -> /home/cognitrix/.cognitrix/workspaces/chat-b8c960b6-2596-4f3d-9f7d-a639d97de758/resume_test/ckpt (0s)
+2026-12-19 22:19:24 drive backup done: step 9 -> /home/cognitrix/.cognitrix/workspaces/chat-b8c960b6-2596-4f3d-9f7d-a639d97de758/resume_test/ckpt (0s)
+2026-12-19 22:19:25 drive backup done: step 13 -> /home/cognitrix/.cognitrix/workspaces/chat-b8c960b6-2596-4f3d-9f7d-a639d97de758/resume_test/ckpt (0s)
+2026-12-19 22:19:27 drive backup done: step 15 -> /home/cognitrix/.cognitrix/workspaces/chat-b8c960b6-2596-4f3d-9f7d-a639d97de758/resume_test/ckpt (0s)
+2026-12-19 22:19:28 drive backup done: step 18 -> /home/cognitrix/.cognitrix/workspaces/chat-b8c960b6-2596-4f3d-9f7d-a639d97de758/resume_test/ckpt (0s)
+2026-12-19 22:19:29 update 20/20 loss 12.4561 lr 1.00e-05 1.71 upd/s 6.8 ex/s 143 tok/s CU 0.26
+2026-12-19 22:23:28 val (MAFAND test sample, greedy) at 20: {'en2tw': 7.94, 'tw2en': 10.27}
+2026-12-19 22:23:28 training stopped (done): {'updates': 20, 'train_seconds': 250.8, 'examples_per_s': 0.32, 'tokens_per_s': 7, 'updates_per_s': 0.08, 'peak_gpu_gb': None, 'gpu': 'cpu', 'cu_rate': 1.0}
+2026-12-19 22:23:28 drive backup done: step 20 -> /home/cognitrix/.cognitrix/workspaces/chat-b8c960b6-2596-4f3d-9f7d-a639d97de758/resume_test/ckpt (0s)
+2026-12-19 22:23:29 drive backup done: step 20 -> /home/cognitrix/.cognitrix/workspaces/chat-b8c960b6-2596-4f3d-9f7d-a639d97de758/resume_test/ckpt (0s)
+2026-12-19 22:23:29 projection for --mode full at the measured speed: {'full_run_updates': 138950, 'train_hours': 482.47, 'train_cu': 482.5, 'plus_eval_and_setup_cu': 482.9, 'gpu': 'cpu', 'epochs': 2.0}
+2026-12-19 22:23:35   eval finetuned en2tw crowd674   n=2    chrF 0.89  (6.2s)
+2026-12-19 22:23:41   eval finetuned en2tw akuapem150 n=2    chrF 1.33  (6.0s)
+2026-12-19 22:23:47   eval finetuned en2tw flores_aka n=2    chrF 7.57  (6.0s)
+2026-12-19 22:23:53   eval finetuned en2tw flores_twi n=2    chrF 6.79  (6.0s)
+2026-12-19 22:24:04   eval finetuned tw2en crowd674   n=2    chrF 1.25  (10.2s)
+2026-12-19 22:24:10   eval finetuned tw2en akuapem150 n=2    chrF 1.96  (5.9s)
+2026-12-19 22:24:24   eval finetuned tw2en flores_aka n=2    chrF 7.80  (14.3s)
+2026-12-19 22:24:36   eval finetuned tw2en flores_twi n=2    chrF 7.56  (12.2s)
+2026-12-19 22:24:36 finished; CU spent (all sessions, by wall clock) 0.34
+2026-12-19 22:24:46 mode=probe gpu=cpu (0 GB, 1.0 CU/h) model=tiny-random out=/home/cognitrix/.cognitrix/workspaces/chat-b8c960b6-2596-4f3d-9f7d-a639d97de758/resume_test
+2026-12-19 22:24:49 data: 200 train pairs (x2 directions), 500 val, test sets [2, 2, 2, 2]
+2026-12-19 22:24:58 resuming from /home/cognitrix/.cognitrix/workspaces/chat-b8c960b6-2596-4f3d-9f7d-a639d97de758/resume_test/ckpt
+2026-12-19 22:24:58 batch 4 x accum 1 = 4 examples/update; 100 micro-batches/epoch; 40 updates planned; resume at update 20; CU so far 0.58 (cap 5.0)
+2026-12-19 22:25:00 drive backup done: step 23 -> /home/cognitrix/.cognitrix/workspaces/chat-b8c960b6-2596-4f3d-9f7d-a639d97de758/resume_test/ckpt (0s)
+2026-12-19 22:25:00 update 25/40 loss 12.4601 lr 4.37e-05 1.97 upd/s 7.9 ex/s 143 tok/s CU 0.58
+2026-12-19 22:25:01 drive backup done: step 26 -> /home/cognitrix/.cognitrix/workspaces/chat-b8c960b6-2596-4f3d-9f7d-a639d97de758/resume_test/ckpt (0s)
+2026-12-19 22:25:03 drive backup done: step 29 -> /home/cognitrix/.cognitrix/workspaces/chat-b8c960b6-2596-4f3d-9f7d-a639d97de758/resume_test/ckpt (0s)
+2026-12-19 22:25:04 drive backup done: step 31 -> /home/cognitrix/.cognitrix/workspaces/chat-b8c960b6-2596-4f3d-9f7d-a639d97de758/resume_test/ckpt (0s)
+2026-12-19 22:25:06 drive backup done: step 33 -> /home/cognitrix/.cognitrix/workspaces/chat-b8c960b6-2596-4f3d-9f7d-a639d97de758/resume_test/ckpt (0s)
+2026-12-19 22:25:08 drive backup done: step 35 -> /home/cognitrix/.cognitrix/workspaces/chat-b8c960b6-2596-4f3d-9f7d-a639d97de758/resume_test/ckpt (0s)
+2026-12-19 22:25:09 drive backup done: step 37 -> /home/cognitrix/.cognitrix/workspaces/chat-b8c960b6-2596-4f3d-9f7d-a639d97de758/resume_test/ckpt (0s)
+2026-12-19 22:25:11 update 40/40 loss 12.4453 lr 1.00e-05 1.48 upd/s 5.9 ex/s 131 tok/s CU 0.58
+2026-12-19 22:29:29 val (MAFAND test sample, greedy) at 40: {'en2tw': 7.84, 'tw2en': 10.34}
+2026-12-19 22:29:29 training stopped (done): {'updates': 20, 'train_seconds': 271.3, 'examples_per_s': 0.29, 'tokens_per_s': 6, 'updates_per_s': 0.074, 'peak_gpu_gb': None, 'gpu': 'cpu', 'cu_rate': 1.0}
+2026-12-19 22:29:29 drive backup done: step 40 -> /home/cognitrix/.cognitrix/workspaces/chat-b8c960b6-2596-4f3d-9f7d-a639d97de758/resume_test/ckpt (0s)
+2026-12-19 22:29:29 drive backup done: step 40 -> /home/cognitrix/.cognitrix/workspaces/chat-b8c960b6-2596-4f3d-9f7d-a639d97de758/resume_test/ckpt (0s)
+2026-12-19 22:29:30 projection for --mode full at the measured speed: {'full_run_updates': 138950, 'train_hours': 521.58, 'train_cu': 521.6, 'plus_eval_and_setup_cu': 522.0, 'gpu': 'cpu', 'epochs': 2.0}
+2026-12-19 22:29:34   eval finetuned en2tw crowd674   n=2    chrF 0.88  (4.4s)
+2026-12-19 22:29:40   eval finetuned en2tw akuapem150 n=2    chrF 1.27  (6.0s)
+2026-12-19 22:29:43   eval finetuned en2tw flores_aka n=2    chrF 7.42  (3.4s)
+2026-12-19 22:29:47   eval finetuned en2tw flores_twi n=2    chrF 6.70  (3.3s)
+2026-12-19 22:29:50   eval finetuned tw2en crowd674   n=2    chrF 1.22  (3.4s)
+2026-12-19 22:29:54   eval finetuned tw2en akuapem150 n=2    chrF 1.98  (3.8s)
+2026-12-19 22:29:59   eval finetuned tw2en flores_aka n=2    chrF 7.83  (5.4s)
+2026-12-19 22:30:02   eval finetuned tw2en flores_twi n=2    chrF 7.84  (2.8s)
+2026-12-19 22:30:02 finished; CU spent (all sessions, by wall clock) 0.66

@@ -1,0 +1,23 @@
+{
+ "test_sentences": {
+  "crowd674": 674,
+  "akuapem150": 150,
+  "flores_aka": 1012,
+  "flores_twi": 1012
+ },
+ "train": {
+  "pairs": 138949,
+  "eval_overlaps": 0,
+  "duplicate_pairs": 0,
+  "examples": []
+ },
+ "val": {
+  "pairs": 500,
+  "eval_overlaps": 0,
+  "duplicate_pairs": 0,
+  "examples": []
+ },
+ "val_sides_seen_in_train": 0,
+ "sha256_match": true,
+ "ok": true
+}

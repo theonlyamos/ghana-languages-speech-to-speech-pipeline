@@ -1,0 +1,9 @@
+model,direction,test_set,n,mean_chrf,seconds
+finetuned,en2tw,crowd674,4,1.03,12.8
+finetuned,en2tw,akuapem150,4,1.25,10.0
+finetuned,en2tw,flores_aka,4,8.14,11.6
+finetuned,en2tw,flores_twi,4,7.41,6.1
+finetuned,tw2en,crowd674,4,1.54,2.7
+finetuned,tw2en,akuapem150,4,1.89,3.9
+finetuned,tw2en,flores_aka,4,9.32,4.7
+finetuned,tw2en,flores_twi,4,9.33,7.6

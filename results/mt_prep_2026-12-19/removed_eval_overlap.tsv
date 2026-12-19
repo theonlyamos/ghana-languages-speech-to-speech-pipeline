@@ -1,0 +1,576 @@
+source	kind	test_sentence	en	tw
+azunre_verified	exact	akuapem150:a150-123:en	Come over here and give me a kiss.	Bra ha na bɛfew m'ano.
+azunre_verified	exact	akuapem150:a150-067:en	Turn on the radio, please.	Yɛsrɛ wo, ma radio no nkɔ soro.
+azunre_verified	exact	akuapem150:a150-026:en	Come on, let's try it.	Momma yɛnkɔ so nsɔ nhwɛ.
+azunre_verified	exact	akuapem150:a150-105:en	Tell me what you have in mind.	Ka nea ɛwɔ w'adwenem kyerɛ me.
+azunre_verified	exact	akuapem150:a150-143:en	Give me a drink, please.	Mesrɛ wo, ma me bi nnom.
+azunre_verified	exact	crowd674:c697-678:en	That's enough for today. I'm tired.	Ɛno ara dɔɔso nnɛ, na mabrɛ.
+azunre_verified	exact	akuapem150:a150-011:en	Take an aspirin.	Fa aduru a wɔde di dwuma ɔkwammɔne so.
+azunre_verified	exact	akuapem150:a150-091:en	Put on your clothes.	Hyɛ wo ntade.
+azunre_verified	exact	akuapem150:a150-098:en	Let's see what happens.	Ma yɛnhwɛ nea esi.
+azunre_verified	exact	crowd674:c697-478:en	This is a book.	Eyi yɛ nhoma.
+azunre_verified	exact	akuapem150:a150-126:en	Ask him if he will attend the meeting.	Bisa no sɛ ɔbɛkɔ nhyiam no anaa.
+azunre_verified	exact	akuapem150:a150-070:en	Let's not stay here long.	Mommma yɛnntra ha nkyɛ.
+azunre_verified	exact	akuapem150:a150-015:en	Read this book at your leisure.	Kenkan nhoma yi bere a woregye w'ahome no.
+azunre_verified	exact	akuapem150:a150-022:en	Go to bed.	Kɔda.
+azunre_verified	exact	akuapem150:a150-088:en	Let's go and find Asamoah.	Ma yɛnhwɛ sɛ ɛyɛ po so hyɛn a etumi fa nsukyenee mu anaa.
+azunre_verified	exact	akuapem150:a150-140:en	Ask him to attend the meeting.	Ka kyerɛ no sɛ ɔmmra nhyiam no bi.
+azunre_verified	exact	akuapem150:a150-147:en	Tell me what to do with it.	Ka nea ɛsɛ sɛ mede yɛ kyerɛ me.
+azunre_verified	exact	crowd674:c697-163:en	Wait for me.	Twɛn me.
+azunre_verified	exact	crowd674:c697-178:en	Is that so?	So ɛte saa?
+azunre_verified	contained	akuapem150:a150-088:tw	Admission is free on Sundays.	Po so hyɛn a etumi fa nsukyenee mu nni ahofadi Kwasida biara.
+azunre_verified	exact	crowd674:c697-164:en	I'm sleepy!	M'ani kum!
+azunre_verified	exact	akuapem150:a150-145:en	Give me some time to think.	Ma me bere kakra mfa nsusuw nneɛma ho.
+azunre_verified	contained	akuapem150:a150-088:tw	Asamoah is the brains of our company.	Yɛn adwumakuw no amemene te sɛ po so hyɛn a etumi fa nsukyenee mu no.
+azunre_verified	exact	akuapem150:a150-132:en	Hold on to the rope.	So nhama no mu.
+azunre_verified	exact	crowd674:c697-167:tw	You must tell me.	Ka kyerɛ me.
+azunre_verified	exact	crowd674:c697-643:en	We went to the museum.	Yɛkɔɔ tete nneɛma akorae hɔ.
+azunre_verified	exact	akuapem150:a150-024:en	Go out of the terminal and turn right.	Fi ɔyarefo no mu na dan kɔ nifa so.
+azunre_verified	contained	akuapem150:a150-065:tw	Try to read as many books as possible.	Bɔ mmɔden kenkan nhoma dodow biara a wubetumi.
+azunre_verified	exact	akuapem150:a150-046:en	Let's have a serious talk about your future.	Ma yensusuw wo daakye ho anibere so.
+azunre_verified	exact	akuapem150:a150-111:en	Tell me what Asamoah said.	Ka nea Asamoah kae no kyerɛ me.
+azunre_verified	exact	akuapem150:a150-068:en	Let Asamoah answer.	Ma Asamoah mmuae asɛm anno.
+azunre_verified	exact	akuapem150:a150-118:en	Let's go by bus.	Momma yɛmfa bɔs nkɔ.
+azunre_verified	exact	akuapem150:a150-113:en	Let's meet at 2:30.	Ma yɛnhwɛ nea esii wɔ 2:30.
+azunre_verified	exact	akuapem150:a150-079:en	Look at those clouds.	Hwɛ saa mununkum no.
+azunre_verified	exact	akuapem150:a150-110:en	Let's not hide it.	Ɛnsɛ sɛ yɛde sie.
+azunre_verified	exact	akuapem150:a150-094:en	Tell Asamoah I'll be there in thirty minutes.	Kakyere Asamoah se medu hɔ simma aduasa.
+azunre_verified	exact	akuapem150:a150-104:en	Show me another camera.	Kyerɛ me afiri foforo a mede twa mfonini.
+azunre_verified	contained	akuapem150:a150-078:en	Listen carefully and do exactly what I tell you.	Tie nea meka kyerɛ wo no yiye na yɛ nea maka no pɛpɛɛpɛ.
+azunre_verified	exact	crowd674:c697-693:en	My bag is too old. I must buy a new one.	Me bag no akyɛ dodo, enti ɛsɛ sɛ metɔ foforo.
+azunre_verified	exact	akuapem150:a150-065:en	Read as many books as you possibly can.	Kenkan nhoma dodow biara a wubetumi.
+azunre_verified	exact	crowd674:c697-644:en	Do you want to look into it?	So wopɛ sɛ wohwehwɛ mu?
+azunre_verified	exact	akuapem150:a150-149:en	Stop staring at me like that.	Mhwe me saa.
+azunre_verified	exact	crowd674:c697-164:tw	I feel sleepy.	M'ani kum.
+azunre_verified	exact	akuapem150:a150-048:en	Ask him where he parked his car.	Bisa no baabi a ɔde ne kar no si.
+azunre_verified	exact	akuapem150:a150-107:en	Let's make it Monday afternoon.	Ma yɛnyɛ Dwoda awia.
+azunre_verified	exact	akuapem150:a150-000:en	Stop showing off!	Mɛnkyɛrɛ wo ho
+azunre_verified	exact	akuapem150:a150-012:en	Let's see what will happen.	Ma yɛnhwɛ nea ebesi.
+azunre_verified	exact	akuapem150:a150-129:en	Come meet everybody.	Bra be hu obiara.
+azunre_verified	exact	crowd674:c697-029:tw	I'm all worn out.	M’abrɛ
+azunre_verified	exact	akuapem150:a150-069:en	Stop beating around the bush and tell us what you really think.	Ka nea wo dwene kyerɛ yɛn na gyae ntoatoa no.
+azunre_verified	exact	akuapem150:a150-114:en	Let's take a coffee break.	Ma yɛmfa kɔfe nnye yɛn ahome.
+azunre_verified	exact	crowd674:c697-098:tw	I'm fit.	Me ho yɛ.
+azunre_verified	exact	akuapem150:a150-108:en	Let's pretend we have a happy marriage.	Momma yɛnyɛ yɛn ho te sɛ nea yɛwɔ anigye wɔ yɛn aware mu.
+azunre_verified	exact	crowd674:c697-604:en	Go with these men.	Wo ne saa mmarima yi nkɔ.
+azunre_verified	exact	akuapem150:a150-144:en	Let's take a taxi.	Ma yɛmfa kar.
+azunre_verified	exact	akuapem150:a150-066:en	Take that off your head.	Yi firii wo ti
+azunre_verified	exact	crowd674:c697-118:en	Count me in.	Nya me mu kyɛfa.
+azunre_verified	exact	akuapem150:a150-109:en	Wait right here.	Twɛn wɔ ha ara.
+azunre_verified	exact	akuapem150:a150-035:en	Hold on a minute, please. I'll see if he is in.	Mesrɛ wo, ma me nfa simma kakraa bi hwɛ sɛ ɔwɔ hɔ anaa.
+azunre_verified	exact	akuapem150:a150-001:en	Let's get the party started.	Ma yemfi apontow no ase.
+azunre_verified	exact	akuapem150:a150-073:en	Look at the map on page 25.	Hwɛ asase mfonini a ɛwɔ kratafa 25 no.
+azunre_verified	exact	akuapem150:a150-032:en	Let's have another beer.	Ma yɛn nom nsa foforo.
+azunre_verified	exact	akuapem150:a150-059:en	Wait for us.	Twɛn ma yɛn.
+azunre_verified	exact	crowd674:c697-029:tw	I am exhausted.	Mabrɛ.
+azunre_verified	exact	akuapem150:a150-119:en	Come soon or there won't be any food left.	Bra ntɛm, ɛrenkyɛ koraa na aduan afi hɔ.
+azunre_verified	exact	akuapem150:a150-087:en	Hold the racket tight.	Sɔ nneɛma no mo denneennen.
+azunre_verified	exact	akuapem150:a150-045:en	Ask yourself why.	Bisa wo ho nea enti a ɛte saa.
+azunre_verified	exact	akuapem150:a150-044:en	Put everything in my basket.	Fa biribiara gu me kɛntɛn mu.
+azunre_verified	exact	akuapem150:a150-121:en	Give it to anyone you like.	Fa ma obiara a wopɛ.
+azunre_verified	exact	akuapem150:a150-006:en	Let me know your new address.	Ma minhu wo tenabea foforo no.
+azunre_verified	exact	crowd674:c697-368:en	You're OK.	Eye.
+azunre_verified	exact	akuapem150:a150-127:en	Let me go with you.	Ma me ne wo nkɔ.
+azunre_verified	exact	akuapem150:a150-042:en	Tell Asamoah I'm in a meeting.	Ka kyerɛ Asamoah sɛ me wɔ nhyiam bi ase.
+azunre_verified	exact	akuapem150:a150-071:en	Tell me your story. I am all ears.	Ka w'asɛm kyerɛ me, me nko ara na mete.
+azunre_verified	exact	akuapem150:a150-090:en	Come if you can.	Sɛ wo bɛ tumi a bra.
+azunre_verified	exact	crowd674:c697-340:tw	Be prepared.	Siesie wo ho.
+azunre_verified	exact	akuapem150:a150-052:en	Tell her that I am swimming.	Ka kyerɛ no sɛ mereguare.
+azunre_verified	exact	akuapem150:a150-125:en	Let's play chess.	Ma yenni agoru.
+azunre_verified	exact	crowd674:c697-512:en	I prefer working alone.	M'ani gye adwuma a me nkutoo meyɛ ho.
+azunre_verified	exact	akuapem150:a150-128:en	Follow the car.	Di kar no akyi.
+azunre_verified	exact	akuapem150:a150-134:en	Take the money and run.	Fa sika no tu mmirika no.
+azunre_verified	exact	akuapem150:a150-056:en	Tell Kwabena I'm going to drop by his house this afternoon.	Saa awiabere no, Tell Kwabena de me bɛto ne fie.
+azunre_verified	exact	akuapem150:a150-043:en	Sit down on the bench.	Tra benkyi no so.
+azunre_verified	exact	crowd674:c697-421:tw	I will accompany you.	Me ne wo bɛkɔ.
+azunre_verified	exact	akuapem150:a150-103:en	Give me something to drink.	Ma me biribi nnom.
+azunre_verified	exact	akuapem150:a150-135:en	Let's not watch TV.	Mommma yɛnhwɛ TV.
+azunre_verified	exact	akuapem150:a150-047:en	Look, I've had a long day and I want to go to bed right now.	Hwɛ, manya da tenten ni, na mepɛ sɛ meda seesei ara.
+azunre_verified	exact	akuapem150:a150-064:en	Stand back from the rope.	Gyina nhama no akyi.
+azunre_verified	exact	akuapem150:a150-100:en	Give me a little money.	Ma me sika kakra.
+azunre_verified	exact	akuapem150:a150-082:en	Show me what you bought.	Kyerɛ me nea wotɔe.
+azunre_verified	exact	crowd674:c697-216:en	Welcome.	Gye w'ani.
+azunre_verified	exact	crowd674:c697-374:en	Come here.	Bra ha.
+azunre_verified	exact	akuapem150:a150-055:en	Go meet Kwabena.	Kɔtoo Kwabena.
+azunre_verified	exact	akuapem150:a150-120:en	Come back home.	San bra fie.
+azunre_verified	exact	crowd674:c697-374:tw	Come up here.	Bra ha.
+azunre_verified	exact	akuapem150:a150-014:en	Let Kwabena leave.	Ma Kwabena mfi hɔ nkɔ.
+azunre_verified	exact	akuapem150:a150-030:en	Let's make sure we've got everything we need.	Momma yɛnhwɛ sɛ yɛwɔ biribiara a yehia.
+azunre_verified	exact	akuapem150:a150-053:en	Let's go swimming.	Momma yɛnkɔ aguare.
+azunre_verified	exact	akuapem150:a150-141:en	Let me ask you something, Kwabena. Do you think we really have a chance?	So wususuw sɛ yɛwɔ hokwan bi ankasa?
+azunre_verified	exact	akuapem150:a150-089:en	Tell us about your childhood.	Ka wo mmofraberem ho asɛm kyerɛ yɛn.
+azunre_verified	exact	akuapem150:a150-033:en	Look, I'm a little busy.	Hwɛ, minni adagyew koraa.
+azunre_verified	exact	akuapem150:a150-061:en	Show pity on me.	Hu me mmɔbɔ.
+azunre_verified	exact	akuapem150:a150-051:en	Come and see me.	Bra bɛhwɛ me.
+azunre_verified	exact	akuapem150:a150-013:en	Watch your step. The floor is slippery.	Wo nan ase yɛ toro.
+azunre_verified	exact	akuapem150:a150-075:en	Let me help you put on your coat.	Ma me mmoa wo na hyɛ w'atade.
+azunre_verified	exact	akuapem150:a150-085:en	Let's forget the whole thing, OK?	Ma yɛn werɛ mfi ade mũ no nyinaa, ɛnte saa?
+azunre_verified	exact	crowd674:c697-371:en	Go.	Kɔ.
+azunre_verified	exact	crowd674:c697-151:en	What about you?	Na wo nso ɛ?
+azunre_verified	exact	akuapem150:a150-021:en	Start at the beginning.	Fi ase fi mfiase.
+azunre_verified	exact	akuapem150:a150-054:en	Look at that red building.	Hwɛ dan kɔkɔɔ no.
+azunre_verified	exact	crowd674:c697-192:en	I like you.	Mepɛ w'asɛm.
+azunre_verified	exact	akuapem150:a150-054:en	Look at that red building.	Hwɛ dan kɔkɔɔ no.
+azunre_verified	exact	crowd674:c697-192:en	I like you.	Mepɛ w'asɛm.
+azunre_verified	exact	crowd674:c697-268:en	Have you eaten?	So woadi?
+azunre_verified	exact	akuapem150:a150-146:en	Let's do it when he comes.	Ma yɛnyɛ saa bere a ɔba no.
+azunre_verified	exact	akuapem150:a150-106:en	Hold the rope tight.	So hama no mu denneennen.
+azunre_verified	exact	akuapem150:a150-060:tw	Come at once.	Bra ntɛm ara.
+azunre_verified	exact	crowd674:c697-349:tw	I have hunger pangs.	Ɔkɔm de me.
+azunre_verified	exact	akuapem150:a150-092:en	Ask her what she bought.	Bisa no nea ɔtɔɔ no.
+azunre_verified	contained	crowd674:c697-506:en	Unfortunately, my father isn't at home.	Awerɛhosɛm ne sɛ, me papa nni fie.
+azunre_verified	exact	akuapem150:a150-095:en	Take a little nap on the couch.	Da mpa so kakra.
+azunre_verified	exact	crowd674:c697-139:en	How are you doing?	Wo ho te sɛn
+azunre_verified	exact	crowd674:c697-075:en	I'm here.	Mewɔ ha.
+azunre_verified	exact	akuapem150:a150-086:en	Come along with us if you like.	Sɛ wopɛ a, wo ne yɛn nkɔ.
+azunre_verified	exact	akuapem150:a150-148:en	Take the book that has been left on the table.	Fa nhoma a aka wɔ pon no so.
+azunre_verified	exact	akuapem150:a150-122:en	Put two blankets on the bed.	Fa kuntu abien gu mpa no so.
+azunre_verified	exact	akuapem150:a150-037:en	Come to lunch with us.	Wone yɛn kɔ adidi.
+azunre_verified	exact	akuapem150:a150-139:en	Ask the policeman.	Bisa polisini no.
+azunre_verified	exact	akuapem150:a150-029:en	Sit down, Kwaku.	Tra ase, Kwaku.
+azunre_verified	exact	crowd674:c697-093:tw	Your tie looks good.	Wo ho yɛ fɛ.
+azunre_verified	exact	akuapem150:a150-002:en	Let me know what you find out.	Ma minhu nea wuhu.
+azunre_verified	exact	crowd674:c697-062:en	What's your name?	Wo din de dɛn?
+azunre_verified	exact	akuapem150:a150-019:en	Tell me your version of the events.	Ka nea esii no ho asɛm kyerɛ me.
+azunre_verified	exact	akuapem150:a150-101:en	Watch your language.	Hwɛ wo kasa yiye.
+azunre_verified	exact	akuapem150:a150-049:en	Take it to Kwaku.	Fa kɔ Kwaku hɔ.
+azunre_verified	exact	akuapem150:a150-093:en	Give me half of it.	Ma me emu fã.
+azunre_verified	contained	crowd674:c697-662:en	He doesn't even remember what happened last night.	Ɔnkae nea esii nnora anadwo mpo.
+azunre_verified	exact	akuapem150:a150-057:en	Hold the line, please.	Yɛsrɛ wo, gyina ahoma no so.
+azunre_verified	exact	akuapem150:a150-034:en	Let's return to Japan together.	Ma yɛnsan nkɔ Japan mmom
+azunre_verified	exact	akuapem150:a150-137:en	Read between the lines.	Hwɛ mu yiye
+azunre_verified	exact	akuapem150:a150-008:en	Let's take a closer look at the matter.	Ma yensusuw asɛm no ho yiye.
+azunre_verified	exact	akuapem150:a150-133:en	Let's solve this problem together.	Ma yenni ɔhaw yi ho dwuma mmom.
+azunre_verified	exact	akuapem150:a150-116:en	Let's do the work.	Ma yɛnyɛ adwuma no.
+azunre_verified	exact	crowd674:c697-013:tw	How do you do?	Wo ho te sɛn?
+azunre_verified	exact	akuapem150:a150-063:en	Give me the report on Monday.	Fa Dwowda repɔɔte no ma me
+azunre_verified	exact	akuapem150:a150-131:en	Put the gun on the table.	Fa tuo no gu pono no so.
+azunre_verified	exact	akuapem150:a150-041:en	Put your hands down.	Fa wo nsa gu fam
+azunre_verified	exact	akuapem150:a150-096:en	Take this folding umbrella with you. It might come in handy.	Fa saa kyinii a wɔaka abom yi ɛh betumi aba mfaso
+azunre_verified	exact	akuapem150:a150-025:en	Tell them what I told you.	Ka nea meka kyerɛɛ wo no kyerɛ wɔn.
+azunre_verified	exact	akuapem150:a150-020:en	Tell me when to stop.	Ka bere a ɛsɛ sɛ migyae kyerɛ me.
+azunre_verified	exact	crowd674:c697-222:tw	What is the time?	Abɔ sɛn?
+azunre_verified	exact	crowd674:c697-669:en	I didn't want to go, but I needed to.	Na mempɛ sɛ mekɔ, nanso na ɛsɛ sɛ mekɔ.
+azunre_verified	exact	crowd674:c697-265:en	Can we talk?	So yebetumi akasa?
+azunre_verified	exact	akuapem150:a150-004:en	Tell me why you think you can't trust me.	Ka nea enti a wususuw sɛ wuntumi nnye me nni
+azunre_verified	exact	akuapem150:a150-142:en	Let me tell you something about Boston.	Ma menka Boston ho asɛm kakra nkyerɛ wo.
+azunre_verified	exact	akuapem150:a150-005:en	Let's talk about something else.	Ma yɛnka biribi foforow ho asɛm.
+azunre_verified	exact	akuapem150:a150-039:en	Come and get it.	Bra bɛfa.
+azunre_verified	exact	akuapem150:a150-072:en	Take good care of Asamoah.	Hwɛ Asamoa so yiye.
+azunre_verified	exact	akuapem150:a150-130:en	Take the first street to the right.	Fa ɔkwan a edi kan no kɔ nifa so.
+azunre_verified	exact	akuapem150:a150-058:en	Wait until the crowd scatters.	Twɛn kosi sɛ nnipadɔm no bɛto apete.
+azunre_verified	exact	akuapem150:a150-138:en	Explain to me in detail how it happened.	Kyerɛkyerɛ nea ɛyɛe a ɛbaa saa no mu kyerɛ me.
+azunre_verified	exact	akuapem150:a150-018:en	Let's eat sushi.	Ma yenni sushi
+azunre_verified	exact	akuapem150:a150-038:en	Open the safe.	Bue safi no so
+azunre_verified	exact	akuapem150:a150-076:en	Write the alphabet in capitals.	Kyerɛw nkyerɛwde no gu ahenkurow no mu.
+azunre_verified	exact	akuapem150:a150-007:en	Turn to the left.	Kɔ benkum so.
+azunre_verified	exact	akuapem150:a150-083:en	Take as many peaches as you like.	fa aduaba no dudoɔ a wopɛ
+azunre_verified	exact	akuapem150:a150-117:en	Let's give Asamoah a big hand.	Ma yɛmfa nsamb kɛse bi mmrɛ wo.
+azunre_verified	exact	akuapem150:a150-136:en	Close the window, please.	Yɛsrɛ wo, bɛn mpomma no.
+azunre_verified	exact	akuapem150:a150-084:en	Find out what the problem is.	Hu ɔhaw ko a ɛwom.
+azunre_verified	exact	akuapem150:a150-023:en	Watch my back.	Hwɛ m'akyi.
+azunre_verified	exact	akuapem150:a150-097:en	Tell Asamoah I won't be there.	Ka Kyerɛ Nohh sɛ minni hɔ.
+azunre_verified	exact	crowd674:c697-114:tw	I'm moving.	M'ani agye.
+azunre_verified	exact	akuapem150:a150-102:en	Take your umbrella with you in case it rains.	Sɛ osu tɔ a, fa wo kyinii ka wo ho.
+azunre_verified	exact	crowd674:c697-533:en	Haven't you returned those books yet?	So womfaa saa nhoma ahorow no nsan mmae?
+azunre_verified	exact	akuapem150:a150-003:en	Look out your window.	Hwɛ wo mpomma mu.
+azunre_verified	exact	akuapem150:a150-124:en	Let's rehearse the fourth scene.	Ma yɛnhwɛ nea ɛto so anan no.
+azunre_verified	exact	akuapem150:a150-010:en	Let's hope that we get there on time.	Momma yɛnhwɛ kwan sɛ yebenya bere.
+azunre_verified	exact	akuapem150:a150-112:en	Tell me what that man is like.	Ka sɛnea saa ɔbarima no te kyerɛ me.
+azunre_verified	exact	akuapem150:a150-017:en	Let's eat lunch.	Ma yenni awia aduan.
+azunre_verified	exact	crowd674:c697-340:tw	Get ready.	Siesie wo ho.
+azunre_verified	exact	akuapem150:a150-027:en	Take Asamoah outside.	Fa W'ani kyerɛ abɔnten.
+azunre_verified	exact	akuapem150:a150-062:en	Let's play tennis this afternoon.	Ma yɛmmɔ nnwom yiye awia yi.
+azunre_verified	exact	crowd674:c697-093:tw	You look good.	Wo ho yɛ fɛ.
+azunre_verified	exact	akuapem150:a150-081:en	Let's look on the positive side.	Ma yɛnhwɛ adepa a ɛwɔ asɛm yi mu.
+azunre_verified	exact	akuapem150:a150-078:en	Listen carefully and do exactly what I tell you to do.	Tie nea meka kyerɛ wo no yiye na yɛ nea meka kyerɛ wo no pɛpɛɛpɛ.
+azunre_verified	exact	akuapem150:a150-028:en	Go back to work.	San kɔ adwuma.
+azunre_verified	exact	akuapem150:a150-009:en	Ask her what she has done.	Bisa no nea wayɛ.
+azunre_verified	exact	akuapem150:a150-040:en	Bring me a cup of coffee, please.	Mesrɛ wo, fa kɔfe kuruwa biako brɛ me.
+azunre_verified	exact	akuapem150:a150-016:en	Sit down and close your eyes.	Tra ase na kyekyere w'ani.
+azunre_verified	exact	akuapem150:a150-060:en	Come here soon.	Bra ntɛm ara.
+azunre_verified	exact	akuapem150:a150-099:en	Tell me all the details.	Ka ɛho nsɛm nyinaa kyerɛ me.
+azunre_verified	exact	akuapem150:a150-115:en	Open the door and let in the dog.	bue pon no ma ɔkraman no.
+azunre_verified	exact	akuapem150:a150-031:en	Look at that pole in the square.	Hwɛ saa dua no abɔnten so.
+azunre_verified	exact	akuapem150:a150-077:en	Turn on your headlights.	Sɔ kar no kanea no.
+azunre_verified	exact	akuapem150:a150-080:en	Give me a second.	Ma me sima baako.
+azunre_verified	exact	crowd674:c697-152:en	Where do you live?	Ɛhe na wote?
+azunre_verified	exact	akuapem150:a150-036:en	Bring me the key.	Fa safe no brɛ me.
+azunre_verified	exact	crowd674:c697-251:en	I am hungry	Ɔkɔm de me
+azunre_verified	exact	akuapem150:a150-074:en	Let's study English.	Ma yensua Engiresi kasa.
+azunre_verified	exact	akuapem150:a150-050:en	Take the medicine every hour.	Fa aduru no dɔnhwerew biara.
+ghananlp_en_tw	contained	crowd674:c697-185:en	It is believed that two heads are better than one.	Wogye di sɛ tiri mmienu yɛ sene baako.
+mafand	exact	akuapem150:a150-096:en	Take this folding umbrella with you. It might come in handy.	Fa saa kyinii a wɔaka abom yi ɛh betumi aba mfaso
+mafand	contained	akuapem150:a150-088:tw	Many roads in the capital are closed because of the flooding, including the Blackwall Tunnel, the A12 and parts of the North Circular. There are long delays on other routes.	Esiane nsuyiri no nti, wɔato akwan pii mu, a nea ɛka ho ne po so hyɛn a etumi fa nsukyenee mu, A12 ne Atifi fam wo Circular. Bere tenten wɔ akwan foforo so.
+smol	exact	crowd674:c697-276:en	Yes	Aane
+smol	exact	crowd674:c697-013:en	how are you	wo ho te sɛn
+smol	exact	crowd674:c697-335:en	No	Daabi
+smol	exact	crowd674:c697-140:en	thank you	meda wo ase
+smol	exact	crowd674:c697-335:en	the	no
+smol	exact	crowd674:c697-065:en	good morning	mema wo akye
+smol	exact	crowd674:c697-053:en	why	adɛn
+smol	exact	crowd674:c697-139:en	how are you doing	wo ho te sɛn
+smol	exact	crowd674:c697-371:tw	to	kɔ
+smol	exact	crowd674:c697-309:tw	Well	ɛyɛ
+smol	exact	crowd674:c697-011:en	I love you	medɔ wo
+smol	exact	crowd674:c697-204:en	Sorry	Kafra
+smol	exact	crowd674:c697-284:en	where are you from	wofiri he
+smol	exact	crowd674:c697-057:en	please	mesrɛ wo
+smol	exact	crowd674:c697-276:tw	Yeah	aane
+smol	exact	crowd674:c697-136:en	how old are you	woadi mfeɛ sɛn
+smol	exact	crowd674:c697-370:en	there	hɔ
+smol	exact	crowd674:c697-371:en	go	kɔ
+smol	exact	crowd674:c697-190:tw	I don't understand	mente aseɛ
+smol	exact	crowd674:c697-373:en	love	ɔdɔ
+smol	exact	crowd674:c697-283:en	good night	da yie
+smol	exact	crowd674:c697-309:tw	Alright	Ɛyɛ
+smol	exact	crowd674:c697-183:en	my love	me dɔ
+smol	exact	crowd674:c697-034:en	me too	me nso
+smol	exact	crowd674:c697-216:en	welcome	akwaaba
+smol	exact	crowd674:c697-275:en	work	adwuma
+smol	exact	crowd674:c697-017:en	come	bra
+smol	exact	crowd674:c697-275:tw	occupation	adwuma
+smol	exact	crowd674:c697-067:tw	behind	akyire
+smol	exact	crowd674:c697-067:tw	bye	akyire
+smol	exact	crowd674:c697-309:tw	better	ɛyɛ
+smol	exact	crowd674:c697-174:en	where are you	wowɔ he
+smol	exact	crowd674:c697-223:en	good evening	mema wo adwo
+smol	exact	crowd674:c697-309:tw	it is	ɛyɛ
+smol	exact	crowd674:c697-052:en	what is your name	wo din de sɛn
+smol	exact	crowd674:c697-215:tw	mind	adwene
+smol	exact	crowd674:c697-067:tw	back	akyire
+smol	exact	crowd674:c697-178:tw	such	saa
+smol	exact	crowd674:c697-291:en	I miss you	mafe wo
+smol	exact	crowd674:c697-247:en	food	aduane
+smol	exact	crowd674:c697-098:tw	I'm fine	me ho yɛ
+smol	exact	crowd674:c697-067:tw	later	akyire
+smol	exact	crowd674:c697-149:en	good afternoon	mema wo aha
+smol	exact	crowd674:c697-213:en	lie	torɔ
+smol	exact	crowd674:c697-001:tw	rise	sɔre
+smol	exact	crowd674:c697-373:tw	darling	ɔdɔ
+smol	exact	crowd674:c697-204:tw	I'm sorry	Kafra
+smol	exact	crowd674:c697-371:tw	attend	kɔ
+smol	exact	crowd674:c697-084:tw	Sir	Sa
+smol	exact	crowd674:c697-275:tw	career	adwuma
+smol	exact	crowd674:c697-219:tw	custom	amaneɛ
+smol	exact	crowd674:c697-151:en	what about you	na wo ɛ
+smol	exact	crowd674:c697-247:tw	meal	aduane
+smol	exact	crowd674:c697-240:tw	deep	emu dɔ
+smol	exact	crowd674:c697-276:tw	positive	aane
+smol	exact	crowd674:c697-373:tw	loyal	ɔdɔ
+smol	exact	crowd674:c697-089:en	who are you	wowɔ he
+smol	exact	crowd674:c697-335:tw	nope	daabi
+smol	exact	crowd674:c697-215:en	perception	adwene
+smol	exact	crowd674:c697-167:tw	tell me	ka kyerɛ me
+smol	exact	crowd674:c697-368:tw	surface	ani
+smol	exact	crowd674:c697-137:en	fool	gyimifoɔ
+smol	exact	crowd674:c697-216:tw	you're welcome	akwaaba
+smol	exact	crowd674:c697-275:tw	task	adwuma
+smol	exact	crowd674:c697-275:tw	job	adwuma
+smol	exact	crowd674:c697-084:tw	cure	sa
+smol	exact	crowd674:c697-001:en	wake up	nyane
+smol	exact	crowd674:c697-084:tw	heal	sa
+smol	exact	crowd674:c697-176:tw	evil	bɔne
+smol	exact	crowd674:c697-297:en	goodbye	akyire
+smol	exact	crowd674:c697-098:en	I'm good	Me ho yɛ
+smol	exact	crowd674:c697-067:tw	rear	akyire
+smol	exact	crowd674:c697-100:en	my name is	me din de
+smol	exact	crowd674:c697-304:tw	sit	tena ase
+smol	exact	crowd674:c697-067:tw	farewell	akyire
+smol	exact	crowd674:c697-152:en	where do you live	wote he
+smol	exact	crowd674:c697-084:tw	fetch	sa
+smol	exact	crowd674:c697-216:tw	your welcome	akwaaba
+smol	exact	crowd674:c697-215:en	brain	adwene
+smol	exact	crowd674:c697-192:en	I like you	mepɛ w'asɛm
+smol	exact	crowd674:c697-038:en	sweetheart	akoma mu tɔfe
+smol	exact	crowd674:c697-368:tw	eyes	ani
+smol	exact	crowd674:c697-328:en	get up	sɔre
+smol	exact	crowd674:c697-001:tw	worship	sɔre
+smol	exact	crowd674:c697-215:en	impression	adwene
+smol	exact	crowd674:c697-098:tw	I am fine	me ho yɛ
+smol	exact	crowd674:c697-215:en	clue	adwene
+smol	exact	crowd674:c697-247:tw	dish	aduane
+smol	exact	crowd674:c697-371:tw	goes	kɔ
+smol	exact	crowd674:c697-373:tw	affection	ɔdɔ
+smol	exact	crowd674:c697-292:tw	cloudy	ɛbɔ
+smol	exact	crowd674:c697-334:en	chief	ɔhene
+smol	exact	crowd674:c697-334:tw	king	ɔhene
+smol	exact	crowd674:c697-307:en	music	nnwom
+smol	exact	crowd674:c697-334:tw	ruler	ɔhene
+smol	exact	crowd674:c697-368:en	eye	ani
+smol	exact	crowd674:c697-059:tw	it was	na ɛyɛ
+smol	exact	crowd674:c697-372:en	queen	ɔhemaa
+smol	exact	crowd674:c697-190:tw	I don’t understand	mente aseɛ
+smol	exact	crowd674:c697-307:tw	song	nnwom
+smol	exact	crowd674:c697-309:tw	that is	ɛyɛ
+smol	exact	crowd674:c697-215:en	thoughts	adwene
+smol	exact	crowd674:c697-083:en	dance	sa
+smol	exact	crowd674:c697-151:tw	how about you	na wo nso ɛ
+smol	exact	crowd674:c697-219:en	what's up	deɛn na ɛrekɔ
+smol	exact	crowd674:c697-137:tw	nerd	kwasea
+smol	exact	crowd674:c697-183:tw	I love	medɔ
+smol	exact	crowd674:c697-309:tw	It's okay	ɛyɛ
+smol	exact	crowd674:c697-067:tw	latter	akyire
+smol	exact	crowd674:c697-018:tw	sightseeing	ɛsɛ w'ani
+smol	exact	crowd674:c697-067:en	see you later	akyire yɛbɛhyia
+smol	exact	crowd674:c697-309:tw	it's	ɛyɛ
+smol	exact	crowd674:c697-275:tw	profession	adwuma
+smol	exact	crowd674:c697-240:tw	depth	emu dɔ
+smol	exact	crowd674:c697-137:tw	foolish	kwasea
+smol	exact	crowd674:c697-190:tw	I do not understand	mente aseɛ
+smol	exact	crowd674:c697-297:en	good bye	akyire
+smol	exact	crowd674:c697-001:tw	arise	sɔre
+smol	exact	crowd674:c697-283:en	goodnight	da yie
+smol	exact	crowd674:c697-084:tw	exhaust	sa
+smol	exact	crowd674:c697-240:tw	immense	emu dɔ
+smol	exact	crowd674:c697-268:en	have you eaten	woadidi
+smol	exact	crowd674:c697-093:en	you are beautiful	wo ho yɛ fɛ
+smol	exact	crowd674:c697-309:tw	satisfying	ɛyɛ
+smol	exact	crowd674:c697-283:tw	rest in peace	da yie
+smol	exact	crowd674:c697-309:tw	it's ok	ɛyɛ
+smol	exact	crowd674:c697-013:tw	how do you do	wo ho te sɛn
+smol	exact	crowd674:c697-121:en	god bless you	nyame nhyira wo
+smol	exact	akuapem150:a150-022:en	go to bed	kɔda
+smol	exact	crowd674:c697-292:tw	fog	ɛbɔ
+smol	exact	crowd674:c697-374:en	come here	bra ha
+smol	exact	crowd674:c697-062:en	what's your name	wo din de sɛn
+smol	exact	crowd674:c697-075:en	I'm here	mewɔ ha
+smol	exact	crowd674:c697-031:en	do you love me	wodɔ me
+smol	exact	crowd674:c697-017:tw	puberty	bra
+smol	exact	crowd674:c697-216:tw	you’re welcome	akwaaba
+smol	contained	flores_aka:aka_Latn-0747:tw	In the 16th century, Ethiopia was invaded by the Ottoman Empire, but the Ethiopians were able to defeat the Ottomans and maintain their independence.	Wɔ afeha a ɛtɔ so 16 mu no, Ottoman Ahemman no bɛto hyɛɛ Ethiopia so, nanso Ethiopiafoɔ no tumi di Ottoman so na wɔkoraa wɔn fawohodie so.
+smol	exact	crowd674:c697-221:tw	(Later)	(Akyire yi)
+smol	exact	crowd674:c697-247:tw	Diet:	Aduane:
+flores_dev	contained	flores_aka:aka_Latn-0747:tw	Before the Spanish arrived in the 16th century, northern Chile was under Inca rule while the indigenous Araucanians (Mapuche) inhabited central and southern Chile.	Ansa na Spainfoɔ no reba wɔ afeha a ɛtɔ so 16 mu no, na Inca di Chile atifi fam no so berɛ a kuromma a wɔfrɛ wɔn Araucanians (Mapuche) no te Chile mfimfini ne anaafoɔ fam.
+flores_dev	contained	flores_aka:aka_Latn-0747:tw	Before the Spanish arrived in the 16th century, northern Chile was under Inca rule while the indigenous Araucanians (Mapuche) inhabited central and southern Chile.	Ansa na Spainfo no reba wɔ afeha a ɛtɔ so 16 mu no, na Incafo no di Chile atifi fam no so, bere a kuromma a wɔfrɛ wɔn Araucanians (Mapuche) no te Chile mfimfini ne anaafo fam.
+flores_dev	contained	flores_twi:twi_Latn-0850:tw	In the winter, enjoy some of the best skiing in North America, and in the summer try some authentic mountain biking.	Wɔ awɔw bere mu no, nya ski a wɔde hyɛ nan ase sane fa bepɔw a sukyerɛma wɔ so wɔ North America mu mfaso, na wɔ ɔhyew bere mu no sɔ bepɔw so sakre twi a ɛda mu fua no hwɛ.
+flores_dev	contained	flores_twi:twi_Latn-0850:tw	Other skiing events will be at the Taizicheng ski area in Zhangjiakou, about 220 km (140 miles) from Beijing.	Ski a wɔde hyɛ nan ase sane fa sukyerɛma so dwumadi ahorow no bɛkɔ so wɔ Taizicheng beae a wɔyɛ ski wɔ Zhangjiakou, bɛyɛ 220 km ( akwansini 140) fi Beijing.
+flores_dev	contained	flores_twi:twi_Latn-0850:tw	Canyoning combines elements from swimming, climbing and jumping--but requires relatively little training or physical shape to get started (compared to rock climbing, scuba diving or alpine skiing, for example).	Canyoning ka nsu mu aguare, adeforo ne adehuru mu nneɛma bi bom--nanso ehia ntetee kakraa bi pɛ anaa apɔmuden na woatumi ahyɛase (sɛ yɛde toto abotan a wɔforo,nsu ase a wodware anaa ski a wɔde hyɛ nan ase sane fa sukyerɛma so, sɛ mfatoho no).
+agric	exact	crowd674:c697-039:en	God's grace	nyame ado
+agric	contained	crowd674:c697-123:en	There is some main work there that I have done four, or actually I cannot even manage three. The work I call by that name, if it weren't for the water, if it weren't for God, it would be a disaster. But there is some trouble mixed in, people saying that you are the ones who bought it, which didn't help us at all.	adwuma titiriw ɛmo adwuma ebi wɔ hɔnom a medɔ ɛnan anaa aane mantumi koraa mmiɛnsa deɛ medɔ adwuma no afrɛ saa deɛ nka nsuo no nti nka nyame yɛ yadom nanso no ɛmmusɛm bi a yɛka n'afra sɛ mo na yɛtɔɔeɛ no deɛ ammoa yɛn ebi koraa anso
+agric	exact	crowd674:c697-334:tw	King	ɔhene
+agric	exact	crowd674:c697-087:en	Who is it?	hwan na
+agric	exact	crowd674:c697-371:en	Go	co
+agric	exact	crowd674:c697-276:en	Yes	hɛɛ
+agric	exact	crowd674:c697-276:en	Yes	mhm
+agric	exact	crowd674:c697-140:en	Thank you	yɛda no ase o
+agric	exact	crowd674:c697-370:en	There	ɛho n
+agric	exact	crowd674:c697-204:en	Sorry	ya
+agric	exact	crowd674:c697-335:en	No	daabi
+agric	exact	crowd674:c697-276:en	Yes	ɛhɛ
+agric	contained	crowd674:c697-070:en	Let's have a chat and ask him one or two questions. Have patience and sit down, and whatever it is that you need... Greetings, well done, oh boss. We greet you from the town where we go to work. Yeah, my master, I welcome you. What is your name and how long have you been here? Okay, my name is Johnnamponten. Am I the one doing this, or is it something else?	no ɛtwetwe nkɔmɔ na yɛmmisa no nsɛm baako mmienu bi nya aboterɛ tena ase na ɛteɛ bi na ɛho ɛbɛhia wo ɛkooo ayekoo oooh boss yɛma yɛ kuro bi a yɛkɔ adwumadie so yeah agya me wura anim megye wo so wo din de sɛn na wode bi wɔ ha te sɛn yoo me din de johnnamponten akumaa me na meyɛ sei wɔ anaa sɛ ano danima
+agric	exact	crowd674:c697-178:en	Is that so?	okay saa
+agric	exact	crowd674:c697-276:en	Yes	ɛɛ
+agric	exact	crowd674:c697-328:en	Get up	sɔre
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-247:en	Food	Aduane
+wikimedia	exact	crowd674:c697-275:tw	Working life	Adwuma
+wikimedia	contained	flores_aka:aka_Latn-0557:tw	The festival is believed to have first been celebrated in the 16th century.[3] The first record of the festival was made by Bossman, a Dutch explorer who traveled to the Gold Coast in the 17th century and observed the festival.[3]	Wɔgyedi sɛ wodii Aafhyɛ no nea edkina wɔ afeha a ɛtɔ so 16 no mu. Oniko a ɔkaa afahyɛ no ho asɛm nea edikan no ne Bossman a ɔyɛ Dutchni a ɔhwehwɛ nneɛma mu; otuu kwan baa Gold Coast wɔ afeha a ɛtɔ so 17 no mu na ɛhɔ na onyaa akwanya hu afahyɛ no
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Business	Adwuma
+wikimedia	exact	crowd674:c697-307:en	Music	ɛdwom
+wikimedia	contained	flores_twi:twi_Latn-0852:tw	According to historians, it was built in the earliest 17th century, when the Mande warriors followed the old Songhai trade routes south into what is currently Ghana.	Sɛnea ,abakɔsɛm kyerɛwfo kyerɛ no, wosii dan yi wɔ afeha a ɛtɔ so 17 no mu, bre a Mande akofoɔ no dii tete Songhai adwadee anamɔn akyi bepui nea nne wɔ fre no Ghana no.
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	contained	flores_twi:twi_Latn-0241:tw	Spain won the 2015 UEFA Women's Under-17 Championship, beating Switzerland 5–2 in the final.[22] Batlle started in four of the five games in the tournament.	Spain dii nkonim wɔ afe 2015 UEFA Mmea a wonnii mfeɛ 17 akansi mu, na wɔdii Switzerland so nkonim 5–2 wɔ awieɛ no mu. Batlle fii ase wɔ agodie anum a ɛkɔɔ so wɔ akansi no mu no mu anan mu.
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+wikimedia	exact	crowd674:c697-275:tw	Career	Adwuma
+translatewiki	exact	crowd674:c697-371:en	Go!	Kɔ!.
+translatewiki	exact	crowd674:c697-371:en	Go	Kɔ
+translatewiki	exact	crowd674:c697-335:en	No	Daabi
+translatewiki	exact	crowd674:c697-276:en	Yes	Yiw
+translatewiki	exact	crowd674:c697-176:tw	Event	"""Bɔne"""
+translatewiki	exact	crowd674:c697-335:en	No	Daabi
+translatewiki	exact	crowd674:c697-276:en	Yes	Aane
+translatewiki	exact	crowd674:c697-278:tw	No, thanks	Daabi medaase
+translatewiki	exact	crowd674:c697-048:tw	Back home	Bra fie
+translatewiki	exact	crowd674:c697-067:tw	Back	Akyire
+translatewiki	exact	crowd674:c697-335:en	No	Daabi
+translatewiki	exact	crowd674:c697-276:en	Yes	Aane
+translatewiki	exact	crowd674:c697-276:en	Yes	Aane
+translatewiki	exact	crowd674:c697-335:en	No	Daabi
+translatewiki	exact	crowd674:c697-067:tw	Back	Akyire
+translatewiki	exact	crowd674:c697-292:tw	September	Ɛbɔ
+translatewiki	exact	crowd674:c697-292:tw	Sep	Ɛbɔ
+translatewiki	exact	crowd674:c697-278:tw	No, thanks.	Daabi, medaase.
+translatewiki	exact	crowd674:c697-149:en	Good Afternoon	Maaha
+translatewiki	exact	crowd674:c697-223:en	Good Evening	Maadwo
+translatewiki	exact	crowd674:c697-065:en	Good Morning	Maakye
+translatewiki	exact	crowd674:c697-335:en	No	Daabi
+translatewiki	exact	crowd674:c697-276:en	Yes	Aane
+translatewiki	exact	crowd674:c697-067:tw	Back	Akyire
+translatewiki	exact	crowd674:c697-276:en	Yes	Aane
+translatewiki	exact	crowd674:c697-335:en	No	Daabi
+translatewiki	exact	crowd674:c697-278:tw	No thanks	Daabi medaase
+translatewiki	exact	crowd674:c697-216:en	Welcome!	Akwaaba!
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-276:en	Yes!	Aane!
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ ampa.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokwareɛ.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-335:en	No!	Dabi!
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ paa.
+pristine	exact	crowd674:c697-288:en	Where are we going?	Ɛhe na yɛrekɔ yi?
+pristine	exact	crowd674:c697-335:en	No.	Daabi.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-053:en	Why?	Adɛn nti?
+pristine	exact	crowd674:c697-335:en	No!	Dabi!
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-034:en	Me too.	Me nso saa ara.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-053:en	Why?	Adɛn?
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-335:en	No.	Dabi.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokwareɛ.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-135:en	This is the truth.	Nokwareɛ ni.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-051:en	- It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-178:tw	Really?	Saa?
+pristine	exact	crowd674:c697-288:en	Where are we going?	Ɛhe na yɛrekɔ yi?
+pristine	exact	crowd674:c697-276:en	Yes.	Aane.
+pristine	exact	crowd674:c697-051:tw	That is true.	Ɛyɛ ampa.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokwareɛ.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-335:en	No!	Dabi!
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ ampa.
+pristine	exact	crowd674:c697-335:en	No!	Daabi!
+pristine	exact	crowd674:c697-335:en	No!	Dabi!
+pristine	exact	crowd674:c697-190:tw	I don't understand.	Me nte aseɛ.
+pristine	exact	crowd674:c697-276:en	Yes.	Yiw.
+pristine	exact	crowd674:c697-288:en	Where are we going?	Ɛhe na yɛrekɔ?
+pristine	exact	crowd674:c697-335:en	No!	Daabi!
+pristine	exact	crowd674:c697-335:en	No!	Dabi!
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-335:en	No!	Naa!
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-190:tw	I don't understand!	Me nte aseɛ!
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ ampa.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-276:en	Yes.	Yiw.
+pristine	exact	crowd674:c697-178:en	Is that so!	Saa!
+pristine	exact	crowd674:c697-045:tw	It surprises me.	Ɛyɛ me nwanwa.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ ampa.
+pristine	exact	crowd674:c697-045:tw	It surprises me.	Ɛyɛ me nwanwa.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-335:en	No!	Daabi!
+pristine	exact	crowd674:c697-053:en	Why?	Adɛn?
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-335:en	No!	Daabi!
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-190:tw	I do not understand it.	Me nte aseɛ.
+pristine	exact	crowd674:c697-335:en	No!	Dabi!
+pristine	exact	crowd674:c697-421:tw	I and you will go.	Me ne wo bɛkɔ.
+pristine	exact	crowd674:c697-335:en	No.	Daabi.
+pristine	exact	crowd674:c697-135:en	This is the truth!	Wei na ɛyɛ nokware!
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-335:en	No.	Daabi.
+pristine	exact	crowd674:c697-045:tw	It amazes me.	Ɛyɛ me nwanwa.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-288:en	Where are we going?	Ɛhe na yɛrekɔ?
+pristine	exact	akuapem150:a150-098:en	Let's see what happens.	Yɛnhwɛ nea ɛbɛba.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-288:en	Where are we going?	Yɛrekɔ he?
+pristine	exact	crowd674:c697-335:en	No.	Daabi.
+pristine	exact	crowd674:c697-135:en	This is the truth.	Wei yɛ nokware.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ ampa.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-051:tw	That is true.	Ɛyɛ ampa.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-140:en	Thank you.	Meda wo ase.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokwareɛ.
+pristine	exact	crowd674:c697-288:en	Where are we going?	Yɛbɛkɔ he?
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-190:tw	I don't understand.	Me nte aseɛ.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ ampa.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ ampa.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-335:en	No!	Dabi!
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-335:en	No.	Dabi.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	contained	flores_aka:aka_Latn-0927:en	It is not something to be ashamed of, it is something that strengthens our training and the bond between our friends.	Ɛnyɛ biribi a ɛyɛ nni, na ɛyɛ adeɛ a ɛma yɛn nteteeɛ ne yɛn nnamfonom ntam nkabom yɛ den.
+pristine	exact	crowd674:c697-335:en	No.	Dabi.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-335:en	No.	Daabi.
+pristine	exact	crowd674:c697-276:en	Yes.	Yiw.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-335:en	No.	Daabi.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-335:en	No!	Dabi!
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-045:tw	It is amazing.	Ɛyɛ me nwanwa.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-276:en	Yes.	Aane.
+pristine	exact	crowd674:c697-335:en	No!	Dabi!
+pristine	exact	crowd674:c697-335:en	No!	Daabi!
+pristine	exact	crowd674:c697-178:tw	Really?	Saa?
+pristine	exact	crowd674:c697-190:tw	I don't understand.	Me nte aseɛ.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ ampa.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-178:tw	True.	Saa.
+pristine	exact	crowd674:c697-335:en	No!	Daabi!
+pristine	exact	crowd674:c697-335:en	No!	Dabi!
+pristine	exact	crowd674:c697-335:en	No!	Dabi!
+pristine	exact	crowd674:c697-335:en	No!	Daabi!
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-307:en	Music?	Dwom?
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-276:en	Yes.	Aane.
+pristine	exact	crowd674:c697-190:tw	I don't understand.	Me nte aseɛ.
+pristine	exact	crowd674:c697-288:en	Where are we going?	Ɛhe na yɛrekɔ?
+pristine	exact	crowd674:c697-288:en	Where are we going?	Ɛhe na yɛrekɔ?
+pristine	exact	crowd674:c697-045:tw	It is a wonder to me!	Ɛyɛ me nwanwa!
+pristine	exact	crowd674:c697-335:en	No!	Daabi!
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-051:en	It is true.	Ɛyɛ nokware.
+pristine	exact	crowd674:c697-276:en	Yes.	Yiw.
+pristine	exact	crowd674:c697-276:en	Yes.	Ampa.
