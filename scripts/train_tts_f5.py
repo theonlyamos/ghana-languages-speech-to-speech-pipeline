@@ -340,9 +340,12 @@ def fold_map(symbols, vocab) -> dict:
 # Drive backup. Checkpoints are written to the VM's local disk (fast, and Drive
 # never sees the old copies). Every --backup-every minutes, and at the start of each
 # epoch, model_last.pt is copied
-# to --backup-dir, alternating between two files that are overwritten IN PLACE:
-# replacing or deleting files on Drive sends the old 5 GB copy to the trash, where
-# it keeps using quota. Two slots mean one is always complete, even mid-copy.
+# to --backup-dir, alternating between two slot files. Each copy goes to a temp file
+# next to the slot and is renamed over it only once complete, so a VM that dies
+# mid-copy leaves the slot's previous checkpoint intact (overwriting the slot in place
+# left it half-written on a death). The cost: each replaced 5 GB copy goes to the
+# Drive trash, where it uses quota for 30 days (in-place overwrites kept the same
+# amount as old revisions). Two slots mean one is always complete as well.
 # ---------------------------------------------------------------------------
 BACKUP_SLOTS = ("model_backup_a.pt", "model_backup_b.pt")
 SMALL_FILES = ("vocab.txt", "ref.wav", "ref.txt", "sources.json")
@@ -355,6 +358,19 @@ def is_complete_ckpt(path: Path) -> bool:
         return zipfile.is_zipfile(path) and any(n.endswith("data.pkl") for n in zipfile.ZipFile(path).namelist())
     except OSError:
         return False
+
+
+def replace_atomically(src: Path, dst: Path):
+    """Copy src to a temp file beside dst, then rename it over dst (dst is never half-written)."""
+    tmp = dst.with_name(dst.name + ".tmp")
+    shutil.copyfile(src, tmp)  # a leftover .tmp from a dead VM is simply overwritten
+    try:
+        os.replace(tmp, dst)
+    except OSError:
+        # In case the Drive mount refuses to rename over an existing file: the other
+        # slot still holds a complete checkpoint during this short gap.
+        dst.unlink(missing_ok=True)
+        os.replace(tmp, dst)
 
 
 def restore_from_backup(voice: Path, backup: Path):
@@ -403,7 +419,7 @@ class DriveBackup:
         self.slot, self.last = 1 - self.slot, time.time()
 
         def copy():
-            shutil.copyfile(snap, dst)  # opens the existing Drive file and overwrites it
+            replace_atomically(snap, dst)
             snap.unlink(missing_ok=True)
             for name in SMALL_FILES:
                 if (self.voice / name).exists():

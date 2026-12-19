@@ -87,10 +87,34 @@ def test_init_from_checkpoint():
             pass
 
 
+def test_backup_replaces_slot_atomically():
+    with tempfile.TemporaryDirectory() as d:
+        src, dst = Path(d, "model_last.pt"), Path(d, "model_backup_a.pt")
+        src.write_bytes(b"new"), dst.write_bytes(b"old")
+        Path(d, "model_backup_a.pt.tmp").write_bytes(b"partial copy left by a dead VM")
+        real_copy = T.shutil.copyfile
+
+        def dies_mid_copy(a, b):
+            Path(b).write_bytes(b"ne")
+            raise OSError("VM died")
+
+        T.shutil.copyfile = dies_mid_copy
+        try:
+            T.replace_atomically(src, dst)
+        except OSError:
+            pass
+        finally:
+            T.shutil.copyfile = real_copy
+        assert dst.read_bytes() == b"old"  # the slot is untouched by a failed copy
+        T.replace_atomically(src, dst)
+        assert dst.read_bytes() == b"new" and not Path(d, "model_backup_a.pt.tmp").exists()
+
+
 if __name__ == "__main__":
     test_vocab_growth()
     test_bibletts_restore()
     test_fold_map()
     test_expand_embeddings_keeps_old_rows()
     test_init_from_checkpoint()
+    test_backup_replaces_slot_atomically()
     print("ok")
