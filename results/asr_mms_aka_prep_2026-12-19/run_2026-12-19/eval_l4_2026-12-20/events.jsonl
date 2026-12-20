@@ -1,0 +1,2 @@
+{"t": 1797741959.9726079, "cache": "waxal_test", "clips": 1522, "undecodable": 0, "first_error": ""}
+{"t": 1797742458.4207778, "eval": "finetuned_best_adapter", "full_clips": 1522, "full_WER": 37.4061565183827, "full_CER": 11.840535975858673, "full_audio_h": 8.362208107638889}

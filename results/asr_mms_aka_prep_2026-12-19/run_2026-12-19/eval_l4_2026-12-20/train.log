@@ -1,0 +1,2 @@
+[04:45:59] [cache] waxal_test: 1522 clips, 8.36 h, 0 undecodable 
+[04:54:18] [eval] finetuned_best_adapter: full WER 37.41 CER 11.84 (1522 clips) | phase0-200 WER 38.08 | 467 s

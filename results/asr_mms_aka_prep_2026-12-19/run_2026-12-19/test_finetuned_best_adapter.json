@@ -1,0 +1,21 @@
+{
+  "tag": "finetuned_best_adapter",
+  "split": "WAXAL aka v1 test",
+  "seconds": 466.50913548469543,
+  "full": {
+    "clips": 1522,
+    "WER": 37.4061565183827,
+    "CER": 11.840535975858673,
+    "audio_h": 8.362208107638889
+  },
+  "phase0_200": {
+    "clips": 200,
+    "WER": 38.07556080283353,
+    "CER": 12.316832902351928,
+    "audio_h": 1.09875546875
+  },
+  "gpu": "NVIDIA L4",
+  "wall_s": 498.4414978027344,
+  "adapter": "/content/up/best_adapter",
+  "model": "facebook/mms-1b-all"
+}
