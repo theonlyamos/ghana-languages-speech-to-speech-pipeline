@@ -822,7 +822,8 @@ class DriveSync:
             return 0
         n = 0
         with self.lock:
-            for p in sorted(self.out.rglob("*")):
+            # plan/manifest last, so a backup cut short never lists a shard whose files are not on Drive yet
+            for p in sorted(self.out.rglob("*"), key=lambda q: (q.name in ("manifest.json", "plan.json"), str(q))):
                 rel = p.relative_to(self.out).as_posix()
                 if not p.is_file() or any(s in rel for s in self.SKIP):
                     continue
@@ -1137,7 +1138,8 @@ def process_items(args, d, src: Source, items: list[dict], models: Models, timer
                 "source": {"dataset": cfg["repo"], "split": cfg["split"], "file": it["file"], "row": it["row"],
                            "orig_id": row.get(cfg["id"]), "speaker_id": row.get(cfg["speaker"]),
                            "gender": row.get(cfg["gender"]) if cfg["gender"] else None, "lang": d["src"],
-                           "text": r["text"], "audio": src_member if status == "ok" else None,
+                           "text": r["text"],
+                           "audio": src_member if status == "ok" and not args.no_source_audio else None,
                            "sr": args.store_sr, "dur": round(r["dur"], 3) if "dur" in r else None,
                            "license": cfg["license"]},
                 "target": {"lang": d["tgt"], "text": r.get("mt"), "audio": tgt_member if status == "ok" else None,
@@ -1149,11 +1151,12 @@ def process_items(args, d, src: Source, items: list[dict], models: Models, timer
                 "filter": {"asr_model": asr_name, "asr_text": p.get("asr"),
                            "cer": round(cer(r["mt"], p["asr"]), 4) if p.get("asr") is not None else None,
                            "bt_chrf": round(chrf(r["bt"], r["text"]), 2) if r.get("bt") else None,
-                           "dur_ratio": round(p["tgt_dur"] / r["dur"], 3) if "tgt_dur" in p and r.get("dur") else None},
+                           "dur_ratio": round(p["tgt_dur"] / r["dur"], 3) if "tgt_dur" in p and r.get("dur") else None,
+                           "len_ratio": round(len(r["mt"]) / len(r["text"]), 3) if r.get("mt") and r["text"] else None},
             }
             rec["keep"], rec["reject_reasons"] = decide_keep(rec, cut)
             if status == "ok":
-                if not (work / src_member).exists():
+                if not args.no_source_audio and not (work / src_member).exists():
                     write_flac(work / src_member, r["wav_store"], args.store_sr)
                 if rec["keep"] or not args.drop_rejected_audio:
                     write_flac(work / tgt_member, p["tgt_store"], args.store_sr)
@@ -1203,7 +1206,7 @@ def summarize(records: list[dict]) -> dict:
             reasons[x] = reasons.get(x, 0) + 1
     med = lambda xs: round(float(np.median(xs)), 4) if xs else None  # noqa: E731
     return {"pairs": n, "ok": len(ok), "kept": len(kept),
-            "src_hours": round(sum({r["source"]["audio"]: r["source"]["dur"] or 0 for r in ok}.values()) / 3600, 4),
+            "src_hours": round(sum({(r["source"]["file"], r["source"]["row"]): r["source"]["dur"] or 0 for r in ok}.values()) / 3600, 4),
             "tgt_hours_kept": round(sum(r["target"]["dur"] or 0 for r in kept) / 3600, 4),
             "median_cer": med([r["filter"]["cer"] for r in ok if r["filter"]["cer"] is not None]),
             "median_bt_chrf": med([r["filter"]["bt_chrf"] for r in ok if r["filter"]["bt_chrf"] is not None]),
@@ -1309,8 +1312,10 @@ def cmd_run(args):
                            {k: round(v, 1) for k, v in timer.t.items()})
             man["totals"] = totals(man)
             write_json_atomic(out / "manifest.json", man)
-            sync.push([fin["tar"], fin["records"], out / "manifest.json", logp])
-            log.info(f"[shard {sid}] done in {secs:.0f}s: {stats['kept']}/{stats['pairs']} kept, "
+            if not args.no_shard_push:
+                sync.push([fin["tar"], fin["records"], out / "manifest.json", logp])
+            log.info(f"[shard {sid}] done in {secs:.0f}s ({secs / max(1, stats['ok']):.3f} s/pair): "
+                     f"{stats['kept']}/{stats['pairs']} kept, "
                      f"median CER {stats['median_cer']}, median BT chrF {stats['median_bt_chrf']}; "
                      f"session {session['est_cu']} CU")
     finally:
@@ -1395,9 +1400,10 @@ def cmd_export(args):
             if r["keep"] and not r["target"]["audio"]:
                 r["keep"], r["reject_reasons"] = False, ["audio_dropped"]
             recs.append(r)
-    write_jsonl_atomic(out / "pairs.jsonl", [r for r in recs if r["keep"] or args.all])
-    s = summarize(recs) | {"cutoffs": cut}
-    write_json_atomic(out / "export_summary.json", s)
+    sfx = f"_{args.name}" if args.name else ""
+    write_jsonl_atomic(out / f"pairs{sfx}.jsonl", [r for r in recs if r["keep"] or args.all])
+    s = summarize(recs) | {"cutoffs": cut, "name": args.name or None}
+    write_json_atomic(out / f"export_summary{sfx}.json", s)
     print(json.dumps(s, indent=2))
 
 
@@ -1528,9 +1534,13 @@ def build_parser() -> argparse.ArgumentParser:
         g.add_argument("--min-src-sec", type=float, default=0.5)
         g.add_argument("--max-src-sec", type=float, default=35.0)
         g.add_argument("--drop-rejected-audio", action="store_true")
+        g.add_argument("--no-source-audio", action="store_true",
+                       help="do not store source speech (it stays addressable by source.file/row in the dataset)")
         g = sp.add_argument_group("session control")
         g.add_argument("--drive-dir", help="Drive folder for per-shard copies, 30-min backups and resume")
         g.add_argument("--backup-min", type=float, default=30.0)
+        g.add_argument("--no-shard-push", action="store_true",
+                       help="copy finished shards to Drive only in the --backup-min backups, not after each shard")
         g.add_argument("--max-shards", type=int, default=0)
         g.add_argument("--deadline-min", type=float, default=0, help="start no shard that would end after this")
         g.add_argument("--cu-cap", type=float, default=0, help="stop before the session passes this many CU")
@@ -1545,6 +1555,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("export", help="merge shard records into pairs.jsonl, optionally with new cutoffs")
     sp.add_argument("--out", required=True)
     sp.add_argument("--all", action="store_true", help="include rejected pairs")
+    sp.add_argument("--name", help="write pairs_<name>.jsonl / export_summary_<name>.json (e.g. kept_loose)")
     for k in ("max-cer", "min-bt-chrf", "min-dur-ratio", "max-dur-ratio", "min-align-coverage"):
         sp.add_argument(f"--{k}", type=float)
     sp = sub.add_parser("tts-bench", help="English TTS throughput + round-trip CER per engine/voice")

@@ -341,3 +341,33 @@ def test_translation_problem_blocks_runaway_output_before_tts():
     assert S.translation_problem("Ɛno yɛ", "назвою назвою riset ەتاەتا", 3.0) == "bad_translation_script"
     assert S.translation_problem("Ɛno yɛ", "word " * 40, 3.0) == "bad_translation_length"
     assert S.translation_problem("Ɛno yɛ", "word " * 40, 0) is None
+
+
+def test_full_run_options_backup_only_no_source_audio_named_exports(tmp_path, fake_source, fake_models):
+    """Full stage 5 settings: shards reach Drive only in the timed backups, only English audio is stored,
+    every record carries len_ratio, and loose/strict manifests come from one run via export --name."""
+    import tarfile
+    out, drive = tmp_path / "out", tmp_path / "drive"
+    sync_pushes = []
+    real_push = S.DriveSync.push
+    S.DriveSync.push = lambda self, paths: (sync_pushes.extend(Path(p).name for p in paths), real_push(self, paths))[1]
+    try:
+        assert _run(out, "--no-shard-push", "--no-source-audio", "--drop-rejected-audio", drive=drive) == 0
+    finally:
+        S.DriveSync.push = real_push
+    assert not any(n.endswith(".tar") for n in sync_pushes)  # no per-shard copy
+    assert (drive / "shards" / "tw2en-00002.tar").exists() and (drive / "manifest.json").exists()  # final backup
+    recs = [json.loads(x) for x in (out / "records" / "tw2en-00000.jsonl").read_text().splitlines()]
+    with tarfile.open(out / "shards" / "tw2en-00000.tar") as tf:
+        names = tf.getnames()
+    assert names and all(n.endswith(".tgt.flac") for n in names)
+    for r in recs:
+        assert r["source"]["audio"] is None and r["source"]["file"] is not None
+        assert r["filter"]["len_ratio"] > 0 and r["filter"]["bt_chrf"] is not None
+    man = json.loads((out / "manifest.json").read_text())
+    assert man["totals"]["pairs"] == 6 and man["shards"]["tw2en-00000"]["src_hours"] > 0
+    S.main(["export", "--out", str(out), "--name", "kept_loose"])
+    S.main(["export", "--out", str(out), "--name", "kept_strict", "--min-dur-ratio", "50"])
+    assert len((out / "pairs_kept_loose.jsonl").read_text().splitlines()) == 6
+    assert (out / "pairs_kept_strict.jsonl").read_text() == ""
+    assert json.loads((out / "export_summary_kept_strict.json").read_text())["name"] == "kept_strict"
