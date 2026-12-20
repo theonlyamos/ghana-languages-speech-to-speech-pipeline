@@ -1,0 +1,172 @@
+{
+ "device": "cpu",
+ "torch_threads": 2,
+ "config": {
+  "device": "cpu",
+  "tw_asr_model": "/home/cognitrix/work/.interp-smoke-work/tiny-mms",
+  "tw_asr_adapter": "/home/cognitrix/work/.interp-smoke-work/tiny-mms-ft/best_adapter",
+  "en_asr_model": "facebook/wav2vec2-base-960h",
+  "mt_model": "/home/cognitrix/work/.interp-smoke-work/tiny-nllb",
+  "mt_fallback": "",
+  "num_beams": 1,
+  "mt_max_new_tokens": 24,
+  "en_tts_voice": "af_heart",
+  "kokoro_repo": "hexgrad/Kokoro-82M",
+  "tw_tts": "f5",
+  "f5_ckpt": "/home/cognitrix/work/.interp-smoke-work/no-f5",
+  "f5_vocab": "/home/cognitrix/work/.interp-smoke-work/no-f5/vocab.txt",
+  "f5_ref_wav": "/home/cognitrix/work/.interp-smoke-work/no-f5/ref.wav",
+  "f5_ref_text": "/content/drive/MyDrive/ghana_f5/models/tts_f5/twi/ref.txt",
+  "f5_nfe": 32,
+  "f5_speed": 1.0,
+  "mms_tts_model": "facebook/mms-tts-aka"
+ },
+ "runs": [
+  {
+   "direction": "tw2en",
+   "transcript": "ráeyváveyeyeceyáeáeyeáefveveyeyeáykyeáyekáyeveveáeycsyáysyeveyeyáejeveyváeávyeyáyeyvyesve'vávyeyecyvevyvyvryvy'yzvcyáyeyvyvey2hyvevsecheyseyeycvyvyeyjvthryácyáv'váeyeycy2vycycyeycveyvyvhyáycyyáyeyvyveycvyázyváyeáyvyfyeveyváyáyvyvyvfáyhyevyeákveáyeyvev reyrvyáeváevyseveyeyejeáeáeveáervyvyery",
+   "translation": "ättreättre მჲზვ ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla mens mens하다하다podpodpod",
+   "input_sec": 8.16,
+   "output_sec": 45.0,
+   "timings_s": {
+    "load_asr_tw": 0.144,
+    "asr": 0.02,
+    "load_mt": 2.15,
+    "mt": 0.072,
+    "load_tts_en": 0.679,
+    "tts": 28.253,
+    "total": 28.806
+   },
+   "models": {
+    "asr": "/home/cognitrix/work/.interp-smoke-work/tiny-mms#aka+best_adapter",
+    "mt": "/home/cognitrix/work/.interp-smoke-work/tiny-nllb",
+    "tts": "Kokoro af_heart"
+   },
+   "notes": [],
+   "run": 1,
+   "input_file": "/home/cognitrix/work/tonediag/refs/waxal_s3.wav",
+   "input_reference": "Wɔwoo me Dwoada nti mehyɛ atade fitaa wɔ Dwoada biara.",
+   "output_file": "tw2en_run1.wav",
+   "output_peak": 0.449
+  },
+  {
+   "direction": "tw2en",
+   "transcript": "ráeyváveyeyeceyáeáeyeáefveveyeyeáykyeáyekáyeveveáeycsyáysyeveyeyáejeveyváeávyeyáyeyvyesve'vávyeyecyvevyvyvryvy'yzvcyáyeyvyvey2hyvevsecheyseyeycvyvyeyjvthryácyáv'váeyeycy2vycycyeycveyvyvhyáycyyáyeyvyveycvyázyváyeáyvyfyeveyváyáyvyvyvfáyhyevyeákveáyeyvev reyrvyáeváevyseveyeyejeáeáeveáervyvyery",
+   "translation": "ättreättre მჲზვ ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla mens mens하다하다podpodpod",
+   "input_sec": 8.16,
+   "output_sec": 45.0,
+   "timings_s": {
+    "asr": 0.009,
+    "mt": 0.057,
+    "tts": 26.956,
+    "total": 27.027
+   },
+   "models": {
+    "asr": "/home/cognitrix/work/.interp-smoke-work/tiny-mms#aka+best_adapter",
+    "mt": "/home/cognitrix/work/.interp-smoke-work/tiny-nllb",
+    "tts": "Kokoro af_heart"
+   },
+   "notes": [],
+   "run": 2,
+   "input_file": "/home/cognitrix/work/tonediag/refs/waxal_s3.wav",
+   "input_reference": "Wɔwoo me Dwoada nti mehyɛ atade fitaa wɔ Dwoada biara.",
+   "output_file": "tw2en_run2.wav",
+   "output_peak": 0.444
+  },
+  {
+   "direction": "tw2en",
+   "transcript": "Me din de Ama.",
+   "translation": "ättreättre მჲზვ ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla mens mens하다하다podpodpod",
+   "input_sec": 0.0,
+   "output_sec": 45.0,
+   "timings_s": {
+    "mt": 0.057,
+    "tts": 27.072,
+    "total": 27.129
+   },
+   "models": {
+    "mt": "/home/cognitrix/work/.interp-smoke-work/tiny-nllb",
+    "tts": "Kokoro af_heart"
+   },
+   "notes": [
+    "typed text: ASR skipped"
+   ],
+   "run": "typed-text"
+  },
+  {
+   "direction": "en2tw",
+   "transcript": "Good morning where is the nearest hospital my child is sick",
+   "translation": "Pirm Pirm ਇਤ ਇਤ ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla mens mens하다하다 గوزوز",
+   "input_sec": 4.58,
+   "output_sec": 4.46,
+   "timings_s": {
+    "load_asr_en": 0.242,
+    "asr": 1.314,
+    "mt": 0.07,
+    "load_tts_tw": 0.367,
+    "tts": 1.231,
+    "total": 2.617
+   },
+   "models": {
+    "asr": "facebook/wav2vec2-base-960h",
+    "mt": "/home/cognitrix/work/.interp-smoke-work/tiny-nllb",
+    "tts": "facebook/mms-tts-aka"
+   },
+   "notes": [
+    "F5 Twi voice not found (ckpt /home/cognitrix/work/.interp-smoke-work/no-f5; f5_vocab /home/cognitrix/work/.interp-smoke-work/no-f5/vocab.txt; f5_ref_wav /home/cognitrix/work/.interp-smoke-work/no-f5/ref.wav); using MMS-TTS fallback. Twi voice is provisional: the voice retrain (plan stage 3) is undecided, and the current F5 Twi voice is known to be flat/wrong-toned."
+   ],
+   "run": 1,
+   "input_file": "/home/cognitrix/work/.interp-smoke-work/en_input_bm_george.wav",
+   "input_reference": "Good morning. Where is the nearest hospital? My child is sick.",
+   "output_file": "en2tw_run1.wav",
+   "output_peak": 0.845
+  },
+  {
+   "direction": "en2tw",
+   "transcript": "Good morning where is the nearest hospital my child is sick",
+   "translation": "Pirm Pirm ਇਤ ਇਤ ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla mens mens하다하다 గوزوز",
+   "input_sec": 4.58,
+   "output_sec": 4.46,
+   "timings_s": {
+    "asr": 0.46,
+    "mt": 0.068,
+    "tts": 1.011,
+    "total": 1.541
+   },
+   "models": {
+    "asr": "facebook/wav2vec2-base-960h",
+    "mt": "/home/cognitrix/work/.interp-smoke-work/tiny-nllb",
+    "tts": "facebook/mms-tts-aka"
+   },
+   "notes": [
+    "F5 Twi voice not found (ckpt /home/cognitrix/work/.interp-smoke-work/no-f5; f5_vocab /home/cognitrix/work/.interp-smoke-work/no-f5/vocab.txt; f5_ref_wav /home/cognitrix/work/.interp-smoke-work/no-f5/ref.wav); using MMS-TTS fallback. Twi voice is provisional: the voice retrain (plan stage 3) is undecided, and the current F5 Twi voice is known to be flat/wrong-toned."
+   ],
+   "run": 2,
+   "input_file": "/home/cognitrix/work/.interp-smoke-work/en_input_bm_george.wav",
+   "input_reference": "Good morning. Where is the nearest hospital? My child is sick.",
+   "output_file": "en2tw_run2.wav",
+   "output_peak": 0.845
+  },
+  {
+   "direction": "en2tw",
+   "transcript": "Thank you very much.",
+   "translation": "Pirm Pirm ਇਤ ਇਤ ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla ɖɩla mens mens하다하다podpodpod",
+   "input_sec": 0.0,
+   "output_sec": 5.52,
+   "timings_s": {
+    "mt": 0.072,
+    "tts": 1.418,
+    "total": 1.491
+   },
+   "models": {
+    "mt": "/home/cognitrix/work/.interp-smoke-work/tiny-nllb",
+    "tts": "facebook/mms-tts-aka"
+   },
+   "notes": [
+    "typed text: ASR skipped",
+    "F5 Twi voice not found (ckpt /home/cognitrix/work/.interp-smoke-work/no-f5; f5_vocab /home/cognitrix/work/.interp-smoke-work/no-f5/vocab.txt; f5_ref_wav /home/cognitrix/work/.interp-smoke-work/no-f5/ref.wav); using MMS-TTS fallback. Twi voice is provisional: the voice retrain (plan stage 3) is undecided, and the current F5 Twi voice is known to be flat/wrong-toned."
+   ],
+   "run": "typed-text"
+  }
+ ]
+}
