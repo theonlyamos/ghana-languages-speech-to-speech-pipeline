@@ -1,0 +1,155 @@
+[22:51:05] [cache] waxal_test: 1522 clips, 8.36 h, 0 undecodable 
+[22:54:47] [eval] baseline_mms1b_aka: full WER 56.89 CER 19.12 (1522 clips) | phase0-200 WER 56.97 | 207 s
+[22:54:51] [setup] device=cuda gpu=NVIDIA A100-SXM4-40GB (39 GB) profile=A100 cu/h=9.6 batch_seconds=320 grad_accum=2
+[22:59:10] [cache] waxal_train: 10107 clips, 55.02 h, 0 undecodable 
+[22:59:12] [data] waxal: {'rows': 10107, 'too_long_or_short': 1, 'test_text_overlap': 30, 'test_speaker_overlap': 0, 'untargetable': 23, 'kept': 10053, 'kept_hours': 54.71241015625}
+[22:59:42] [cache] waxal_validation: 1123 clips, 6.15 h, 0 undecodable 
+[22:59:51] [preflight] 10 x 29.8 s fits; peak 12.8 GB
+[22:59:51] [setup] 10053 clips (54.71 h), 651 batches/epoch, 326 updates/epoch, plan 1304 updates, stop at 100; trainable 2,203,689
+[23:00:12] [dev] start update 0: WER 59.30 CER 20.17 (150 clips, 21 s)
+[23:00:47] [train] upd 10/100 ep 0 loss 1.1478 lr 1.10e-04 3.49 s/upd 166 audio-s/s mem 13.5 GB cu~3.25
+[23:01:22] [train] upd 20/100 ep 0 loss 0.8142 lr 2.10e-04 3.47 s/upd 177 audio-s/s mem 13.5 GB cu~3.35
+[23:01:55] [train] upd 30/100 ep 0 loss 0.7890 lr 3.10e-04 3.44 s/upd 180 audio-s/s mem 13.5 GB cu~3.44
+[23:02:30] [train] upd 40/100 ep 0 loss 0.8265 lr 4.10e-04 3.44 s/upd 182 audio-s/s mem 13.5 GB cu~3.53
+[23:03:04] [train] upd 50/100 ep 0 loss 0.6392 lr 5.10e-04 3.43 s/upd 170 audio-s/s mem 13.5 GB cu~3.62
+[23:03:37] [train] upd 60/100 ep 0 loss 0.6930 lr 6.10e-04 3.40 s/upd 183 audio-s/s mem 13.5 GB cu~3.71
+[23:04:11] [train] upd 70/100 ep 0 loss 0.7265 lr 7.10e-04 3.40 s/upd 185 audio-s/s mem 13.5 GB cu~3.80
+[23:04:45] [train] upd 80/100 ep 0 loss 0.7463 lr 8.10e-04 3.39 s/upd 188 audio-s/s mem 13.5 GB cu~3.89
+[23:05:19] [train] upd 90/100 ep 0 loss 0.6030 lr 9.10e-04 3.39 s/upd 176 audio-s/s mem 13.5 GB cu~3.98
+[23:05:54] [train] upd 100/100 ep 0 loss 0.6700 lr 1.00e-03 3.41 s/upd 169 audio-s/s mem 13.5 GB cu~4.07
+[23:05:54] [train] stopped at update 100: planned updates done
+[23:06:15] [dev] end update 100: WER 48.84 CER 15.55 (150 clips, 21 s) *best*
+[23:06:15] [backup] update 100 -> /content/drive/MyDrive/ghana_asr/aka_v1/ckpt/state_a.pt
+[23:06:15] [projection] 3.42 s/update x 1304 updates = 1.24 h train + 0.23 h eval = 14.1 CU at 9.6 CU/h
+[23:06:40] [setup] device=cuda gpu=NVIDIA A100-SXM4-40GB (39 GB) profile=A100 cu/h=9.6 batch_seconds=320 grad_accum=2
+[23:06:43] [data] waxal: {'rows': 10107, 'too_long_or_short': 1, 'test_text_overlap': 30, 'test_speaker_overlap': 0, 'untargetable': 23, 'kept': 10053, 'kept_hours': 54.71241015625}
+[23:06:49] [setup] 10053 clips (54.71 h), 651 batches/epoch, 326 updates/epoch, plan 1304 updates, stop at 1304; trainable 2,203,689
+[23:06:49] [resume] /content/asr_aka/ckpt/last.pt: update 100, epoch 0, batch 200, best dev WER 48.84066035985902
+[23:07:24] [train] upd 110/1304 ep 0 loss 0.5841 lr 9.92e-04 3.47 s/upd 182 audio-s/s mem 13.5 GB cu~4.31
+[23:07:59] [train] upd 120/1304 ep 0 loss 0.6057 lr 9.83e-04 3.46 s/upd 174 audio-s/s mem 13.5 GB cu~4.41
+[23:08:33] [train] upd 130/1304 ep 0 loss 0.7678 lr 9.75e-04 3.44 s/upd 171 audio-s/s mem 13.5 GB cu~4.50
+[23:09:06] [train] upd 140/1304 ep 0 loss 0.5595 lr 9.67e-04 3.43 s/upd 174 audio-s/s mem 13.5 GB cu~4.59
+[23:09:41] [train] upd 150/1304 ep 0 loss 0.6244 lr 9.58e-04 3.42 s/upd 177 audio-s/s mem 13.5 GB cu~4.68
+[23:10:15] [train] upd 160/1304 ep 0 loss 0.5900 lr 9.50e-04 3.42 s/upd 179 audio-s/s mem 13.5 GB cu~4.77
+[23:10:49] [train] upd 170/1304 ep 0 loss 0.6774 lr 9.42e-04 3.40 s/upd 176 audio-s/s mem 13.5 GB cu~4.86
+[23:11:22] [train] upd 180/1304 ep 0 loss 0.6606 lr 9.34e-04 3.39 s/upd 189 audio-s/s mem 13.5 GB cu~4.95
+[23:11:56] [train] upd 190/1304 ep 0 loss 0.5355 lr 9.25e-04 3.40 s/upd 178 audio-s/s mem 13.5 GB cu~5.04
+[23:12:30] [train] upd 200/1304 ep 0 loss 0.5028 lr 9.17e-04 3.38 s/upd 183 audio-s/s mem 13.5 GB cu~5.13
+[23:13:04] [train] upd 210/1304 ep 0 loss 0.5769 lr 9.09e-04 3.37 s/upd 176 audio-s/s mem 13.5 GB cu~5.22
+[23:13:38] [train] upd 220/1304 ep 0 loss 0.6096 lr 9.00e-04 3.38 s/upd 166 audio-s/s mem 13.5 GB cu~5.31
+[23:14:12] [train] upd 230/1304 ep 0 loss 0.6508 lr 8.92e-04 3.39 s/upd 173 audio-s/s mem 13.5 GB cu~5.40
+[23:14:46] [train] upd 240/1304 ep 0 loss 0.6022 lr 8.84e-04 3.40 s/upd 169 audio-s/s mem 13.5 GB cu~5.49
+[23:15:21] [train] upd 250/1304 ep 0 loss 0.5459 lr 8.75e-04 3.42 s/upd 186 audio-s/s mem 13.5 GB cu~5.58
+[23:15:54] [train] upd 260/1304 ep 0 loss 0.5004 lr 8.67e-04 3.41 s/upd 158 audio-s/s mem 13.5 GB cu~5.67
+[23:16:28] [train] upd 270/1304 ep 0 loss 0.5461 lr 8.59e-04 3.42 s/upd 172 audio-s/s mem 13.5 GB cu~5.77
+[23:17:02] [train] upd 280/1304 ep 0 loss 0.6392 lr 8.50e-04 3.41 s/upd 194 audio-s/s mem 13.5 GB cu~5.86
+[23:17:37] [train] upd 290/1304 ep 0 loss 0.7614 lr 8.42e-04 3.41 s/upd 182 audio-s/s mem 13.5 GB cu~5.95
+[23:18:11] [train] upd 300/1304 ep 0 loss 0.6458 lr 8.34e-04 3.40 s/upd 177 audio-s/s mem 13.5 GB cu~6.04
+[23:18:32] [dev] periodic update 300: WER 43.22 CER 13.50 (150 clips, 22 s) *best*
+[23:19:06] [train] upd 310/1304 ep 0 loss 0.5431 lr 8.26e-04 3.39 s/upd 179 audio-s/s mem 13.5 GB cu~6.18
+[23:19:40] [train] upd 320/1304 ep 0 loss 0.6638 lr 8.17e-04 3.39 s/upd 170 audio-s/s mem 13.5 GB cu~6.28
+[23:20:12] [train] upd 330/1304 ep 1 loss 0.5931 lr 8.09e-04 3.37 s/upd 188 audio-s/s mem 13.5 GB cu~6.36
+[23:20:45] [train] upd 340/1304 ep 1 loss 0.4663 lr 8.01e-04 3.33 s/upd 185 audio-s/s mem 13.5 GB cu~6.45
+[23:21:20] [train] upd 350/1304 ep 1 loss 0.5730 lr 7.92e-04 3.36 s/upd 168 audio-s/s mem 13.5 GB cu~6.54
+[23:21:54] [train] upd 360/1304 ep 1 loss 0.6678 lr 7.84e-04 3.36 s/upd 191 audio-s/s mem 13.5 GB cu~6.63
+[23:22:28] [train] upd 370/1304 ep 1 loss 0.6736 lr 7.76e-04 3.36 s/upd 178 audio-s/s mem 13.5 GB cu~6.72
+[23:23:02] [train] upd 380/1304 ep 1 loss 0.6595 lr 7.67e-04 3.39 s/upd 187 audio-s/s mem 13.5 GB cu~6.81
+[23:23:36] [train] upd 390/1304 ep 1 loss 0.4205 lr 7.59e-04 3.42 s/upd 164 audio-s/s mem 13.5 GB cu~6.91
+[23:24:10] [train] upd 400/1304 ep 1 loss 0.5437 lr 7.51e-04 3.40 s/upd 179 audio-s/s mem 13.5 GB cu~7.00
+[23:24:45] [train] upd 410/1304 ep 1 loss 0.5275 lr 7.43e-04 3.42 s/upd 180 audio-s/s mem 13.5 GB cu~7.09
+[23:25:19] [train] upd 420/1304 ep 1 loss 0.4549 lr 7.34e-04 3.41 s/upd 177 audio-s/s mem 13.5 GB cu~7.18
+[23:25:52] [train] upd 430/1304 ep 1 loss 0.7248 lr 7.26e-04 3.40 s/upd 183 audio-s/s mem 13.5 GB cu~7.27
+[23:26:25] [train] upd 440/1304 ep 1 loss 0.5733 lr 7.18e-04 3.37 s/upd 188 audio-s/s mem 13.5 GB cu~7.36
+[23:27:00] [train] upd 450/1304 ep 1 loss 0.5141 lr 7.09e-04 3.39 s/upd 174 audio-s/s mem 13.5 GB cu~7.45
+[23:27:34] [train] upd 460/1304 ep 1 loss 0.5774 lr 7.01e-04 3.39 s/upd 185 audio-s/s mem 13.5 GB cu~7.54
+[23:28:08] [train] upd 470/1304 ep 1 loss 0.5714 lr 6.93e-04 3.39 s/upd 179 audio-s/s mem 13.5 GB cu~7.63
+[23:28:42] [train] upd 480/1304 ep 1 loss 0.5674 lr 6.84e-04 3.42 s/upd 164 audio-s/s mem 13.5 GB cu~7.72
+[23:29:16] [train] upd 490/1304 ep 1 loss 0.5069 lr 6.76e-04 3.42 s/upd 178 audio-s/s mem 13.5 GB cu~7.81
+[23:29:50] [train] upd 500/1304 ep 1 loss 0.5291 lr 6.68e-04 3.41 s/upd 177 audio-s/s mem 13.5 GB cu~7.90
+[23:30:24] [train] upd 510/1304 ep 1 loss 0.5313 lr 6.59e-04 3.39 s/upd 190 audio-s/s mem 13.5 GB cu~7.99
+[23:30:58] [train] upd 520/1304 ep 1 loss 0.4332 lr 6.51e-04 3.40 s/upd 174 audio-s/s mem 13.5 GB cu~8.08
+[23:31:32] [train] upd 530/1304 ep 1 loss 0.5233 lr 6.43e-04 3.39 s/upd 174 audio-s/s mem 13.5 GB cu~8.17
+[23:32:05] [train] upd 540/1304 ep 1 loss 0.5971 lr 6.35e-04 3.38 s/upd 181 audio-s/s mem 13.5 GB cu~8.26
+[23:32:39] [train] upd 550/1304 ep 1 loss 0.5398 lr 6.26e-04 3.38 s/upd 185 audio-s/s mem 13.5 GB cu~8.35
+[23:33:13] [train] upd 560/1304 ep 1 loss 0.5681 lr 6.18e-04 3.39 s/upd 166 audio-s/s mem 13.5 GB cu~8.44
+[23:33:47] [train] upd 570/1304 ep 1 loss 0.6139 lr 6.10e-04 3.38 s/upd 173 audio-s/s mem 13.5 GB cu~8.54
+[23:34:21] [train] upd 580/1304 ep 1 loss 0.4967 lr 6.01e-04 3.38 s/upd 176 audio-s/s mem 13.5 GB cu~8.63
+[23:34:55] [train] upd 590/1304 ep 1 loss 0.4982 lr 5.93e-04 3.41 s/upd 177 audio-s/s mem 13.5 GB cu~8.72
+[23:35:30] [train] upd 600/1304 ep 1 loss 0.4674 lr 5.85e-04 3.41 s/upd 180 audio-s/s mem 13.5 GB cu~8.81
+[23:35:51] [dev] periodic update 600: WER 38.19 CER 12.07 (150 clips, 21 s) *best*
+[23:36:25] [train] upd 610/1304 ep 1 loss 0.5417 lr 5.76e-04 3.42 s/upd 187 audio-s/s mem 13.5 GB cu~8.96
+[23:36:49] [backup] update 617 -> /content/drive/MyDrive/ghana_asr/aka_v1/ckpt/state_b.pt
+[23:37:00] [train] upd 620/1304 ep 1 loss 0.6756 lr 5.68e-04 3.42 s/upd 167 audio-s/s mem 13.5 GB cu~9.05
+[23:37:34] [train] upd 630/1304 ep 1 loss 0.5175 lr 5.60e-04 3.43 s/upd 174 audio-s/s mem 13.5 GB cu~9.14
+[23:38:08] [train] upd 640/1304 ep 1 loss 0.4899 lr 5.51e-04 3.42 s/upd 188 audio-s/s mem 13.5 GB cu~9.23
+[23:38:42] [train] upd 650/1304 ep 1 loss 0.4658 lr 5.43e-04 3.42 s/upd 184 audio-s/s mem 13.5 GB cu~9.32
+[23:39:14] [train] upd 660/1304 ep 2 loss 0.4087 lr 5.35e-04 3.38 s/upd 173 audio-s/s mem 13.5 GB cu~9.41
+[23:39:47] [train] upd 670/1304 ep 2 loss 0.5103 lr 5.27e-04 3.35 s/upd 201 audio-s/s mem 13.5 GB cu~9.50
+[23:40:21] [train] upd 680/1304 ep 2 loss 0.5274 lr 5.18e-04 3.34 s/upd 168 audio-s/s mem 13.5 GB cu~9.59
+[23:40:54] [train] upd 690/1304 ep 2 loss 0.5726 lr 5.10e-04 3.33 s/upd 177 audio-s/s mem 13.5 GB cu~9.67
+[23:41:28] [train] upd 700/1304 ep 2 loss 0.4453 lr 5.02e-04 3.32 s/upd 182 audio-s/s mem 13.5 GB cu~9.76
+[23:42:02] [train] upd 710/1304 ep 2 loss 0.5675 lr 4.93e-04 3.35 s/upd 176 audio-s/s mem 13.5 GB cu~9.85
+[23:42:36] [train] upd 720/1304 ep 2 loss 0.6190 lr 4.85e-04 3.37 s/upd 172 audio-s/s mem 13.5 GB cu~9.94
+[23:43:10] [train] upd 730/1304 ep 2 loss 0.4398 lr 4.77e-04 3.37 s/upd 182 audio-s/s mem 13.5 GB cu~10.03
+[23:43:44] [train] upd 740/1304 ep 2 loss 0.4859 lr 4.68e-04 3.40 s/upd 167 audio-s/s mem 13.5 GB cu~10.13
+[23:44:18] [train] upd 750/1304 ep 2 loss 0.8134 lr 4.60e-04 3.40 s/upd 189 audio-s/s mem 13.5 GB cu~10.22
+[23:44:52] [train] upd 760/1304 ep 2 loss 0.5022 lr 4.52e-04 3.40 s/upd 182 audio-s/s mem 13.5 GB cu~10.31
+[23:45:26] [train] upd 770/1304 ep 2 loss 0.4433 lr 4.44e-04 3.40 s/upd 175 audio-s/s mem 13.5 GB cu~10.40
+[23:46:00] [train] upd 780/1304 ep 2 loss 0.8868 lr 4.35e-04 3.40 s/upd 169 audio-s/s mem 13.5 GB cu~10.49
+[23:46:34] [train] upd 790/1304 ep 2 loss 0.4687 lr 4.27e-04 3.39 s/upd 172 audio-s/s mem 13.5 GB cu~10.58
+[23:47:09] [train] upd 800/1304 ep 2 loss 0.5657 lr 4.19e-04 3.42 s/upd 185 audio-s/s mem 13.5 GB cu~10.67
+[23:47:43] [train] upd 810/1304 ep 2 loss 0.4645 lr 4.10e-04 3.44 s/upd 173 audio-s/s mem 13.5 GB cu~10.76
+[23:48:17] [train] upd 820/1304 ep 2 loss 0.4306 lr 4.02e-04 3.44 s/upd 175 audio-s/s mem 13.5 GB cu~10.86
+[23:48:51] [train] upd 830/1304 ep 2 loss 0.8801 lr 3.94e-04 3.44 s/upd 164 audio-s/s mem 13.5 GB cu~10.95
+[23:49:26] [train] upd 840/1304 ep 2 loss 0.4642 lr 3.85e-04 3.44 s/upd 181 audio-s/s mem 13.5 GB cu~11.04
+[23:50:00] [train] upd 850/1304 ep 2 loss 0.4854 lr 3.77e-04 3.42 s/upd 184 audio-s/s mem 13.5 GB cu~11.13
+[23:50:33] [train] upd 860/1304 ep 2 loss 0.4697 lr 3.69e-04 3.39 s/upd 180 audio-s/s mem 13.5 GB cu~11.22
+[23:51:07] [train] upd 870/1304 ep 2 loss 0.4668 lr 3.60e-04 3.38 s/upd 178 audio-s/s mem 13.5 GB cu~11.31
+[23:51:40] [train] upd 880/1304 ep 2 loss 0.4834 lr 3.52e-04 3.38 s/upd 192 audio-s/s mem 13.5 GB cu~11.40
+[23:52:13] [train] upd 890/1304 ep 2 loss 0.7378 lr 3.44e-04 3.35 s/upd 196 audio-s/s mem 13.5 GB cu~11.49
+[23:52:48] [train] upd 900/1304 ep 2 loss 0.4562 lr 3.36e-04 3.38 s/upd 173 audio-s/s mem 13.5 GB cu~11.58
+[23:53:09] [dev] periodic update 900: WER 36.82 CER 11.63 (150 clips, 21 s) *best*
+[23:53:44] [train] upd 910/1304 ep 2 loss 0.5119 lr 3.27e-04 3.39 s/upd 164 audio-s/s mem 13.5 GB cu~11.73
+[23:54:18] [train] upd 920/1304 ep 2 loss 0.5152 lr 3.19e-04 3.40 s/upd 183 audio-s/s mem 13.5 GB cu~11.82
+[23:54:51] [train] upd 930/1304 ep 2 loss 0.4284 lr 3.11e-04 3.40 s/upd 178 audio-s/s mem 13.5 GB cu~11.91
+[23:55:26] [train] upd 940/1304 ep 2 loss 0.4863 lr 3.02e-04 3.43 s/upd 184 audio-s/s mem 13.5 GB cu~12.00
+[23:56:00] [train] upd 950/1304 ep 2 loss 0.5592 lr 2.94e-04 3.41 s/upd 194 audio-s/s mem 13.5 GB cu~12.09
+[23:56:34] [train] upd 960/1304 ep 2 loss 0.4893 lr 2.86e-04 3.42 s/upd 173 audio-s/s mem 13.5 GB cu~12.18
+[23:57:09] [train] upd 970/1304 ep 2 loss 0.4883 lr 2.77e-04 3.42 s/upd 161 audio-s/s mem 13.5 GB cu~12.27
+[23:57:41] [train] upd 980/1304 ep 3 loss 0.6796 lr 2.69e-04 3.39 s/upd 183 audio-s/s mem 13.5 GB cu~12.36
+[23:58:14] [train] upd 990/1304 ep 3 loss 0.6337 lr 2.61e-04 3.37 s/upd 192 audio-s/s mem 13.5 GB cu~12.45
+[23:58:48] [train] upd 1000/1304 ep 3 loss 0.4612 lr 2.52e-04 3.37 s/upd 159 audio-s/s mem 13.5 GB cu~12.54
+[23:59:22] [train] upd 1010/1304 ep 3 loss 0.7323 lr 2.44e-04 3.35 s/upd 163 audio-s/s mem 13.5 GB cu~12.63
+[23:59:56] [train] upd 1020/1304 ep 3 loss 0.6787 lr 2.36e-04 3.34 s/upd 171 audio-s/s mem 13.5 GB cu~12.72
+[00:00:29] [train] upd 1030/1304 ep 3 loss 0.4737 lr 2.28e-04 3.37 s/upd 183 audio-s/s mem 13.5 GB cu~12.81
+[00:01:02] [train] upd 1040/1304 ep 3 loss 0.4585 lr 2.19e-04 3.36 s/upd 181 audio-s/s mem 13.5 GB cu~12.90
+[00:01:36] [train] upd 1050/1304 ep 3 loss 0.6412 lr 2.11e-04 3.35 s/upd 180 audio-s/s mem 13.5 GB cu~12.98
+[00:02:09] [train] upd 1060/1304 ep 3 loss 0.5322 lr 2.03e-04 3.34 s/upd 180 audio-s/s mem 13.5 GB cu~13.07
+[00:02:43] [train] upd 1070/1304 ep 3 loss 0.4514 lr 1.94e-04 3.34 s/upd 168 audio-s/s mem 13.5 GB cu~13.16
+[00:03:17] [train] upd 1080/1304 ep 3 loss 0.4658 lr 1.86e-04 3.35 s/upd 176 audio-s/s mem 13.5 GB cu~13.25
+[00:03:50] [train] upd 1090/1304 ep 3 loss 0.4697 lr 1.78e-04 3.35 s/upd 174 audio-s/s mem 13.5 GB cu~13.34
+[00:04:25] [train] upd 1100/1304 ep 3 loss 0.4881 lr 1.69e-04 3.38 s/upd 170 audio-s/s mem 13.5 GB cu~13.43
+[00:04:59] [train] upd 1110/1304 ep 3 loss 0.5843 lr 1.61e-04 3.40 s/upd 168 audio-s/s mem 13.5 GB cu~13.53
+[00:05:34] [train] upd 1120/1304 ep 3 loss 0.4487 lr 1.53e-04 3.42 s/upd 171 audio-s/s mem 13.5 GB cu~13.62
+[00:06:09] [train] upd 1130/1304 ep 3 loss 0.4895 lr 1.45e-04 3.44 s/upd 169 audio-s/s mem 13.5 GB cu~13.71
+[00:06:42] [train] upd 1140/1304 ep 3 loss 0.4371 lr 1.36e-04 3.45 s/upd 177 audio-s/s mem 13.5 GB cu~13.80
+[00:06:50] [backup] update 1142 -> /content/drive/MyDrive/ghana_asr/aka_v1/ckpt/state_a.pt
+[00:07:17] [train] upd 1150/1304 ep 3 loss 0.4566 lr 1.28e-04 3.44 s/upd 181 audio-s/s mem 13.5 GB cu~13.89
+[00:07:51] [train] upd 1160/1304 ep 3 loss 0.5810 lr 1.20e-04 3.43 s/upd 171 audio-s/s mem 13.5 GB cu~13.98
+[00:08:25] [train] upd 1170/1304 ep 3 loss 0.4336 lr 1.11e-04 3.42 s/upd 179 audio-s/s mem 13.5 GB cu~14.07
+[00:09:00] [train] upd 1180/1304 ep 3 loss 0.5114 lr 1.03e-04 3.41 s/upd 176 audio-s/s mem 13.5 GB cu~14.17
+[00:09:34] [train] upd 1190/1304 ep 3 loss 0.4684 lr 9.47e-05 3.43 s/upd 181 audio-s/s mem 13.5 GB cu~14.26
+[00:10:08] [train] upd 1200/1304 ep 3 loss 0.4575 lr 8.64e-05 3.43 s/upd 179 audio-s/s mem 13.5 GB cu~14.35
+[00:10:29] [dev] periodic update 1200: WER 36.38 CER 11.52 (150 clips, 21 s) *best*
+[00:11:04] [train] upd 1210/1304 ep 3 loss 0.4637 lr 7.81e-05 3.43 s/upd 174 audio-s/s mem 13.5 GB cu~14.50
+[00:11:37] [train] upd 1220/1304 ep 3 loss 0.6517 lr 6.98e-05 3.43 s/upd 186 audio-s/s mem 13.5 GB cu~14.59
+[00:12:11] [train] upd 1230/1304 ep 3 loss 0.4980 lr 6.15e-05 3.41 s/upd 180 audio-s/s mem 13.5 GB cu~14.68
+[00:12:45] [train] upd 1240/1304 ep 3 loss 0.5243 lr 5.32e-05 3.40 s/upd 185 audio-s/s mem 13.5 GB cu~14.77
+[00:13:18] [train] upd 1250/1304 ep 3 loss 0.4418 lr 4.49e-05 3.37 s/upd 179 audio-s/s mem 13.5 GB cu~14.86
+[00:13:51] [train] upd 1260/1304 ep 3 loss 0.3737 lr 3.65e-05 3.35 s/upd 168 audio-s/s mem 13.5 GB cu~14.94
+[00:14:26] [train] upd 1270/1304 ep 3 loss 0.6580 lr 2.82e-05 3.37 s/upd 181 audio-s/s mem 13.5 GB cu~15.04
+[00:15:00] [train] upd 1280/1304 ep 3 loss 0.4195 lr 1.99e-05 3.37 s/upd 178 audio-s/s mem 13.5 GB cu~15.13
+[00:15:33] [train] upd 1290/1304 ep 3 loss 0.4704 lr 1.16e-05 3.37 s/upd 184 audio-s/s mem 13.5 GB cu~15.22
+[00:16:08] [train] upd 1300/1304 ep 3 loss 0.4563 lr 3.32e-06 3.40 s/upd 182 audio-s/s mem 13.5 GB cu~15.31
+[00:16:20] [train] upd 1304/1304 ep 3 loss 0.5885 lr 0.00e+00 3.38 s/upd 193 audio-s/s mem 13.5 GB cu~15.34
+[00:16:20] [train] stopped at update 1304: planned updates done

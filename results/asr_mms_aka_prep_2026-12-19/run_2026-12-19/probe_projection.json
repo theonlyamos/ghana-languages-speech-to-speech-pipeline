@@ -1,0 +1,17 @@
+{
+  "sec_per_update": 3.4164525810040924,
+  "updates_total": 1304,
+  "train_hours": 1.237515046008149,
+  "eval_hours": 0.22999999999999998,
+  "gpu_hours": 1.467515046008149,
+  "cu_per_hour": 9.6,
+  "cu_train_plus_eval": 14.08814444167823,
+  "gpu": "NVIDIA A100-SXM4-40GB",
+  "profile": "A100",
+  "updates_per_epoch": 326,
+  "epochs": 4,
+  "updates_done": 100,
+  "train_hours_measured": 0.09502422663900588,
+  "batch_seconds": 320,
+  "grad_accum": 2
+}
