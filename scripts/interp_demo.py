@@ -15,6 +15,13 @@ Commands
   run     one clip (or --text) through one direction; prints the result + timings as JSON
           and writes the output wav (used for the CPU smoke test)
 
+Turn log (--log-dir / INTERP_LOG_DIR; off when empty). Each process start is one session:
+  <log-dir>/<session>/session.json        config, git commit, GPU, resolved model paths, load timings
+  <log-dir>/<session>/app.log             Python logging (INFO): model loads, fallbacks, one line per turn
+  <log-dir>/<session>/turns.jsonl         one JSON line per turn, failed turns included (flushed + fsynced)
+  <log-dir>/<session>/turn_0001_in.wav    input audio as received (mono 16-bit, original rate)
+  <log-dir>/<session>/turn_0001_out.wav   synthesised output
+
 Examples
   python scripts/interp_demo.py serve --share --preload
   python scripts/interp_demo.py run --direction tw2en --audio clip.wav --out out.wav
@@ -26,10 +33,13 @@ import argparse
 import json
 import logging
 import os
+import subprocess
 import sys
 import threading
 import time
-from dataclasses import dataclass, field
+import traceback
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -37,6 +47,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 log = logging.getLogger("interp")
+LOG_FORMAT = "%(asctime)s %(levelname)s %(message)s"
 
 ASR_SR = 16_000
 DRIVE = os.environ.get("INTERP_DRIVE", "/content/drive/MyDrive")
@@ -67,6 +78,8 @@ OPTIONS = {
     "f5_nfe": ("32", "F5 flow steps"),
     "f5_speed": ("1.0", "F5 speed (1.0 chosen 18 Dec 2026)"),
     "mms_tts_model": ("facebook/mms-tts-aka", "MMS-TTS model for the Twi fallback"),
+    "log_dir": ("", "persist every turn under <log-dir>/<session>/ (turns.jsonl, wavs, session.json, app.log); "
+                    "'' = off"),
 }
 
 
@@ -94,6 +107,7 @@ class Config:
     f5_nfe: int = 32
     f5_speed: float = 1.0
     mms_tts_model: str = "facebook/mms-tts-aka"
+    log_dir: str = ""
 
     @classmethod
     def from_args(cls, args) -> "Config":
@@ -321,11 +335,22 @@ class Interpreter:
         return t
 
     def run(self, direction: str, audio: tuple[np.ndarray, int] | None = None, text: str | None = None) -> Result:
-        """audio = (wav, sr) in any rate/channels; text (if non-empty) replaces ASR."""
+        """audio = (wav, sr) in any rate/channels; text (if non-empty) replaces ASR.
+        On failure the exception carries .partial_result (what finished before it) for the turn log."""
+        r = Result(direction)
+        try:
+            return self._run(r, direction, audio, text)
+        except Exception as e:
+            try:
+                e.partial_result = r
+            except AttributeError:
+                pass
+            raise
+
+    def _run(self, r: Result, direction: str, audio, text) -> Result:
         if direction not in DIRECTIONS:
             raise ValueError(f"direction must be one of {list(DIRECTIONS)}")
         src, tgt = DIRECTIONS[direction]
-        r = Result(direction)
         text = (text or "").strip()
         if not text and audio is None:
             raise ValueError("give audio or text")
@@ -373,6 +398,181 @@ class Interpreter:
         return out
 
 
+# =========================================================================== turn log
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def new_session_id() -> str:
+    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + f"_{os.getpid()}"
+
+
+def write_wav(path: Path, wav: np.ndarray, sr: int):
+    """Mono 16-bit PCM with the stdlib (no soundfile dependency)."""
+    import wave
+    w = (np.clip(np.asarray(wav, np.float32), -1.0, 1.0) * 32767).astype("<i2")
+    with wave.open(str(path), "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(int(sr))
+        f.writeframes(w.tobytes())
+
+
+def _fsync(f):
+    f.flush()
+    try:
+        os.fsync(f.fileno())
+    except OSError:
+        pass
+
+
+def git_info() -> dict:
+    root = Path(__file__).resolve().parents[1]
+    out = {}
+    for k, cmd in (("commit", ["rev-parse", "HEAD"]), ("branch", ["rev-parse", "--abbrev-ref", "HEAD"]),
+                   ("dirty", ["status", "--porcelain", "--untracked-files=no"])):
+        try:
+            p = subprocess.run(["git", *cmd], cwd=root, capture_output=True, text=True, timeout=10)
+            out[k] = p.stdout.strip() if p.returncode == 0 else None
+        except (OSError, subprocess.SubprocessError):
+            out[k] = None
+    if out.get("dirty") is not None:
+        out["dirty"] = bool(out["dirty"])
+    return out
+
+
+def gpu_name() -> str | None:
+    try:
+        import torch
+        return torch.cuda.get_device_name(0) if torch.cuda.is_available() else None
+    except Exception:  # torch missing or CUDA init failure: the log must not stop the app
+        return None
+
+
+def session_info(cfg: Config, cmd: str) -> dict:
+    tw_tts = {"backend": cfg.tw_tts}
+    if cfg.tw_tts == "f5":
+        tw_tts.update(f5_ckpt_resolved=resolve_f5_ckpt(cfg.f5_ckpt), f5_missing=f5_missing(cfg))
+    adapter = cfg.tw_asr_adapter
+    return {"started_utc": utc_now(), "command": cmd, "argv": sys.argv, "pid": os.getpid(),
+            "python": sys.version.split()[0], "git": git_info(), "gpu": gpu_name(), "config": asdict(cfg),
+            "resolved": {"tw_asr_adapter_found": bool(adapter) and (Path(adapter) / "adapter.aka_ft.safetensors").exists(),
+                         "mt_model_is_dir": Path(cfg.mt_model).is_dir(), "tw_tts": tw_tts},
+            "load_timings_s": {}, "loaded_models": {}}
+
+
+class TurnLog:
+    """Persists a session under <root>/<session>/: session.json, app.log, turns.jsonl (one line per turn,
+    flushed and fsynced so a killed runtime loses nothing) and turn_NNNN_in/_out.wav."""
+
+    def __init__(self, root: str | Path, session: str | None = None):
+        self.session = session or new_session_id()
+        self.dir = Path(root) / self.session
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.turns_path = self.dir / "turns.jsonl"
+        self.info: dict = {"session": self.session}
+        self.n = 0
+        self.lock = threading.Lock()
+        self.handler: logging.Handler | None = None
+
+    def attach_logging(self, logger: logging.Logger | None = None) -> logging.Handler:
+        """Also send Python logging (INFO+) to app.log; FileHandler flushes every record."""
+        h = logging.FileHandler(self.dir / "app.log", encoding="utf-8")
+        h.setLevel(logging.INFO)
+        h.setFormatter(logging.Formatter(LOG_FORMAT, "%Y-%m-%d %H:%M:%S"))
+        lg = logger or logging.getLogger()
+        lg.addHandler(h)
+        if lg.level == logging.NOTSET or lg.level > logging.INFO:
+            lg.setLevel(logging.INFO)
+        self.handler = h
+        return h
+
+    def write_session(self, **update):
+        self.info.update(update)
+        tmp = self.dir / "session.json.tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(self.info, f, ensure_ascii=False, indent=1, default=str)
+            _fsync(f)
+        os.replace(tmp, self.dir / "session.json")
+
+    def note_loads(self, timings: dict, interp: "Interpreter | None" = None):
+        loads = {k[5:]: round(v, 3) for k, v in timings.items() if k.startswith("load_")}
+        if not loads:
+            return
+        upd = {"load_timings_s": {**self.info.get("load_timings_s", {}), **loads}}
+        if interp is not None:
+            upd["loaded_models"] = {k: getattr(m, "name", type(m).__name__) for k, m in interp.models.items()}
+        self.write_session(**upd)
+
+    def log_turn(self, direction: str, mode: str, text: str | None, audio, result: Result | None = None,
+                 error: BaseException | None = None) -> dict:
+        with self.lock:
+            self.n += 1
+            n = self.n
+        stem = f"turn_{n:04d}"
+        r = result
+        rec = {"ts": utc_now(), "session": self.session, "turn": n, "direction": direction, "input_mode": mode,
+               "text": text or "", "transcript": r.transcript if r else "", "translation": r.translation if r else "",
+               "timings_s": {k: round(v, 3) for k, v in r.timings.items()} if r else {},
+               "models": dict(r.models) if r else {}, "notes": list(r.notes) if r else [],
+               "input_sec": None, "output_sec": round(r.output_sec, 3) if r else 0.0,
+               "in_wav": None, "out_wav": None, "ok": error is None, "error": None}
+        if audio is not None:
+            try:
+                w, sr = to_mono_float(*audio)
+                rec["input_sec"] = round(len(w) / sr, 3) if sr else None
+                write_wav(self.dir / f"{stem}_in.wav", w, sr)
+                rec["in_wav"] = f"{stem}_in.wav"
+            except Exception as e:
+                log.warning(f"[turnlog] turn {n}: input audio not saved ({type(e).__name__}: {e})")
+        if r is not None and r.audio is not None and len(r.audio) and r.sr:
+            try:
+                write_wav(self.dir / f"{stem}_out.wav", r.audio, r.sr)
+                rec["out_wav"] = f"{stem}_out.wav"
+            except Exception as e:
+                log.warning(f"[turnlog] turn {n}: output audio not saved ({type(e).__name__}: {e})")
+        if error is not None:
+            rec["error"] = {"type": type(error).__name__, "message": str(error),
+                            "traceback": "".join(traceback.format_exception(type(error), error, error.__traceback__))}
+        with self.lock, open(self.turns_path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
+            _fsync(f)
+        tot = rec["timings_s"].get("total")
+        msg = (f"[turn {n}] {direction} {mode}" + (f" {rec['input_sec']:.1f}s" if rec["input_sec"] else "")
+               + f" | {rec['transcript']!r} -> {rec['translation']!r}" + (f" | total {tot:.2f}s" if tot is not None else ""))
+        if error is not None:
+            log.warning(msg + f" | FAILED {type(error).__name__}: {error}")
+        else:
+            log.info(msg)
+        return rec
+
+
+def run_logged(interp: Interpreter, tlog: TurnLog | None, direction: str, audio=None, text: str | None = None,
+               mode: str | None = None) -> Result:
+    """interp.run plus one turn-log record, written for failures too (then the exception is re-raised).
+    mode: how the audio arrived (mic | upload | file); a typed text always makes it 'text'."""
+    typed = bool((text or "").strip())
+    mode = "text" if typed else (mode or "audio") if audio is not None else "none"
+    try:
+        r = interp.run(direction, audio=audio, text=text)
+    except Exception as e:
+        _safe_log(tlog, interp, direction, mode, text, None if typed else audio, getattr(e, "partial_result", None), e)
+        raise
+    _safe_log(tlog, interp, direction, mode, text, None if typed else audio, r, None)
+    return r
+
+
+def _safe_log(tlog, interp, direction, mode, text, audio, result, error):
+    if tlog is None:
+        return
+    try:  # a full Drive or a write error must not break the demo turn
+        tlog.log_turn(direction, mode, text, audio, result, error)
+        if result is not None:
+            tlog.note_loads(result.timings, interp)
+    except Exception:
+        log.exception("[turnlog] could not write the turn record")
+
+
 # =========================================================================== UI
 def timing_md(r: Result) -> str:
     t = r.timings
@@ -393,13 +593,14 @@ def timing_md(r: Result) -> str:
     return md
 
 
-def build_ui(interp: Interpreter, cfg: Config):
+def build_ui(interp: Interpreter, cfg: Config, tlog: TurnLog | None = None):
     import gradio as gr
 
     def handler(direction):
-        def fn(audio, text):
+        def fn(audio, text, mode=None):
             try:
-                r = interp.run(direction, audio=(audio[1], audio[0]) if audio is not None else None, text=text)
+                r = run_logged(interp, tlog, direction, audio=(audio[1], audio[0]) if audio is not None else None,
+                               text=text, mode=mode)
             except ValueError as e:
                 raise gr.Error(str(e))
             out = (r.sr, r.audio) if r.audio is not None and len(r.audio) else None
@@ -411,7 +612,8 @@ def build_ui(interp: Interpreter, cfg: Config):
                     "Speech recognition → translation → speech, one utterance at a time. "
                     "Record or upload a clip (or type text to skip ASR), then press **Translate**. "
                     f"The first request in each direction also loads its models.\n\n"
-                    f"> ⚠️ **{TWI_VOICE_NOTE}**")
+                    f"> ⚠️ **{TWI_VOICE_NOTE}**"
+                    + (f"\n\nEvery turn (audio, text, timings, errors) is logged to `{tlog.dir}`." if tlog else ""))
         for direction, label in (("tw2en", "Twi → English"), ("en2tw", "English → Twi")):
             src, tgt = DIRECTIONS[direction]
             with gr.Tab(label):
@@ -421,13 +623,16 @@ def build_ui(interp: Interpreter, cfg: Config):
                                             label=f"{LANG_NAMES[src]} speech")
                         text_in = gr.Textbox(label=f"…or type {LANG_NAMES[src]} text (skips ASR)", lines=2)
                         btn = gr.Button("Translate", variant="primary")
+                        mode = gr.State(None)  # mic | upload, for the turn log
+                        audio_in.stop_recording(lambda: "mic", None, mode)
+                        audio_in.upload(lambda: "upload", None, mode)
                     with gr.Column():
                         transcript = gr.Textbox(label=f"Transcript ({LANG_NAMES[src]})", interactive=False)
                         translation = gr.Textbox(label=f"Translation ({LANG_NAMES[tgt]})", interactive=False)
                         voice = "Twi voice — PROVISIONAL" if tgt == "tw" else "English voice (Kokoro)"
                         audio_out = gr.Audio(label=f"{LANG_NAMES[tgt]} speech · {voice}", type="numpy")
                         timings = gr.Markdown()
-                btn.click(handler(direction), [audio_in, text_in], [transcript, translation, audio_out, timings],
+                btn.click(handler(direction), [audio_in, text_in, mode], [transcript, translation, audio_out, timings],
                           api_name=direction)
         gr.Markdown(f"Config: MT `{cfg.mt_model}` · Twi ASR `{cfg.tw_asr_model}` + `{cfg.tw_asr_adapter or 'stock aka'}`"
                     f" · English ASR `{cfg.en_asr_model}` · Twi TTS `{cfg.tw_tts}` · device `{cfg.device}`")
@@ -462,20 +667,30 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None):
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
+    logging.basicConfig(level=logging.INFO, format=LOG_FORMAT, datefmt="%H:%M:%S")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # gradio's per-request HTTP lines would swamp app.log
     args = build_parser().parse_args(argv)
     cfg = Config.from_args(args)
+    tlog = None
+    if cfg.log_dir:
+        tlog = TurnLog(cfg.log_dir)
+        tlog.attach_logging()
+        tlog.write_session(**session_info(cfg, args.cmd))
+        log.info(f"[turnlog] session {tlog.session}: logging every turn to {tlog.dir}")
     interp = Interpreter.from_config(cfg)
     if args.cmd == "serve":
         if args.preload:
             t = interp.preload()
             log.info("[load] " + ", ".join(f"{k} {v:.1f}s" for k, v in t.items()))
-        build_ui(interp, cfg).queue(default_concurrency_limit=1).launch(
+            if tlog:
+                tlog.note_loads(t, interp)
+        build_ui(interp, cfg, tlog).queue(default_concurrency_limit=1).launch(
             server_name=args.host, server_port=args.port, share=args.share)
         return
     if not args.audio and not args.text:
         raise SystemExit("run needs --audio or --text")
-    res = interp.run(args.direction, audio=read_audio(args.audio) if args.audio else None, text=args.text)
+    res = run_logged(interp, tlog, args.direction, audio=read_audio(args.audio) if args.audio else None,
+                     text=args.text, mode="file")
     if args.out and res.audio is not None:
         import soundfile as sf
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
