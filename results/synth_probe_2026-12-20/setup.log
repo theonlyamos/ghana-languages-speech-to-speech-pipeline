@@ -1,0 +1,28 @@
+STAGE unpack 10:59:22
+UNPACK 0
+STAGE apt 10:59:22
+debconf: unable to initialize frontend: Dialog
+debconf: (TERM is not set, so the dialog frontend is not usable.)
+debconf: falling back to frontend: Readline
+debconf: unable to initialize frontend: Readline
+debconf: (This frontend requires a controlling tty.)
+debconf: falling back to frontend: Teletype
+dpkg-preconfigure: unable to re-open stdin: 
+APT 0
+STAGE pip 10:59:37
+ERROR: Ignored the following versions that require a different python version: 0.8.1 Requires-Python >=3.10,<3.13; 0.8.2 Requires-Python >=3.10,<3.13; 0.8.3 Requires-Python >=3.10,<3.13; 0.8.4 Requires-Python >=3.10,<3.13; 0.9.2 Requires-Python >=3.10,<3.13; 0.9.4 Requires-Python >=3.10,<3.13
+ERROR: Could not find a version that satisfies the requirement kokoro>=0.9.4 (from versions: 0.2.1, 0.2.2, 0.2.3, 0.3.0, 0.3.1, 0.3.2, 0.3.3, 0.3.4, 0.3.5, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, 0.7.6, 0.7.8, 0.7.9, 0.7.11, 0.7.12, 0.7.13, 0.7.14, 0.7.15, 0.7.16)
+ERROR: No matching distribution found for kokoro>=0.9.4
+PIP 1
+STAGE tests 10:59:38
+=========================== short test summary info ============================
+FAILED tests/test_synth_pairs.py::test_cer_and_chrf - ModuleNotFoundError: No...
+FAILED tests/test_synth_pairs.py::test_run_shards_manifest_and_resume_after_crash
+FAILED tests/test_synth_pairs.py::test_probe_reports_cu_projection - ModuleNo...
+3 failed, 17 passed in 7.76s
+STAGE download 10:59:51
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+/root/.cache/huggingface/hub/datasets--google--WaxalNLP/snapshots/bc7b22e6177b86aeb9a30f70ebc40b05fcdaf3cf/data/ASR/aka/aka-train-00000.parquet
+DOWNLOAD 0
+torch 2.14.1+cu130 transformers 5.24.1
+STAGE done 11:00:38

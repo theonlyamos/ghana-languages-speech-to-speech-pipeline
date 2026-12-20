@@ -1,0 +1,10 @@
+2026-12-20T10:41:44Z A100 request (pre-restart try) got HTTP 503 twice, then the app restarted mid-request; assignments=[] at 10:42:44
+2026-12-20T10:47:08Z A100 refused (try 1)
+2026-12-20T10:51:55Z A100 refused (try 2)
+2026-12-20T10:55:32Z session synth: A100 (try 3)
+2026-12-20T11:35:40Z session synth stopped: Drive consent not approved within ~30 min; probe not run
+2026-12-20T11:38:13Z retry session (balance 869.26 before)
+2026-12-20T11:41:28Z A100 refused (try 1)
+2026-12-20T11:46:13Z A100 refused (try 2)
+2026-12-20T11:50:58Z A100 refused (try 3)
+2026-12-20T11:53:23Z L4 request cancelled before assignment (plan change: Amos runs the probe in the Colab UI); balance 869.26, no session
