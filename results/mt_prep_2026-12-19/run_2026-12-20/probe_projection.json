@@ -1,0 +1,20 @@
+{
+ "measured": {
+  "updates": 100,
+  "train_seconds": 90.9,
+  "examples_per_s": 35.2,
+  "tokens_per_s": 1753,
+  "updates_per_s": 1.1,
+  "peak_gpu_gb": 26.0,
+  "gpu": "NVIDIA A100-SXM4-40GB",
+  "cu_rate": 9.6
+ },
+ "projection": {
+  "full_run_updates": 17370,
+  "train_hours": 4.39,
+  "train_cu": 42.1,
+  "plus_eval_and_setup_cu": 46.4,
+  "gpu": "A100",
+  "epochs": 2.0
+ }
+}

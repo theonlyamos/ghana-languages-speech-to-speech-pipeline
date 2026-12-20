@@ -1,0 +1,675 @@
+source,reference,hypothesis,chrf,id,direction,test_set
+What is going on here?,Ɛdeɛn na ɛrekɔso wɔ aha?,Dɛn na ɛrekɔ so wɔ ha?,67.0872,c697-000,en2tw,crowd674
+Wake up,Sɔre,Nyan! Nyan!,0.0,c697-001,en2tw,crowd674
+She comes here every Friday,Ɔba ha Fiada biara,Ɔba ha Fida biara,70.6422,c697-002,en2tw,crowd674
+Learn to be wise,Sua nyansa,Sua nyansa,100.0,c697-003,en2tw,crowd674
+I didn’t think you would loose your way,Mannwene da sɛ wo bɛyera,Mannye anni sɛ wobɛyera w'akwan mu,49.4751,c697-004,en2tw,crowd674
+If you like to enter more than five pair of sentences for english,Sɛ wo pɛ sɛ wo tintim brɔfo ne twi nsɛmfua nnum ne akyire a,Sɛ wopɛ sɛ wode nsɛmfua mmienu anaa nea ɛboro saa di dwuma wɔ Borɔfo kasa mu a,37.1162,c697-005,en2tw,crowd674
+My kids are worrying me.,Me mma reha m'adwene,Me mma no rehaw me.,31.2385,c697-006,en2tw,crowd674
+I am Simeon,Me ne Simeon,Me din de Simeon,59.916,c697-007,en2tw,crowd674
+Think about yourself,Dwene wo ho,Dwen wo ho,43.526,c697-008,en2tw,crowd674
+This is good news,Eyi yɛ asɛm papa,Eyi yɛ asɛmpa,83.7012,c697-009,en2tw,crowd674
+Give that to your brother,Fa ɛno ma wo nua barima no,Fa ma wo nua no,35.431,c697-010,en2tw,crowd674
+I love you,Me dɔ wo,Mε dↄ wo akↄsi awieyε,12.4842,c697-011,en2tw,crowd674
+Love is all we need,Ɔdɔ nko ara na yɛ hia,Ɔdɔ ne nea ehia yɛn nyinaa,26.7145,c697-012,en2tw,crowd674
+How are you?,Wo ho te sɛn?,Wo ho te sɛn?,100.0,c697-013,en2tw,crowd674
+I love you.,Me dɔ wo.,M'ani gye wo ho.,14.796,c697-015,en2tw,crowd674
+I like you very much,Me pɛ w'asɛm pa ara,M'ani gye wo ho paa,13.7424,c697-016,en2tw,crowd674
+Come,bra,Bra na yɛnkɔ,25.0896,c697-017,en2tw,crowd674
+Seeing is believing,Ɛsɛ w'ani,Nea wohu ne nea wogye di,6.5359,c697-018,en2tw,crowd674
+It's been long I saw you,Mehunuu wo akyɛre,M'ahunu wo berɛ tenten,23.2151,c697-019,en2tw,crowd674
+Let's go and vote,Yɛnkɔ to aba,Ma yɛnkɔyi dwa,21.157,c697-020,en2tw,crowd674
+How come your mother couldn't attend church ?,3baa no sɛn na wo Maame amma asɔre?,Ɛyɛɛ dɛn na wo maame antumi ankɔ asɔre?,39.1369,c697-021,en2tw,crowd674
+Woman's vagina,Ɔbaa twɛ,Ɔbea ntini,11.6137,c697-022,en2tw,crowd674
+What do you want here?,Ɛdeɛn na wo pɛ wɔ ha?,Dɛn na wopɛ wɔ ha?,79.8111,c697-023,en2tw,crowd674
+Once bitten twice shy,Deɛ ɔwɔ aka no suro sonsono,"Bere koro no ara mu no, na n'anim agu ase mprenu.",13.3143,c697-024,en2tw,crowd674
+Obedience is better that sacrifice,Setie yɛ sen afɔrebɔ,Osetie yɛ sene afɔrebɔ,72.1316,c697-025,en2tw,crowd674
+God have mercy on your children,Onyame hu wo mma mmɔbɔ,Onyankopɔn nhu mo mma mmɔbɔ,51.5852,c697-026,en2tw,crowd674
+They are tarnishing our image,Wɔresɛe yɛn din,Wɔresɛe yɛn din,100.0,c697-028,en2tw,crowd674
+I am tired,Mabrɛ,Me ho yeraw me.,9.375,c697-029,en2tw,crowd674
+Take your time,To wo bo ase,Mommrɛ mo ho ase,22.6205,c697-030,en2tw,crowd674
+Do you love me?,Wo dɔ me?,So wodɔ me?,67.2313,c697-031,en2tw,crowd674
+This is marvelous in our eyes,Na yei yɛ nwanwa yɛn ani so,Eyi yɛ nwonwa wɔ yɛn ani so,47.6058,c697-032,en2tw,crowd674
+me too,Me nso saa ara,Me nso m'ani gye ho,25.6837,c697-034,en2tw,crowd674
+villager,okuraseni,akuraafoɔ,23.0489,c697-035,en2tw,crowd674
+I am going to school,Merekɔ sukuu,Merekɔ sukuu,100.0,c697-036,en2tw,crowd674
+How are you,ɛte sɛn,Wo ho ye,2.7778,c697-037,en2tw,crowd674
+sweet heart,M'akoma mu tɔfe,koma a ɛyɛ dɛ,16.0866,c697-038,en2tw,crowd674
+God’s Grace,Onyame adom,Onyankopɔn dom,27.6981,c697-039,en2tw,crowd674
+"Go and pluck some,it is sweet","Kɔte bi,ɛyɛ dɛ","Kɔ na kɔtɔ bi, ɛyɛ dɛ",58.816,c697-040,en2tw,crowd674
+I’m hungry,3kɔm de me,Mewɔ kɔm,16.3233,c697-041,en2tw,crowd674
+My name is Afia Serwaa,Me din de Afia Serwaa,Me din de Afia Serwaa,100.0,c697-042,en2tw,crowd674
+I’m going to be successful,Mɛdi nkunim,Mɛdi nkonim,54.4114,c697-043,en2tw,crowd674
+It pays to wait.,Abotrɛ wie nkunimdie,Ɛho hia sɛ yɛtwɛn.,5.7471,c697-044,en2tw,crowd674
+That is amazing!,Ɛyɛ me nwanwa!,Ɛyɛ nwonwa!,29.513,c697-045,en2tw,crowd674
+It is raining,Osu retɔ,Osu retɔ,100.0,c697-046,en2tw,crowd674
+He has leukaemia.,Ɔwɔ mogya mu kokram,Ɔyare kokoram.,19.0975,c697-047,en2tw,crowd674
+Come home.,Bra fie.,Bra fie. Kɔ fie.,77.8461,c697-048,en2tw,crowd674
+I'm going to buy oranges.,Me rekɔtɔ ankaa.,Merebɛtɔ nkranbe.,23.1873,c697-049,en2tw,crowd674
+This is the money,Sika no nie,Eyi ne sika no,37.1844,c697-050,en2tw,crowd674
+It is true,Ɛyɛ ampa,Ɛyɛ nokware,16.8045,c697-051,en2tw,crowd674
+What is your name?,Wo din de sen?,Wo din de sɛn?,67.8698,c697-052,en2tw,crowd674
+Why,Adɛn,Deɛn ntia?,16.276,c697-053,en2tw,crowd674
+I am going to sleep,Merekɔ akɔ da,Mɛkɔ akɔda,55.0165,c697-054,en2tw,crowd674
+Everything will be fine.,Biribiara bɛyɛ yie.,Biribiara bɛyɛ yiye.,87.7948,c697-055,en2tw,crowd674
+Everything will be alright.,Biribiara bɛyɛ yie.,Biribiara bɛyɛ yiye.,87.7948,c697-056,en2tw,crowd674
+please,Mepa wo kyɛw,mesrɛ wo,11.0612,c697-057,en2tw,crowd674
+everyone is well,obiara ho yɛ,Obiara ho ye,71.8122,c697-058,en2tw,crowd674
+it is well,na ɛyɛ,ne ho ye,7.6923,c697-059,en2tw,crowd674
+food is ready,yɛasiesie aduane ama wo,Aduane no asiesie,41.5877,c697-060,en2tw,crowd674
+would you like to retire now?,wo pɛ sɛ wobɛhome kakra?,So wopɛ sɛ wugyae seesei?,28.0185,c697-061,en2tw,crowd674
+What's your name?,Wo din de sɛn?,Wo din de sɛn?,100.0,c697-062,en2tw,crowd674
+What's your name?,Yɛfrɛ wo sɛn?,Wo din de sɛn?,18.3628,c697-063,en2tw,crowd674
+How are you called?,Yɛfrɛ wo sɛn?,Wo din de sɛn?,18.3628,c697-064,en2tw,crowd674
+good morning,maakye,anɔpa pa,5.3763,c697-065,en2tw,crowd674
+good morning,mema wo akye,anɔpa pa,3.5461,c697-066,en2tw,crowd674
+see you later,akyire,yebehu mo akyiri yi,41.8543,c697-067,en2tw,crowd674
+i am from Australia,mefiri Australia,mifi Australia,65.856,c697-068,en2tw,crowd674
+i came on a visit,mebaa nsrahwɛ wɔ ha,Mebaa nsrahwɛ,66.3374,c697-069,en2tw,crowd674
+how long have you been here?,wobaa ha akyɛ?,Woanya bere tenten ahe wɔ ha?,14.0625,c697-070,en2tw,crowd674
+let's go to church,ma yɛnkɔ asɔre,ma yɛnkɔ asɔre,100.0,c697-071,en2tw,crowd674
+let's go to church,yɛnkɔ asɔre,ma yɛnkɔ asɔre,94.7267,c697-072,en2tw,crowd674
+we are going for a drink,yɛrekɔ pɛ biribi anom,yɛrekɔnom bi,33.0783,c697-073,en2tw,crowd674
+we are going to look for something to drink,yɛrekɔ pɛ biribi anom,yɛrebɛhwehwɛ biribi anom,61.0113,c697-074,en2tw,crowd674
+i'm here,mewɔ ha,Mewɔ ha,59.1667,c697-075,en2tw,crowd674
+i'm full,mamen,Me ho ayɛ me ma,20.6138,c697-076,en2tw,crowd674
+rainy season,nsutɔ berɛ,ahoɔhyeɛ bosome,8.3333,c697-077,en2tw,crowd674
+it is sunny,awia abɔ,ewia yɛ hyerɛn,13.7997,c697-078,en2tw,crowd674
+this is pretty,adeɛ yi yɛ fɛ,Eyi yɛ fɛ,47.4806,c697-079,en2tw,crowd674
+"your offer is too low, give me 7 cedis","ɛwɔ fam dodo, ma me 7 cedis","w'adesoa no sua dodo, ma me 7 cedis",64.0328,c697-080,en2tw,crowd674
+we have become friends,yɛayɛ nnamfoɔ,yɛabɛyɛ nnamfo,63.9938,c697-081,en2tw,crowd674
+I am running to school.,Meredwane akɔ sukuu.,Meretu mmirika akɔ sukuu.,49.4893,c697-082,en2tw,crowd674
+Dance,Di asa,Asaw,16.9979,c697-083,en2tw,crowd674
+dance,sa,asaw,78.125,c697-084,en2tw,crowd674
+School children go to school from Monday to Friday,Sukuufoɔ kɔ sukuu firi Dwoada kɔsi Fiada,Sukuufo kɔ sukuu fi Dwoda kosi Fida,50.0968,c697-085,en2tw,crowd674
+School children go to school from Monday to Friday,Sukuu nkwadaa kɔ sukuu firi Dwoada kɔsi Fiada,Sukuufo kɔ sukuu fi Dwoda kosi Fida,39.4871,c697-086,en2tw,crowd674
+Who is it?,hwan nono?,Hena ne no?,19.7421,c697-087,en2tw,crowd674
+Who is that?,hwan nono?,Hena ne saa nipa no?,16.9244,c697-088,en2tw,crowd674
+Who are you?,woyɛ hwan?,Hena ne wo?,13.4259,c697-089,en2tw,crowd674
+Is the path straight?,ɛkwan no tene,So ɔkwan no yɛ tee?,42.6206,c697-090,en2tw,crowd674
+Please help us to do our work.,"Mepa wo kyɛw, boa yɛn na yɛnyɛ yɛn adwuma.","Mesrɛ wo, boa yɛn ma yɛnyɛ yɛn adwuma.",61.8556,c697-091,en2tw,crowd674
+Jesus is Great.,Yesu yɛ kɛse,Yesu yɛ Ɔkɛse.,59.4371,c697-092,en2tw,crowd674
+You are beautiful,Wo ho yɛ fɛ,Wo ho yɛ fɛ,100.0,c697-093,en2tw,crowd674
+Are you asleep?,Woada anaa?,Woada anaa?,100.0,c697-094,en2tw,crowd674
+Can I send you ?,Mɛtumi asoma wo ?,Mɛtumi de wo akɔ?,34.8833,c697-095,en2tw,crowd674
+I work here,Meyɛ adwuma wɔ ha,Meyɛ adwuma wɔ ha,100.0,c697-096,en2tw,crowd674
+How are you?,Ɛte sɛn?,Wo ho te sɛn?,64.6162,c697-097,en2tw,crowd674
+I'm good,Me ho yɛ,Me ho ye,59.1667,c697-098,en2tw,crowd674
+Come to Jesus,Bra Yesu nkyɛn,Bra Yesu nkyɛn,100.0,c697-099,en2tw,crowd674
+My name is.....,Me din de.......,Me din de...,69.355,c697-100,en2tw,crowd674
+Why are you looking at me like that?,Adɛn nti na worehwɛ me saa?,Adɛn nti na wohwɛ me saa?,77.5504,c697-101,en2tw,crowd674
+I am serious,m'ani abre,Mewɔ aniberesɛm,19.3096,c697-102,en2tw,crowd674
+There are a lot of people in this city,kuropɔn yi mu nipa dɔɔso,Nnipa pii wɔ saa kurow yi mu,29.1544,c697-103,en2tw,crowd674
+There are a lot of people in this city,nipa bebree wɔ kuro yi mu,Nnipa pii wɔ saa kurow yi mu,28.3374,c697-104,en2tw,crowd674
+Let's go to the market to buy some vegetables,Yɛnkɔ dwam nkɔ tɔ atosodeɛ,Ma yɛnkɔ gua so nkɔtɔ afumduan kakra,27.6952,c697-105,en2tw,crowd674
+Pour the water into the bucket,Hwie nsuo no gu bokiti no mu,Fa nsu no gu bokiti no mu,65.3543,c697-106,en2tw,crowd674
+Man's penis,Barima kɔte,Ɔbarima dwetɛ,31.3772,c697-107,en2tw,crowd674
+Stop playing the game.,Gyae saa agorɔ no di.,Gyae agoru no bɔ.,26.8889,c697-108,en2tw,crowd674
+God help those who help themselves,Onyame boa wɔn a wɔboa wɔn ho,Onyankopɔn boa wɔn a wɔboa wɔn ho wɔn ho,71.8397,c697-109,en2tw,crowd674
+Take that pen to your father,Fa saa twerɛdua no kɔ ma wo papa,Fa krataa no ma w'agya,17.2989,c697-110,en2tw,crowd674
+God tempers the wind to the shorn lamb,Aboa a ɔnni dua Onyame na ɔpra ne ho,Onyankopɔn ma mframa bɔ gu oguan ba a wɔatwa ne ti no so,20.6431,c697-111,en2tw,crowd674
+You don't know him,Wonnim no,Wunnim no,61.4881,c697-113,en2tw,crowd674
+I am happy,M'ani agye,M'ani agye,100.0,c697-114,en2tw,crowd674
+I don’t have money,Menni sika,Menni sika,100.0,c697-115,en2tw,crowd674
+This was the Lord's doing,Awurade na ɔmaa yei baeɛ,Awurade na ɔyɛɛ eyi,47.8012,c697-116,en2tw,crowd674
+I shall sleep,Mɛda,Mɛda,100.0,c697-117,en2tw,crowd674
+count me in,fa me ka ho,fa me ka ho,100.0,c697-118,en2tw,crowd674
+who do you think you are?,wo dwene sɛ wo yɛ hwan?,Wususuw sɛ woyɛ hwan?,55.2046,c697-119,en2tw,crowd674
+I am going to church,Merekɔ asɔre,Merebɛkɔ asɔre,64.8171,c697-120,en2tw,crowd674
+God bless you,Nyame nhyira wo,Onyame nhyira wo,88.4894,c697-121,en2tw,crowd674
+Your love is to die for,ɔdɔ yɛ wu,Wo dɔ nti wobɛtumi awu,13.1293,c697-122,en2tw,crowd674
+If it weren’t for God,Sɛ ɛnyɛ Nyame a,Sɛ ɛnyɛ Onyankopɔn a,36.7417,c697-123,en2tw,crowd674
+The love of my life,Medɔ wiase,M'asetena mu dɔ,19.7264,c697-124,en2tw,crowd674
+I love my life,Medɔ me nkwa,M'ani gye m'abrabɔ ho,8.6207,c697-125,en2tw,crowd674
+God bless you,Onyame nhyira wo,Onyame nhyira wo,100.0,c697-126,en2tw,crowd674
+I stay at Mampong,Mete Mampong,Metena Mampong,64.8171,c697-127,en2tw,crowd674
+I have prayed three times already.,Mabɔ mpae mprɛnsa dada.,Mabɔ mpae mprɛnsa dedaw.,79.3903,c697-128,en2tw,crowd674
+What a surprise!,Afu me mu!,Anwonwasɛm bɛn ara ni!,4.902,c697-129,en2tw,crowd674
+I have been surprised,Afu me mu!,Me ho adwiriw me,5.7878,c697-130,en2tw,crowd674
+I am going to work,Merekɔ adwuma,Merebɛkɔ adwuma,68.9123,c697-131,en2tw,crowd674
+Drink water.,Nom nsuo.,Nom nsu.,63.9059,c697-132,en2tw,crowd674
+The child is asleep,Akwadaa no ada,Abofra no ada,36.8142,c697-134,en2tw,crowd674
+This is the truth,Nokware no nie,Eyi ne nokware no,58.2035,c697-135,en2tw,crowd674
+How old are you?,Woadi mfeɛ sen?,Woadi mfe ahe?,54.6591,c697-136,en2tw,crowd674
+Fool,Kwasea,Ɔkwasea,56.2269,c697-137,en2tw,crowd674
+How are you doing?,Ɛte sɛn?,Wo ho te sɛn?,64.6162,c697-139,en2tw,crowd674
+thank you,medaase,me da wo ase,41.8512,c697-140,en2tw,crowd674
+please can i offer you some water?,mepa wo kyɛw memmrɛ wo nsuo?,"Mesrɛ wo, metumi ama wo nsu?",26.5515,c697-141,en2tw,crowd674
+what is the purpose of your visit?,"ɛha deɛ bɔkɔɔ, wona wonam",Dɛn nti na moaba ha?,11.891,c697-142,en2tw,crowd674
+what is the purpose of your visit?,wo nsrahwɛ no mu botae ne sɛn?,Dɛn nti na moaba ha?,10.4863,c697-143,en2tw,crowd674
+let me show you to your room,ma menkyerɛ wo baabi a wobɛda,ma menkyerɛ wo wo dan mu,50.3823,c697-144,en2tw,crowd674
+young woman,ababaawa,ababaawa,100.0,c697-145,en2tw,crowd674
+What's your age?,Woadi mfie sɛn?,Woadi mfe ahe?,44.6694,c697-146,en2tw,crowd674
+What's your age?,Wo mfie yɛ sɛn?,Woadi mfe ahe?,12.7525,c697-147,en2tw,crowd674
+How old are you?,Woadi mfie sɛn?,Woadi mfe ahe?,44.6694,c697-148,en2tw,crowd674
+good afternoon,maaha,Ade kyee pa,3.4483,c697-149,en2tw,crowd674
+what is your name?,yɛfrɛ wo sɛn?,Wo din de sɛn?,18.3628,c697-150,en2tw,crowd674
+what about you?,na wo nso ɛ?,Na wo nso ɛ?,83.4061,c697-151,en2tw,crowd674
+where do you live?,wote he?,Ɛhe na wote?,37.5818,c697-152,en2tw,crowd674
+when will you go back?,da bɛn na wobɛ san akɔ?,Da bɛn na wobɛsan akɔ?,93.4684,c697-153,en2tw,crowd674
+let's go to town,ma yɛnkɔ kurom,ma yɛnkɔ kurow no mu,84.7852,c697-154,en2tw,crowd674
+lets go for a taxi,ma yɛnkɔ fa taxi,Ma yɛnkɔfa taksi,70.5614,c697-155,en2tw,crowd674
+i'm tired,mabrɛ,Meabrɛ,51.3193,c697-156,en2tw,crowd674
+i'm drunk,maboro nsa,mayɛ asa,12.1384,c697-157,en2tw,crowd674
+dry season,ɔpɛ berɛ,ahohuru bere,14.1935,c697-158,en2tw,crowd674
+the weather is warm,ɔhyew wɔ mu,ewim yɛ hyew,24.286,c697-159,en2tw,crowd674
+can i buy it?,metumi atɔ anaa?,Metumi atɔ?,51.4105,c697-160,en2tw,crowd674
+"it is still too high, what is your last price","ɛda so wɔ soro, ne korakora ne sɛn","ne boɔ da so ara yɛ den dodo, wo boɔ a etwa to yɛ sɛn?",20.0707,c697-161,en2tw,crowd674
+come back next time,san bra da foforo,Bra bio berɛ foforɔ,25.1953,c697-162,en2tw,crowd674
+wait for me!,Twɛn me!,Montwɛn me!,64.6162,c697-163,en2tw,crowd674
+I'm sleepy,M'ani kum,Mewɔ nna.,6.25,c697-164,en2tw,crowd674
+The strong wind destroyed many thatched houses,Ahum no pepaa daha dan bebree so,Mframa a ano yɛ den no sɛee adan pii,17.379,c697-165,en2tw,crowd674
+You may confide in me,Nya awerɛhyɛmu wɔ me mu,Wobɛtumi de wo ho ato me so,8.6378,c697-166,en2tw,crowd674
+You may disclose it to me.,ka kyerɛ me,Wubetumi aka ho asɛm akyerɛ me.,57.5087,c697-167,en2tw,crowd674
+Is the river wide?,Asuo no so?,So asubɔnten no trɛw?,12.6627,c697-168,en2tw,crowd674
+Give it to God,Fa ma Nyame,Fa ma Onyankopɔn,23.9685,c697-169,en2tw,crowd674
+The cat has ran away,ɔkra no aguan kɔ,Cat no aguan,45.1114,c697-170,en2tw,crowd674
+Be wary of those close to you,Suro nea ɔbɛn wo,Hwɛ w'abusuafo yiye,8.4541,c697-171,en2tw,crowd674
+Come let's play,Bra ma yɛnni agorɔ,Bra na yɛnkɔdi agroɔ,29.5729,c697-172,en2tw,crowd674
+I am good,Me ho yɛ,Me ho ye,59.1667,c697-173,en2tw,crowd674
+Where are you?,Wowɔ he?,Ɛhe na wowɔ?,23.7168,c697-174,en2tw,crowd674
+Where are you?,wowɔ hefa?,Ɛhe na wowɔ?,29.9418,c697-175,en2tw,crowd674
+Sin,Bɔne,Bɔne,100.0,c697-176,en2tw,crowd674
+I am a Ghanaian.,Me yɛ Gaanani.,Meyɛ Ghanani.,58.471,c697-177,en2tw,crowd674
+Is that so?,Saa?,So ɛte saa?,41.1121,c697-178,en2tw,crowd674
+i'm wild,m'ani abre,Me ho yɛ hu,1.8939,c697-179,en2tw,crowd674
+It's a new day,Ade akye abia,Ɛyɛ da foforo,4.5455,c697-180,en2tw,crowd674
+Too much Fat is bad for the body,Sradeɛ bebree nyɛ ma nipadua no,Nsa pii yɛ bɔne ma nipadua no,42.0686,c697-181,en2tw,crowd674
+When are you coming to visit us?,Dabɛn na wobɛba abɛsra yɛn?,Bere bɛn na wobɛba abɛsra yɛn?,88.44,c697-182,en2tw,crowd674
+My love,Me dɔ!,Me dɔfo,51.3193,c697-183,en2tw,crowd674
+I will build my house in three months.,Me de bosome miensa bɛsi me dan no.,Mɛsi m'ankasa me fie wɔ asram abiɛsa mu.,16.4077,c697-184,en2tw,crowd674
+Two heads are better than one,Tikorɔ nkɔ agyina,Ti abien ye sen biako,13.1373,c697-185,en2tw,crowd674
+Two heads are better than one,Ti mmienu yɛ sene baako,Ti abien ye sen biako,23.0818,c697-186,en2tw,crowd674
+Look before you leap,Hwɛ ansa na woahuri,Hwɛ ansa na woapue,71.9996,c697-187,en2tw,crowd674
+Good things come from above,Nnepa firi soro,Nneɛma pa fi soro ba,40.4624,c697-188,en2tw,crowd674
+Two heads are better than one,Ti korɔ nkɔ agyina,Ti abien ye sen biako,13.1373,c697-189,en2tw,crowd674
+I'm confused.,Mente aseɛ,Me werɛ ahow.,10.8495,c697-190,en2tw,crowd674
+I don't understand it,Mente aseɛ,Mente ase.,83.4061,c697-191,en2tw,crowd674
+I like you,Me pɛ w'asem,M'ani gye wo ho,9.786,c697-192,en2tw,crowd674
+How much is it?,Ɛyɛ sɛn?,Ne boɔ bɛyɛ sɛn?,57.992,c697-193,en2tw,crowd674
+How much is it?,Ne boɔ yɛ sɛn?,Ne boɔ bɛyɛ sɛn?,62.2095,c697-194,en2tw,crowd674
+What is the price?,Ne boɔ yɛ sɛn?,Ne boɔ ne sɛn?,43.1932,c697-195,en2tw,crowd674
+Have you not read this scripture?,Nti monkenkanee atwerɛ yi pɛn?,Monkanee kyerɛwsɛm yi?,26.8525,c697-196,en2tw,crowd674
+Can I have some water,Metumi anya nsuo,So metumi anya nsu kakra?,74.3,c697-197,en2tw,crowd674
+Can I have some water,Menya nsuo,So metumi anya nsu kakra?,40.1046,c697-198,en2tw,crowd674
+i don't want any trouble,mempɛ asɛm,Mempɛ ɔhaw biara,20.4492,c697-199,en2tw,crowd674
+what do you take me for?,wohu me sɛn?,Hena na wofa me sɛ meyɛ?,22.7843,c697-200,en2tw,crowd674
+How do you see me?,wohu me sɛn?,Sɛn na wuhu me?,26.1354,c697-201,en2tw,crowd674
+Call her for me,Frɛ no ma me,Frɛ no ma me,100.0,c697-202,en2tw,crowd674
+Call him for me,Frɛ no ma me,Frɛ no ma me,100.0,c697-203,en2tw,crowd674
+sorry,kafra,Mepawokyɛw,6.6667,c697-204,en2tw,crowd674
+I’m from Ghana,Mefiri Ghana,Mifi Ghana,46.947,c697-205,en2tw,crowd674
+I am the light of the world,Me ne wiase kanea no,Mene wiase hann.,53.0865,c697-206,en2tw,crowd674
+Ama is dancing,Ama resa,Ama redi asaw,47.3112,c697-207,en2tw,crowd674
+I'm a student,Meyɛ osuani,Meyɛ sukuuni,28.5104,c697-208,en2tw,crowd674
+This child is smart.,Abɔfra yi nim adeɛ.,Abofra yi ho akokwaw.,21.8619,c697-209,en2tw,crowd674
+My name is Kwame,Me din de Kwame,Me din de Kwame,100.0,c697-210,en2tw,crowd674
+Eat your food.,Di w’aduane no.,Di w'aduan.,32.8163,c697-211,en2tw,crowd674
+I'm two years old,Madi mfie mmienu,Mewɔ mfe abien,15.2091,c697-212,en2tw,crowd674
+Lie,Ntorɔ,Atoro,28.6667,c697-213,en2tw,crowd674
+Where's the church building located?,Asɔre dan no wɔ hefa?,Ɛhe na asɔredan no wɔ?,62.1456,c697-214,en2tw,crowd674
+Adwene,Mind,Adwene,11.3636,c697-215,en2tw,crowd674
+Welcome,Akwaaba,Akwaaba,100.0,c697-216,en2tw,crowd674
+"yes, thank you","aane, medaase","Aane, me da wo ase",62.7302,c697-218,en2tw,crowd674
+what's up,amaneɛ,Ɛdeɛn na ɛrekɔ so?,11.0038,c697-219,en2tw,crowd674
+let us go out for a drink,ma yenkɔ pɛ biribi nnom,ma yɛnkɔ nom bi,21.5985,c697-220,en2tw,crowd674
+see you later,akyire yi,yebehu mo akyiri yi,38.317,c697-221,en2tw,crowd674
+What's the time,Abɔ sɛn?,Bere bɛn?,17.8418,c697-222,en2tw,crowd674
+good evening,maadwo,Anwumerɛ pa,7.3529,c697-223,en2tw,crowd674
+my name is kwasi,yɛfrɛ me kwasi,Me din de kwasi,34.6789,c697-224,en2tw,crowd674
+why are you in Ghana?,wobɛyɛɛ dɛn wɔ Ghana?,Adɛn nti na wowɔ Ghana?,42.7618,c697-225,en2tw,crowd674
+i live at Bolga,mete Bolga,Mete Bolga,83.4061,c697-226,en2tw,crowd674
+i will leave tomorrow,mɛkɔ ɔkyena,Mɛkɔ ɔkyena,85.9061,c697-227,en2tw,crowd674
+lets go out,mayɛn mpue,Ma yɛnkɔ,22.3654,c697-228,en2tw,crowd674
+i prefer the bus,anka mepɛ sɛ mefa trɔtrɔ,Mepɛ bɔs,7.9078,c697-229,en2tw,crowd674
+i love you,medɔ wo,Medɔ wo,59.1667,c697-231,en2tw,crowd674
+harmattan season,ɔpɛ berɛ,afe a ɛtɔ so mmienu,5.814,c697-232,en2tw,crowd674
+the weather is cold,awɔ wom,ewim yɛ nwunu,7.1429,c697-233,en2tw,crowd674
+"okay, you give me 6 cedis","ɛyɛ, wo deɛ mame 6 cedis","okay, ma me 6 cedi",44.0047,c697-235,en2tw,crowd674
+come back for another business,san bra biom ma yenni dwa,bɛsan aba adwuma foforo mu,17.4984,c697-236,en2tw,crowd674
+I'm happy,M'ani agye,M'ani agye,100.0,c697-237,en2tw,crowd674
+Who did this or that?,"hwan na ɔyɛɛ wei, anaa ɔyɛɛ saa?",Hena na ɔyɛɛ eyi anaa ɛno?,27.383,c697-239,en2tw,crowd674
+Is it very deep?,Emu dɔ?,So emu dɔ?,53.6617,c697-240,en2tw,crowd674
+You are doing a good job.,Moreyɛ adwuma pa,Woyɛ adwuma pa.,66.7816,c697-241,en2tw,crowd674
+I have been searching for too long,Mahwehwɛ akyɛ,M'ahwehwɛ no akyɛ dodo,54.6118,c697-242,en2tw,crowd674
+The Twi language has so many words,Twi kasa wɔ nsemfua pii,Twi kasa wɔ nsɛmfua pii,77.4647,c697-243,en2tw,crowd674
+Do this for me,Yɛ wei ma me,Yɛ eyi ma me,41.2632,c697-244,en2tw,crowd674
+Are you hungry?,Ɛkɔm de wo?,Ɔkɔm de wo anaa?,61.1591,c697-245,en2tw,crowd674
+Good morning to you,Mema wo akye,Ade kyee ma wo,39.3913,c697-246,en2tw,crowd674
+Food,Aduane,Aduane ahodoɔ,72.6365,c697-247,en2tw,crowd674
+The capital of Ghana is Accra.,Ghana ahenkuro yɛ Nkran.,Ghana ahenkuro yɛ Accra.,70.5013,c697-248,en2tw,crowd674
+How are you?,Ɛte sen?,Wo ho te sɛn?,21.5234,c697-249,en2tw,crowd674
+I've graduated from university,Mawie sukuu pɔn,Mewiee suapɔn,26.1252,c697-250,en2tw,crowd674
+I am hungry,Kɔm de me,Ɔkɔm de me.,67.2313,c697-251,en2tw,crowd674
+Yaw Obeng is a cheat.,Yaw Danso yɛ sisifoɔ,Yaw Obeng yɛ ɔdaadaafo.,14.5542,c697-252,en2tw,crowd674
+Schooling is necessary for children's education.,Sukuu kɔ hia ma nkɔdaa adesua.,Sukuu ho hia ma mmofra ntetee.,24.5488,c697-253,en2tw,crowd674
+He who is down fears no fall,Deɛ ɔda fam no nsuro ahweaseɛ,Nea wahwe ase no nsuro sɛ ɔbɛhwe ase,43.7649,c697-254,en2tw,crowd674
+Empty barrel makes the most sound,Ahwene pa nkasa,Nsuo a emu nni hwee yɛ den sen biara,14.9433,c697-255,en2tw,crowd674
+As a man thinks so he is,Sɛdeɛ onipa dwene no saa ara na ɔteɛ,"Sɛnea onipa dwen no, saa ara na ɔte",61.1191,c697-256,en2tw,crowd674
+We have a name to protect,Ɛsɛsɛ yɛbɔ yɛn din ho ban,Yɛwɔ din a ɛsɛ sɛ yɛbɔ ho ban,49.149,c697-258,en2tw,crowd674
+What work do you do?,Edwuma bɛn na wo yɛ?,Adwuma bɛn na woyɛ?,92.4707,c697-260,en2tw,crowd674
+John said to them,Na John bua see wɔn sɛ,Yohane ka kyerɛɛ wɔn sɛ:,23.0982,c697-261,en2tw,crowd674
+I am ashamed,M'ani awu,Ɛyɛ me aniwu,19.2833,c697-262,en2tw,crowd674
+feel free and go ahead,Ɛkwan ne w'anim,Ma w'ani nnye na kɔ w'anim,36.7875,c697-263,en2tw,crowd674
+you don't respect,wommu adeɛ,wunni obuo,5.5556,c697-264,en2tw,crowd674
+Can we talk?,Yɛbɛ tumi akasa anaa?,Yebetumi aka ho asɛm?,34.6881,c697-265,en2tw,crowd674
+My sympathies to you,mesu ma wo,M'ahummɔbɔ ma wo,26.3479,c697-266,en2tw,crowd674
+Have you eaten?,Woadidi?,Woadi anaa?,38.7104,c697-268,en2tw,crowd674
+This child is wise.,Abofra yi nim nyansa.,Abofra yi nim nyansa.,100.0,c697-269,en2tw,crowd674
+I was born on Saturday,Wɔwoo me Memeneda,Wɔwoo me Memeneda,100.0,c697-270,en2tw,crowd674
+Switch on the light.,Sɔ kanea no.,Fa kanea no mu.,56.3988,c697-271,en2tw,crowd674
+Where do you stay?,Wo te he?,Ɛhe na wote?,26.2422,c697-272,en2tw,crowd674
+There is no way,Kwan nni ha,Ɛkwan biara nni ho,32.5961,c697-273,en2tw,crowd674
+Let's play a game,Ma yenni agorɔ,Bɛmaa yɛli nwɔhoalilɛ bie.,10.6527,c697-274,en2tw,crowd674
+Work,Adwuma,Adwumayɛ,87.976,c697-275,en2tw,crowd674
+Yes,Aane,"Yeah, yeah, yeah, yeah",7.1429,c697-276,en2tw,crowd674
+"i am fine, thank you","me ho yɛ, medaase","Me ho ye, me da wo ase",39.1372,c697-277,en2tw,crowd674
+"no, thank you","daabi, medaase","Dabi, meda mo ase",58.1164,c697-278,en2tw,crowd674
+i am just visiting,mebɛsraa mo,Merebɛsra mo,51.4468,c697-279,en2tw,crowd674
+you must be tired,mehwɛ a wabrɛ,Ɛbɛyɛ sɛ woabrɛ,19.111,c697-280,en2tw,crowd674
+Call me your Dad.,Frɛ wo papa ma me,frɛ me w'agya.,11.9395,c697-282,en2tw,crowd674
+good night,da yie,Anadwo pa,7.1429,c697-283,en2tw,crowd674
+where are you from?,wofri he?,Ɛhe na wofiri?,26.1554,c697-284,en2tw,crowd674
+i'm here on business,mebɛyɛɛ adwuma,Mebaa ha sɛ merebɛyɛ adwuma,55.5834,c697-285,en2tw,crowd674
+where do you work?,woyɛ adwuma wɔ he?,Ɛhe na woyɛ adwuma?,63.9287,c697-286,en2tw,crowd674
+lets go and eat,ma yɛnkɔ didi,ma yɛnkɔdidi,100.0,c697-287,en2tw,crowd674
+where are we going?,yɛrekɔ he?,Ɛhe na yɛrekɔ?,53.2411,c697-288,en2tw,crowd674
+i am looking for you,merehwehwɛ wo,Merehwehwɛ wo,89.1132,c697-289,en2tw,crowd674
+i'm thirsty,sukɔm de me,osukɔm de me,96.823,c697-290,en2tw,crowd674
+i miss you,m'ani agyina wo,M'ani agyina wo,90.2121,c697-291,en2tw,crowd674
+cloudy season,ɛbɔ,omununkum bosome,6.1728,c697-292,en2tw,crowd674
+morning time,ade akye,anɔpa berɛ,6.7568,c697-293,en2tw,crowd674
+give me 10 cedis,ma me 10 cedis,Ma me 10 cedis,87.7243,c697-294,en2tw,crowd674
+"i will take it, thanks","mɛfa no saa ara, medaase","Mɛfa no, me da wo ase",33.5351,c697-295,en2tw,crowd674
+"you have really helped me, thank you","woaboa me pa ara, medaase","Woaboa me paa, meda wo ase",64.8791,c697-296,en2tw,crowd674
+Goodbye,Nante yie o!,Daakye,5.4348,c697-297,en2tw,crowd674
+I have no idea,Menni ho nimdeɛ biara.,Minnim ho hwee,15.6237,c697-298,en2tw,crowd674
+Is there a bridge on it ?,ɛtwene da so?,So ɛkwan bi wɔ hɔ a wɔbɛfa so akɔ hɔ?,11.9387,c697-299,en2tw,crowd674
+I have no idea,Mennim ho akwankyerɛ biara .,Minnim ho hwee,21.5358,c697-300,en2tw,crowd674
+"Not conversant with Twi, I wrote fante.","Me nte twi papa, me twerɛɛ fante.","Esiane sɛ manhu Twi yiye nti, mekyerɛw Fante.",24.0983,c697-301,en2tw,crowd674
+The world is becoming scary.,Wiase ayɛ hu,Wiase no reyɛ hu.,44.1458,c697-302,en2tw,crowd674
+The Lord is my shepherd,Awurade ne me guanhwɛfoɔ,Awurade ne me hwɛfo,61.538,c697-303,en2tw,crowd674
+Sit down,Tena ase,Kɔtena ase,67.2313,c697-304,en2tw,crowd674
+I’m craving for Rice,Mekɔndɔ ɛmo,M'ani abere sε m'ani bεgye Rice ho,6.1275,c697-305,en2tw,crowd674
+Education is good,Nwomasua yɛ,Adesua yɛ papa,29.7744,c697-306,en2tw,crowd674
+Music,Nnwom,Nnwom,100.0,c697-307,en2tw,crowd674
+God is king.,Nyame ne hene.,Onyankopɔn ne ɔhene.,29.1162,c697-308,en2tw,crowd674
+I am okay,ɛyɛ,Me ho ye,9.2593,c697-309,en2tw,crowd674
+I will tell my friends about this platform,Mɛka dabre yi ho asem akyerɛ me nnamfo,Mɛka me nnamfonom ho asɛm akyerɛ wɔn,46.4901,c697-310,en2tw,crowd674
+How are you?,Ɛtesen,Wo ho te sɛn?,19.0421,c697-311,en2tw,crowd674
+Call your dad for me because it getting late,Frɛ wo papa ma me na adeɛ resa,"Yɛfrɛ w'agya, ɛfiri sɛ ɛnnɛ yɛreyɛ akyi dodo.",12.3893,c697-312,en2tw,crowd674
+What items are you travelling with?,Ɛdeɛn nnoɔma na wo de retu kwan no?,Nneɛma bɛn na wode reba?,30.9773,c697-313,en2tw,crowd674
+All days are not equal,Mmerɛ nyinaa nsɛ,Nna nyinaa nyɛ pɛ,40.1153,c697-314,en2tw,crowd674
+Tomorrow is another day,Ɔkyena yɛ da foforɔ,Ɔkyena yɛ da foforo,92.4707,c697-316,en2tw,crowd674
+I will see you soon,Mehu wo seesei ara,Mehyia mo akyiri yi,13.5557,c697-318,en2tw,crowd674
+Where do you come from?,Wo firi ɛhe fa?,Ɛhe na wufi bae?,11.1729,c697-319,en2tw,crowd674
+Do you like me?,W'ani gye me ho anaa?,W'ani gye me ho anaa?,100.0,c697-320,en2tw,crowd674
+And they sent the students,Na wɔ somaa asukuufoɔ no,Na wɔsomaa sukuufo no,74.7667,c697-321,en2tw,crowd674
+I have received it,Me nsa aka,Me nsa aka,100.0,c697-322,en2tw,crowd674
+nobody is above anyone,obiara nyɛ obiara,Obiara nni hɔ a ɔkorɔn sen obiara,45.9157,c697-323,en2tw,crowd674
+you have the face of a goat,wanim sɛ odwan,wo wɔ abirekyie anim,19.1234,c697-324,en2tw,crowd674
+I am doing very well,Me ho yɛ pa ara,Mereyɛ no yie paa,22.5296,c697-325,en2tw,crowd674
+my love for you will never die,ɔdɔ a mewɔ ma wo no nni awieyɛ,Me dɔ a medɔ wo no to rentwa da,23.518,c697-326,en2tw,crowd674
+I’m feeling sleepy,M’ani kum,M'ani da so yɛ m'adwenem,13.557,c697-327,en2tw,crowd674
+Get up,Sɔre,Sɔreɛ!,84.6774,c697-328,en2tw,crowd674
+Kofi is a womanizer.,Kofi yɛ mmaasɛm.,Kofi yɛ ɔbea ho dɔfo.,29.7461,c697-329,en2tw,crowd674
+My father is a trader,Me papa yɛ oguadini,M'agya yɛ oguadini,64.4366,c697-330,en2tw,crowd674
+Welcome.,Akwaaba.,Akwaaba.,100.0,c697-331,en2tw,crowd674
+Kwame is a male Saturday born,Kwame yɛ din a yɛde frɛ mmarima a yɛwo wɔn Memeneda,Kwame yɛ barima a wɔwoo no Memeneda,39.8533,c697-332,en2tw,crowd674
+Thank you for this opportunity.,"Meda mo ase wɔ akwanya a, mo de ama me ho.",Meda mo ase wɔ hokwan yi ho.,43.3499,c697-333,en2tw,crowd674
+Chief,ɔhene,Ɔpanyin,3.7037,c697-334,en2tw,crowd674
+No,Daabi,Dabi,49.5266,c697-335,en2tw,crowd674
+how is the family,abusuafoɔ ho te sɛn,Kɛzi abusua ne de ɛ?,27.8315,c697-336,en2tw,crowd674
+how was your journey?,ɛkwan so ɛ?,Ɔkwan bɛn na wofaa so kɔe?,23.6706,c697-337,en2tw,crowd674
+sleep well,da yie,Da yie,54.3333,c697-339,en2tw,crowd674
+dress up,siesie wo ho,siesie wo ho,100.0,c697-340,en2tw,crowd674
+good bye,nante yie,Daakye,6.5789,c697-342,en2tw,crowd674
+i'm from Ghana,mefiri Ghana,Mifi Ghana,45.374,c697-343,en2tw,crowd674
+I'm tourist,meyɛ nsrahwɛni,Meyɛ akwantufo,11.9852,c697-344,en2tw,crowd674
+i work at the ministries,meyɛ adwuma wɔ aban asuayɛ,Meyɛ adwuma wɔ aban ahorow no mu,67.7272,c697-345,en2tw,crowd674
+let's go to the market,ma yɛnkɔ dwaso,ma yɛnkɔ gua so,54.4294,c697-346,en2tw,crowd674
+where are you going?,worekɔ he?,Ɛhe na worekɔ?,53.2411,c697-347,en2tw,crowd674
+i'm hungry,ɔkɔm de me,Ɔkɔm de me,79.7024,c697-349,en2tw,crowd674
+i hate you,metan wo,Mʼani nnye wo ho,14.796,c697-350,en2tw,crowd674
+it is raining,nsuo retɔ,osu retɔ,33.9845,c697-351,en2tw,crowd674
+evening time,ade asa,awiaberɛ,7.8125,c697-352,en2tw,crowd674
+"it's too expensive, i can offer 5 cedis","ne boɔ yɛ den, mɛma wo 5 cedis","Ne bo yɛ den dodo, metumi de CEDI 5 ma",22.8561,c697-353,en2tw,crowd674
+thank you too,me nso medaase,me da wo ase nso,38.0471,c697-354,en2tw,crowd674
+turn the air-conditioner on,sɔ air-conditioner no,ma mframa-hyeɛ-hyeɛ no nyɛ adwuma,8.016,c697-355,en2tw,crowd674
+My wife,Me yere,Me yere,100.0,c697-356,en2tw,crowd674
+I am a pastor,Meyɛ Ɔsofo,Meyɛ ɔsɔfo,28.836,c697-358,en2tw,crowd674
+We are heading to our next destination,Sesei yɛrekɔ bea foforɔ so,Yɛrekɔ yɛn baabi foforo,29.436,c697-359,en2tw,crowd674
+In thy light we see light.,Wo hann mu na yɛhunu ɛhann.,Wo hann mu na yehu hann.,59.4033,c697-360,en2tw,crowd674
+how much will you charge?,wobɛgye sɛn?,sika sɛn na wode bɛtɔ?,19.55,c697-361,en2tw,crowd674
+okay please bring,yoo fa bra,"Okay, mesrɛ mo, momfa",13.5207,c697-362,en2tw,crowd674
+i wish to offer,mepɛsɛ metua,m'ani gye ho sɛ mɛma,14.4207,c697-363,en2tw,crowd674
+i cannot pay that much,mentumi ntua saa,Mentumi ntua saa ka no,85.0991,c697-364,en2tw,crowd674
+what will be the fare,yɛbɛgye me sɛn,Akwantu no bo bɛyɛ sɛn?,15.5465,c697-365,en2tw,crowd674
+I am from Ghana,Mefiri Ghana,Mifi Ghana,46.947,c697-366,en2tw,crowd674
+Eye,Ani,Aniwa,82.0611,c697-368,en2tw,crowd674
+Come here now,Bra ha seesei yi ara,Bra ha seesei ara,74.6793,c697-369,en2tw,crowd674
+There,Ɛhɔ,Ɛhɔ ara,75.6579,c697-370,en2tw,crowd674
+Go,Kɔ,Kɔ,100.0,c697-371,en2tw,crowd674
+Queen,Ɔhemaa,Ɔhemmaa,49.2827,c697-372,en2tw,crowd674
+Love,Ɔdɔ,Ɔdɔ,100.0,c697-373,en2tw,crowd674
+Come here!,Bra ha!,Bra ha! Bra ha! Bra ha!,57.9694,c697-374,en2tw,crowd674
+Is it time to eat?,mmerɛ aso sɛ yedidi?,So ɛyɛ bere a ɛsɛ sɛ yedidi?,47.7596,c697-375,en2tw,crowd674
+I'm looking for a bag for my wife.,Merepɛ forotɔ akɔma me yere.,Merehwehwɛ bag ama me yere.,38.7898,c697-376,en2tw,crowd674
+What's your older sister's name?,Wonuabaa panin din de sɛn?,Wo nuabea panyin din de sɛn?,67.7345,c697-377,en2tw,crowd674
+I have no idea where Asamoah is now.,Mennim baabi a Asamoa wɔ seisei.,Minnim baabi a Asamoah wɔ seesei.,69.0173,c697-378,en2tw,crowd674
+Kwaku is a hero.,Kwaku yɛ ɔkofo.,Kwaku yɛ ɔkannifo.,65.3101,c697-379,en2tw,crowd674
+I need an extra pillow.,Mehia summii baako aka ho.,Mehia mpaboa foforo.,19.7897,c697-380,en2tw,crowd674
+Do you have an umbrella that I could borrow?,"Wowɔ kyineɛ a, metumi afɛm anaa?",So wowɔ ahyɛnsode bi a metumi de agye sika?,24.2378,c697-381,en2tw,crowd674
+Nothing like that will happen again.,Biribi saa rensi biom.,Biribi a ɛte saa rensi bio.,69.711,c697-382,en2tw,crowd674
+I am looking forward to receiving your favorable answer.,Merehwɛ animu sɛ menya mmuae pa afiri wo nkyɛn,M'ani da so sɛ menya mo mmuae a ɛsɔ ani.,28.9879,c697-383,en2tw,crowd674
+I don't want anybody to get hurt.,Mempɛ sɛ obiara bepira.,Mempɛ sɛ obiara hu amane.,61.4127,c697-384,en2tw,crowd674
+His father always comes home late.,Daa ne papa mma fie ntɛm.,Ne papa ba fie ntɛm bere nyinaa.,45.4243,c697-385,en2tw,crowd674
+I don't think it'll rain this afternoon.,"Mennye nni sɛ, nsuo bɛtɔ awia yi.",Minnye nni sɛ awia yi osu bɛtɔ.,50.9956,c697-386,en2tw,crowd674
+Tell me a little about yourself.,Ka wo ho asɛm kakra kyerɛ me.,Ka wo ho asɛm kakra kyerɛ me.,100.0,c697-387,en2tw,crowd674
+I lost my job on Monday.,Dwoada na mehweree m'adwuma,M'adwuma fii me nsa Dwoda.,30.8833,c697-388,en2tw,crowd674
+I've been asked to help you.,Yɛse memmɛ boa wo.,Wɔabisa me sɛ memmoa wo.,32.5106,c697-389,en2tw,crowd674
+He grew up in a small town.,Kuro ketewaa mu na onyinii.,Wanyin wɔ akuraa ketewa bi mu.,31.5701,c697-390,en2tw,crowd674
+It costs too much.,Neboɔ yɛ den dodo.,Ɛsom bo dodo.,23.2429,c697-391,en2tw,crowd674
+You're too tall.,Wo ware dodo,Woyɛ tenten dodo.,23.068,c697-392,en2tw,crowd674
+You're too tall.,Woyɛ tenten dodo,Woyɛ tenten dodo.,98.2553,c697-393,en2tw,crowd674
+She is trying to lose weight.,ɔrebɔ mmɔden sɛ ne so bɛte,Ɔrebɔ mmɔden sɛ obegye ne ho afi mu.,52.1167,c697-394,en2tw,crowd674
+Have you been told when to come?,Wɔkyerɛɛ wo da a ɛsɛsɛ wo ba?,Wɔaka akyerɛ wo bere a ɛsɛ sɛ woba anaa?,52.194,c697-395,en2tw,crowd674
+I have a week to do my homework.,Mewɔ nnawɔtwe sɛ mewie me fie adwuma.,Mewɔ dapɛn biako a mede bɛyɛ m'asɛde.,14.7554,c697-396,en2tw,crowd674
+All these devices are unreliable.,Mfa w'ani nto mfidie yi nyinaa so,Saa mfiri yi nyinaa nyɛ nea wɔde wɔn ho to so.,33.478,c697-397,en2tw,crowd674
+Kwaku didn't look happy to see me.,"Kwaku hunuu me no, n'ani annye",Kwaku ani annye ho sɛ obehu me.,40.7399,c697-398,en2tw,crowd674
+They just want an excuse to fire you.,Wɔrepɛ akwannya bi de ayi woadi.,Wɔpɛ biribi agyina so atu wo.,14.6693,c697-399,en2tw,crowd674
+"Frankly speaking, I don't agree with you.","Nokwarenie, me ne wo nyɛ adwene.","Nokwasɛm ne sɛ, me ne wo nyɛ adwene.",68.8652,c697-400,en2tw,crowd674
+Kwaku eats like a pig.,Kwaku didi sɛ preko.,Kwaku di sɛ prako.,57.7973,c697-401,en2tw,crowd674
+He is a man of noble birth.,ɔyɛ dehyeɛ,Ɔyɛ ɔbarima a ne ho yɛ fɛ.,13.6872,c697-402,en2tw,crowd674
+You aren't allowed to go into that room.,Wonni ho kwan sɛ wokɔ saa dan no mu.,Wunni ho kwan sɛ wokɔ saa dan no mu.,92.7166,c697-403,en2tw,crowd674
+Kwaku said that he was feeling tired.,"Kwaku kaa sɛ, w'aberɛ.",Kwaku kae sɛ wabrɛ.,40.4601,c697-404,en2tw,crowd674
+Kwaku and Abena bought a house in Boston last year.,Kwaku ne Abena tɔɔ efie wɔ Boston afe a ɛtwa mu no,Kwaku ne Abena tɔɔ fie wɔ Boston afe a etwaam no.,73.4004,c697-405,en2tw,crowd674
+The scar on his cheek hardly shows now.,Worenhyɛda nhunu kotwa a ɛda nemfono so no seisei,N'apampam ho agyiraehyɛde no ayɛ den sɛ ɛbɛda adi seesei.,17.5368,c697-406,en2tw,crowd674
+She stood on her head.,Ogyinaa ne ti so,Ogyinaa ne ti so.,98.0847,c697-407,en2tw,crowd674
+They're coming for us.,Wɔreba abɛfa yɛn.,Wɔrebɛhwehwɛ yɛn.,32.2544,c697-408,en2tw,crowd674
+I thought it was a mistake to tell Kwaku the secret.,"Na mefiri sɛ, ɛyɛ mfomsoɔ sɛ mɛda asumasɛm no adi akyerɛ Kwaku.",Ná misusuw sɛ ɛyɛ mfomso sɛ mɛka ahintasɛm no akyerɛ Kwaku.,49.1561,c697-409,en2tw,crowd674
+The newspaper said that a typhoon was approaching.,"Dawubɔ krataa no kaa sɛ, mframa gyamfantrudu bi rebobɔba.",Atesɛm krataa no kae sɛ ahum kɛse bi rebobɔ ba.,38.7306,c697-410,en2tw,crowd674
+I want to see Kwaku now.,Mepɛ sɛ mihunu Kwaku seisei yi ara.,Mepɛ sɛ mihu Kwaku seesei ara.,61.6984,c697-411,en2tw,crowd674
+Kwaku will be here on Monday.,Kwaku bɛba ha Dwoada.,Kwaku bɛba ha Dwoda.,80.6958,c697-412,en2tw,crowd674
+They started kissing each other.,Wɔhyɛɛ ase fee wɔn ano.,Wɔfirii ase few wɔn ho.,26.8529,c697-413,en2tw,crowd674
+Kwaku is the person who helped Abena.,Kwaku na ɔboaa Abena.,Kwaku ne onipa a ɔboaa Abena.,76.5566,c697-414,en2tw,crowd674
+Tell her that I know who she is.,"Kakyerɛ no sɛ menim nipa ko a, ɔyɛ.",Ka kyerɛ no sɛ minim onii ko a ɔyɛ.,52.688,c697-415,en2tw,crowd674
+You are home late.,Woamma fie ntɛm.,Woaba fie ntɛm.,64.1534,c697-416,en2tw,crowd674
+He felt a sudden urge to write a novel.,Onyaa atinka prɛkopɛ sɛ ɔbɛtwerɛ nnwoma.,Ɔtee nka mpofirim sɛ ɔpɛ sɛ ɔkyerɛw nhoma bi.,21.6396,c697-417,en2tw,crowd674
+I'm defenseless.,Menni ɔgyefoɔ biara.,Minni ahobammɔ.,14.8421,c697-418,en2tw,crowd674
+"Louder, please.","Mepa wo kyew, ma wo nne so","Monyɛ den, mesrɛ mo.",12.1676,c697-419,en2tw,crowd674
+I thought Kwaku needed help.,"Na mefiri sɛ, Kwaku hia mmoa.",Ná misusuw sɛ Kwaku hia mmoa.,53.4323,c697-420,en2tw,crowd674
+I will come with you.,Me ne wo bɛkɔ,Me ne wo bɛkɔ.,97.2775,c697-421,en2tw,crowd674
+"At 10 o'clock yesterday, there were hundreds of people outside.","Nnɔn du bɔe no, na nnipa ɔha ne akyire na wɔwɔ abɔnten so.","Ɛduruu anadwo 10:00 no, na nnipa ɔhaha pii wɔ abɔnten.",43.7653,c697-422,en2tw,crowd674
+Thank you for clearing up the misunderstanding.,Meda wo ase s woakyerɛkyerɛ nsɛm no mu.,Meda mo ase sɛ moama ntease a ɛnteɛ no mu ada hɔ.,26.3465,c697-423,en2tw,crowd674
+Some people think eating at home is better for you than eating out.,"Ebinom adwen ne sɛ, efie adidie yɛ kyɛn abɔntensodeɛ.","Ebinom susuw sɛ sɛ wodidi wɔ fie a, eye ma wo sen sɛ wubedi abɔnten.",34.0428,c697-424,en2tw,crowd674
+He likes cooking for his family.,ɔtae noa aduane ma n'abusuafoɔ.,Ɔpɛ sɛ ɔnoa aduan ma n'abusua.,54.4554,c697-425,en2tw,crowd674
+Give me a hint.,Ti ho kyerɛ me,Ma me nyansahyɛ bi.,9.8487,c697-426,en2tw,crowd674
+It isn't much of a car.,ɛnyɛ ɛhyɛn papa biara.,Ɛnyɛ kar kɛse.,10.7099,c697-427,en2tw,crowd674
+The dog's collar is red.,ɔkraman no ahusuo yɛ kɔkɔɔ.,Akraman no kɔla yɛ kɔkɔɔ.,55.1399,c697-428,en2tw,crowd674
+I often listen to sad songs.,Metaa tie awerɛho nnwom.,Metie awerɛhow nnwom mpɛn pii.,54.8227,c697-429,en2tw,crowd674
+What am I gonna tell Kwaku?,ɛdeɛn na merekɔka akyerɛ Kwaku?,Dɛn na menka nkyerɛ Kwaku?,52.2209,c697-430,en2tw,crowd674
+Yes. You're absolutely right.,Ampa. Wo di bim.,"Yiw, woteɛ koraa.",6.3192,c697-431,en2tw,crowd674
+Kwaku doesn't know about those kinds of things.,Kwaku nnim hwee fa saa nneɛma no ho,Kwaku nnim saa nneɛma no ho hwee.,72.8116,c697-432,en2tw,crowd674
+Kwaku decided to drop out of school and work full-time.,"Kwaku yɛɛn'adwene sɛ, ɔbɛgyae sukuu na wayɛ adwuma nko ara.",Kwaku sii gyinae sɛ obegyae sukuu na wakɔyɛ adwuma bere nyinaa.,45.4176,c697-433,en2tw,crowd674
+I'll call for you at 8 tomorrow morning.,Mɛsoma ama woaferɛ wo ɔkyena anɔpa nɔn wɔtwe.,Mɛfrɛ wo ɔkyena anɔpa nnɔnwɔtwe.,60.7401,c697-434,en2tw,crowd674
+That's what people say.,Sa ara na wɔrekeka.,Saa na nkurɔfo ka.,21.9834,c697-435,en2tw,crowd674
+"I like swimming, but I don't like to swim here.","Mepɛ nsuom adwareɛ, nanso mempɛ sɛ mɛdware wɔha.","M'ani gye ho sɛ mɛwo, nanso mempɛ sɛ mɛwo wɔ ha.",43.789,c697-436,en2tw,crowd674
+Choose any one from among these.,Hwehwɛ mu na yi baako.,Paw nea wopɛ biara fi eyinom mu.,14.5473,c697-437,en2tw,crowd674
+Why should I believe that?,"Deɛn nti a, ɛwɔ sɛ megye saa edi?",Dɛn nti na ɛsɛ sɛ migye di?,27.7782,c697-438,en2tw,crowd674
+We are sorry we are unable to accept your request.,"Yɛntumi nnye w'abisadeɛ no ntom, fa kyɛ yɛn.",Yɛn werɛ ahow sɛ yentumi nnye w'adesrɛ no ntom.,47.8632,c697-439,en2tw,crowd674
+Do you really love me?,Wo dɔ me ampa ara?,So wodɔ me ankasa?,33.1481,c697-440,en2tw,crowd674
+Don't risk your neck over something foolish.,"Nha wo ho wɔ nsɛm a, ɛho nhia ho.",Mfa wo ti nto asiane mu wɔ nkwaseasɛm bi ho.,18.93,c697-441,en2tw,crowd674
+What time do you want me to pick you up?,Mmere bɛn na wo pɛ sɛ mebɛfa wo?,Bere bɛn na wopɛ sɛ mekɔfa wo?,70.9891,c697-442,en2tw,crowd674
+Would you like some chocolate ice cream?,So wobɛpɛ ice cream a ɛwɔ chocolate bi?,So wobɛpɛ chocolate ice cream kakra?,59.9541,c697-443,en2tw,crowd674
+I'm never going to get married.,Merenware dabiara da.,Merenware da.,58.7779,c697-444,en2tw,crowd674
+Kwaku's grandfather and Abena's grandfather fought together in World War II.,Kwaku ne Abena nena koo wo wiase afaamu ɔsa a na ɛto so mmienu no mu,Kwaku nanabarima ne Abena nanabarima no boom koe wɔ Wiase Ko II no mu.,33.0095,c697-445,en2tw,crowd674
+Kwaku can't ski.,Kwaku ntumi ny,Kwaku ntumi ntɔ sukyerɛmma.,72.1542,c697-446,en2tw,crowd674
+He has a Japanese car.,ɔwɔ Japanfoɔ hyɛn.,Ɔwɔ Japan kar.,35.3361,c697-447,en2tw,crowd674
+I did this for you.,Meyɛɛ wei de maa wo.,Meyɛɛ eyi maa wo.,45.2399,c697-448,en2tw,crowd674
+Kwaku doesn't want to get involved.,"Kwaku mpɛ sɛ, ɔde ne ho bɛfɔrefɔre mu.",Kwaku mpɛ sɛ ɔde ne ho hyehyɛ mu.,47.5527,c697-449,en2tw,crowd674
+I heard a dog barking in the distance.,Metee sɛ na ɔkraman bi repo wɔ akyire.,Metee akraman bi a ɔbobom wɔ akyirikyiri.,45.4858,c697-450,en2tw,crowd674
+"My parents are English, but they came to Brazil in 2001.","M'awofo yɛ Enyiresifo, nanso wɔbaa Brazil afe 2001",Me awovolɛ a bɛvi England bɛrale Brazil wɔ ɛvolɛ 2001.,22.7721,c697-451,en2tw,crowd674
+Kwaku is dreaming.,Kwaku reso daeɛ.,Kwaku redwene.,42.0159,c697-452,en2tw,crowd674
+Today is my sixteenth birthday.,ɛnnɛ yɛ m'awoda a ɛtɔso dunsia.,Ɛnnɛ yɛ me awoda a ɛto so dunsia.,64.7099,c697-453,en2tw,crowd674
+The noise gets on my nerves.,Dede no tuatua m'aso.,Nneyɛe a ɛte saa no haw me.,10.8036,c697-454,en2tw,crowd674
+"If you go anywhere, you had better tell your mother first.","Baabiara a wobɛkɔ no, ɛwɔ sɛ wobɔ wo maame amaneɛ ansa","Sɛ worekɔ baabiara a, ɛyɛ papa sɛ wobɛka akyerɛ wo maame ansa.",43.0449,c697-455,en2tw,crowd674
+He carved a Buddhist image out of wood.,ɔde dua no nwenee Budhafoɔ mfoni.,Ɔyɛɛ Buddhasom honi bi wɔ nnua mu.,16.9584,c697-456,en2tw,crowd674
+Many foreign language students dream of speaking like a native.,"Adesuafo bebree a wosua kasa ahorow no, so daeɛ sɛ wɔbetumi aka kasa no sɛ wɔn kurom kasa",Nnipa pii a wosua kasa foforo no dwen ho sɛ wɔbɛkasa te sɛ ɔmanfo.,27.9328,c697-457,en2tw,crowd674
+"She can play the violin, not to mention the piano.","Otumi bɔ nsakuo tesɛ violin, na piano koraa deɛ yɛnka","Otumi bɔ violin, na ɛnyɛ piano nso.",38.6395,c697-458,en2tw,crowd674
+I don't know who to ask for advice.,Mennim obiara a merekɔgye afutuo afiri ne nkyɛn.,Minnim onii a metumi abisa no afotu.,19.275,c697-459,en2tw,crowd674
+I like listening to NPR.,Me taa tie NPR.,Mepɛ sɛ mitie NPR.,46.9837,c697-460,en2tw,crowd674
+His story amused everyone.,N'asɛm no yɛɛ obi biara sere.,N'asɛm no maa obiara ani gyei.,40.7577,c697-461,en2tw,crowd674
+They're walking without shoes.,Wɔnam a wɔnhyɛ mpaboa,Wɔrenantew a wɔnhyɛ mpaboa.,67.7953,c697-462,en2tw,crowd674
+The newspaper had very good pictures.,Mfoni a ɛwɔ dawurubɔ krataa no mu yɛ fɛ pa ara.,Ná mfonini a ɛwɔ atesɛm krataa no mu yɛ fɛ yiye.,46.9936,c697-463,en2tw,crowd674
+Kwaku doesn't want to go there.,Kwaku mpɛ sɛ ɔbɛkɔ hɔ.,Kwaku mpɛ sɛ ɔkɔ hɔ.,71.1869,c697-464,en2tw,crowd674
+They are demanding shorter working hours.,Wɔrebisa sɛ wɔbɛyɛ adwuma nnɔnhwere tiawa,Wɔrehwehwɛ adwuma nnɔnhwerew tiaa bi.,51.4421,c697-466,en2tw,crowd674
+I know where to hide.,Menim baabi a mesie.,Minim baabi a mede me ho bɛto.,57.4577,c697-467,en2tw,crowd674
+You can't give up.,ɛmpaaba.,Wuntumi mpa abaw.,49.4434,c697-468,en2tw,crowd674
+These shoes are too small.,Saa mpaboa no sua dodo.,Saa mpaboa yi sua dodo.,71.3379,c697-470,en2tw,crowd674
+I love GhanaNLP,Medɔ GhanaNLP,M'ani gye GhanaNLP ho,52.6851,c697-471,en2tw,crowd674
+Ghana is a lovely place,Ghana yɛ baabi a ɛyɛ dɛ yie,Ghana yɛ beae fɛ,34.4387,c697-472,en2tw,crowd674
+Lets do this together,Yɛnyɛ wei mmom,Momma yɛnyɛ eyi abom,24.4656,c697-473,en2tw,crowd674
+Let's take care of ourselves,Yɛnhwɛ yɛn ho so yie,Ma yɛnhwɛ yɛn ho so yie,89.7763,c697-474,en2tw,crowd674
+"Together , let's build the nation",Ma yɛnhyehyɛ ɔman no mmom,Momma yɛn nyinaa mmɔ mu nsi yɛn man so,24.8509,c697-475,en2tw,crowd674
+Are you coming today,Woreba nnɛ?,Wobɛba nnɛ anaa?,33.2734,c697-476,en2tw,crowd674
+Add more data below and test it,Fa nsɛm bebree ka hoo wo aseɛ ha na sɔhwɛ,Fa nsɛm pii ka ho wɔ ase ha na sɔ hwɛ,44.4463,c697-477,en2tw,crowd674
+This is a book.,Wei yɛ nwoma,Eyi yɛ nhoma.,28.9089,c697-478,en2tw,crowd674
+This is not a book.,Wei nyɛ nwoma,Eyi nyɛ nhoma.,35.336,c697-479,en2tw,crowd674
+Is this a book?,Wei yɛ nwoma anaa?,So eyi yɛ nhoma bi?,21.1874,c697-480,en2tw,crowd674
+What is it?,ɛyɛ deɛn?,Dɛn ne no?,10.7143,c697-481,en2tw,crowd674
+That is a pencil.,ɛno yɛ twerɛdua,Eyi yɛ pɛnsere.,11.859,c697-482,en2tw,crowd674
+That is not a pencil.,ɛno nyɛ twerɛdua,Ɛnyɛ pɛnsere.,15.3064,c697-483,en2tw,crowd674
+The firemen battered down the door.,Odumgyafoo no bubuu epono no,Ogyafo no bubuu ɔpon no mu.,44.7685,c697-484,en2tw,crowd674
+Akosua is happier now.,Akosua ani agye seisei,Seesei Akosua ani gye.,53.4852,c697-485,en2tw,crowd674
+It's not a watch.,ɛnyɛ watch,Ɛnyɛ nnɔnhwerew bi.,15.0142,c697-486,en2tw,crowd674
+Let's check the map.,Yɛnhwɛ map no,Ma yɛnhwɛ map no.,81.8054,c697-487,en2tw,crowd674
+Did you notice any change?,Wohunuu nsonsoeɛ bi anaa?,So woahu nsakrae bi?,15.4054,c697-488,en2tw,crowd674
+Akosua smiled at the waitress.,Akosua sere hwɛɛ ahɔhohwɛ nii no,Akosua serew kyerɛɛ odwumayɛni no.,40.631,c697-489,en2tw,crowd674
+Kwabena can't refuse his grandchildren anything.,Kwabena ntumi nfa hwee nkame ne nananom,Kwabena ntumi nsiw ne mmanana biribiara.,43.997,c697-490,en2tw,crowd674
+Do you want to be a bartender all your life?,Wopɛ sɛ wohwɛ ahɔhoɔ wɔ nsanom bea wo nkwa nna nyinaa?,So wopɛ sɛ woyɛ bartender wo nkwa nna nyinaa?,47.3447,c697-491,en2tw,crowd674
+Every day Adwoa took baskets full of bread to the poor and cared for the sick.,Dabiara na Adwoa fa paano kɛntɛn mma de kɔma ahiafoɔ na ɔsan hwɛ ayarefoɔ,Da biara na Adwoa de paanoo nkɛntɛn ma ahiafo na ɔhwɛ ayarefo.,59.3261,c697-492,en2tw,crowd674
+Kwabena destroyed the children's sand castle.,Kwabena sɛe mmɔfra no anwia ahenfo dan no,Kwabena sɛee mmofra no anwea abantenten.,48.4466,c697-493,en2tw,crowd674
+It's already 7 o'clock.,Abɔ nɔnson deda,Dɔn 7 atwam.,5.4943,c697-494,en2tw,crowd674
+The Queen lives in Buckingham Palace.,ɔhemaa no te Buckingham Palace,Ɔhemmaa no te Buckingham ahemfie.,64.4508,c697-495,en2tw,crowd674
+I spent the entire weekend in the library studying.,Medii me naawɔtwe awieɛ nyinna wɔ adesua bea a na mere nsua adeɛ,Mede dapɛn awiei no nyinaa suaa ade wɔ nhomakorabea.,26.23,c697-496,en2tw,crowd674
+Where should I put my laundry?,Hefa na menfa me nnoɔma fii no ngu,Ɛhe na ɛsɛ sɛ mede me nneɛma gu?,15.4149,c697-497,en2tw,crowd674
+They're ready.,Wɔaboa wɔn ho awie,Wɔasiesie wɔn ho.,28.8656,c697-498,en2tw,crowd674
+The library is in the middle of the city.,Adesua bea no wɔ kuro no nfinimfini,Nhomakorabea no wɔ kurow no mfinimfini.,59.3181,c697-499,en2tw,crowd674
+I'd like to pay later.,Mepɛ sɛ metua akyire,Mepɛ sɛ metua ka akyiri yi.,74.9856,c697-500,en2tw,crowd674
+Are you looking for someone?,Worehwehwɛ obi anaa?,So worehwehwɛ obi?,63.3783,c697-501,en2tw,crowd674
+You have a message.,Woanya nkratoɔ,Wowɔ nkrasɛm bi.,18.9132,c697-502,en2tw,crowd674
+Did you remember to turn off the gas?,Wokae sɛ wobedum gya no?,So woakae sɛ wobɛtew gas no?,38.0187,c697-503,en2tw,crowd674
+It has some bearing on this problem.,ɛwɔ nsunsuansoɔ wo asɛm yi ho,Ɛwɔ nea ɛfa ɔhaw yi ho.,15.8406,c697-504,en2tw,crowd674
+Kwabena has many powerful friends.,Kwabena wɔ nnamfoɔ akukudam bebree,Kwabena wɔ nnamfo a wɔwɔ tumi pii.,48.1625,c697-505,en2tw,crowd674
+My father isn't at home.,Me papa nni fie,Me papa nni fie.,97.8761,c697-506,en2tw,crowd674
+Kwabena had a drug problem.,Kwabena nom nnuru bɔne,Na Kwabena nom nnubɔne.,75.6755,c697-507,en2tw,crowd674
+I have a good mind to study abroad.,Menyaa adwene pa sɛ mesua ade wɔ aburokyire,Mewɔ adwene pa sɛ mesua ade wɔ amannɔne.,58.9513,c697-508,en2tw,crowd674
+Is there something you'd like to tell Kwabena?,Wowɔ biribi kakyerɛ Kwabena?,So biribi wɔ hɔ a wopɛ sɛ woka kyerɛ Kwabena?,66.6079,c697-509,en2tw,crowd674
+Would you like to go out with me tonight?,Wobɛpɛ sɛ wo ne me bɛpue anadwo yi?,Wopɛ sɛ wo ne me kɔ apontow ase anadwo yi?,58.3245,c697-510,en2tw,crowd674
+Kofi often helps me with my homework.,Kofi taa boa me ma meyɛ me sukuu dwumadie,Kofi taa boa me ma meyɛ m'asɛde.,58.663,c697-511,en2tw,crowd674
+I prefer working alone.,Me nko ara meyɛ adwuma a me pɛ,M'ani gye ho sɛ mɛyɛ adwuma nkutoo.,31.1081,c697-512,en2tw,crowd674
+It wasn't Kofi who lit the campfire.,Ɛnyɛ Kofi na ɔsɔɔ egya a yɛtoɔ no,Ɛnyɛ Kofi na osii gya no.,40.7784,c697-513,en2tw,crowd674
+I'm trying to help you become a better person.,Merebɔ me ho mmɔden sɛ mɛboa wo ama woayɛ onipa papa.,Merebɔ mmɔden sɛ mɛboa wo ma woayɛ onipa pa.,74.573,c697-514,en2tw,crowd674
+Wouldn't it be better if I went with you?,Me ne wokɔ mmom a sɛ ɛyɛ?,So ɛrenyɛ papa sɛ me ne wo bɛkɔ?,26.7769,c697-515,en2tw,crowd674
+We've got less than three minutes.,Yenni sima mmiɛnsa mpo.,Yennya simma abiɛsa biara.,23.4243,c697-516,en2tw,crowd674
+I don't think Kofi likes it.,Mennyenni sɛ Kofi pɛ,Minnye nni sɛ Kofi ani gye ho.,67.4699,c697-517,en2tw,crowd674
+Kofi goes to Boston every once in a while.,Ɛwɔ mu a Kofi kɔ Boston,Kofi kɔ Boston bere ne bere mu.,58.3955,c697-518,en2tw,crowd674
+Dozens of letters are awaiting you.,Nkrataa bebree retwɛn wo.,Krataa pii retwɛn wo.,46.8459,c697-519,en2tw,crowd674
+I invited my friends over for coffee.,Metoo mensa frɛɛ me nnamfo sɛ wɔmɛnom kɔfe,Mefrɛɛ me nnamfonom baa hɔ sɛ yɛmmɛnom kɔfe.,53.9133,c697-520,en2tw,crowd674
+The pain is getting worse.,ɛyaw no ano ayɛ den,Ɛyaw no reyɛ kɛse.,24.0915,c697-521,en2tw,crowd674
+The government has taken measures to promote domestic industry.,Aban no atoto akwan a ɔdeb3pagya timanmufo nnwuma,Aban no afa akwan bi so de ahyɛ ɔman mu mfiridwuma den.,32.0566,c697-522,en2tw,crowd674
+I'm in the attic.,Mewɔ dan ketewa no a ewɔ efisuro mu hɔ.,Mewɔ abansoro dan no so.,15.9889,c697-523,en2tw,crowd674
+The air is damp.,Mframa no mu yɛ nyunu,Mframa no yɛ nwini.,44.7661,c697-524,en2tw,crowd674
+Kofi said his dictionary was in his bag.,Kofi kaa sɛ ne dictionary no wɔ ne kotokuo no mu,Kofi kae sɛ ne nsɛm asekyerɛ nhoma no wɔ ne bag mu.,29.6709,c697-525,en2tw,crowd674
+I had fun talking to Ama.,M'ani gyee mmere a na me ne Ama rekasa no,Me ne Ama bɔɔ nkɔmmɔ ma m'ani gyei.,32.1047,c697-526,en2tw,crowd674
+I can't make a decision on my own.,Me nko ara mentumi nfa adwene,Mintumi nsi gyinae m'ankasa.,23.2094,c697-527,en2tw,crowd674
+I don't remember being given a choice.,Menkae sɛ yɛmaa me saa akwan yi,Minnye nni sɛ wɔmaa me kwan sɛ mɛpaw.,25.9168,c697-528,en2tw,crowd674
+How's the apple?,Na apple no te sɛn?,Te apɔwmudua no sɛn?,20.4415,c697-529,en2tw,crowd674
+Are you going to study French?,Worekɔ akɔsua French?,So wobɛsua Franse kasa?,20.1885,c697-530,en2tw,crowd674
+The people upstairs come home late at night.,Nkurɔfoɔ a wɔte sorohɔ no ba fie anadwo dasuom,Nnipa a wɔwɔ soro no san ba fie anadwo.,35.4082,c697-531,en2tw,crowd674
+Ama likes to play soccer.,Ama pɛ bɔɔlobɔ pa ara.,Ama ani gye bɔɔlbɔ ho.,22.21,c697-532,en2tw,crowd674
+Haven't you returned those books yet?,Wonnya mfaa nwoma no nkɔe?,So wunnya mmaa saa nhoma no bio?,30.0907,c697-533,en2tw,crowd674
+Ama died from a drug overdose.,Nnuru bɔne mmoroso na ekum Ama,"Ɛduruu baabi no, Ama nyaa nnubɔne bebree ma owui.",22.5505,c697-534,en2tw,crowd674
+I read a lot.,Mepɛ akenkan,Mekenkan nhoma pii.,40.9877,c697-535,en2tw,crowd674
+Please call an ambulance.,Mepa wokyɛw frɛ ayaresabea hyɛn.,"Mesrɛ wo, frɛ ambulansi.",16.0173,c697-536,en2tw,crowd674
+Ama is productive.,Ama tumi yɛ adwuma pii wɔ mmere tiawa mu.,Ama yɛ adwuma yiye.,25.7172,c697-537,en2tw,crowd674
+We're taking off.,Yɛrekɔ ara nono,Yebefi hɔ.,4.0984,c697-538,en2tw,crowd674
+How young do you think Ama is?,Wofiri sɛ Ama adi mfie sɛn?,"Wohwɛ a, mfe ahe na Ama adi?",24.9588,c697-539,en2tw,crowd674
+Ama has been playing the violin for more than thirty years.,Ama abɔ violin senkuo bɛboro mfie aduasa,Ama de abɔ violin bɛboro mfe aduasa.,56.5576,c697-540,en2tw,crowd674
+Not everyone is happy about this.,ɛnyɛ obiara na n'ani agye wɔ wei ho,Ɛnyɛ obiara na n'ani gye eyi ho.,61.6049,c697-541,en2tw,crowd674
+The sun is sinking below the horizon.,Awia no rekɔtɔ,Owia no retɔ fam.,47.9006,c697-542,en2tw,crowd674
+They captured Ama.,Wɔkyeree Ama,Wɔkyeree Ama.,97.6149,c697-543,en2tw,crowd674
+He has many acquaintances but few friends.,Nnipa dodow nim no nanso onni nnamfo pii.,Ɔwɔ nnipa pii a onim wɔn nanso n'adamfo kakraa bi.,30.4794,c697-544,en2tw,crowd674
+I'd leave.,Mɛkɔ,Anka mɛkɔ.,36.0854,c697-545,en2tw,crowd674
+That's the least of your problems.,W'amaneɛ mu ketewa koraa nono.,Ɛno ne wo haw a ɛsen biara.,14.8914,c697-546,en2tw,crowd674
+Her sister lives in Scotland.,Ne nuabaa te Scotland.,Ne nuabea no te Scotland.,70.5254,c697-547,en2tw,crowd674
+What they did was wrong.,Nea ɔmo yɛɛe no nyɛ,Nea wɔyɛe no yɛ bɔne.,28.5658,c697-548,en2tw,crowd674
+Maybe I should have spoken with Ama.,ɛbia na ɛwɔ sɛ me ne Ama kasa,Ebia anka ɛsɛ sɛ me ne Ama kasa.,60.9488,c697-549,en2tw,crowd674
+I lent her my camera.,Mede me camera no fɛɛm no,Mede me camera no maa no sɛ ɔmfa nnye n'ani.,60.1974,c697-550,en2tw,crowd674
+I hope everybody will agree.,Mewɔ awerɛhyɛmu sɛ obiara bɛgye ato mu,Migye di sɛ mo nyinaa begye atom.,23.6038,c697-551,en2tw,crowd674
+I'll have my revenge.,Menya m'awerɛtɔ,Mɛtɔ me ho were.,18.9028,c697-552,en2tw,crowd674
+I have to be home for dinner.,ɛsɛ sɛ mekɔ fie kɔdi anwummere aduane,Ɛsɛ sɛ meba fie adidi.,22.1371,c697-553,en2tw,crowd674
+War affects us all.,Ɔsa haw y3n nyinaa,Ɔko ka yɛn nyinaa.,38.0986,c697-554,en2tw,crowd674
+Abena lost most of his belongings in the fire.,Abena hweree n'ahodeɛ bebree wɔ gya no mu,Abena hweree ne nneɛma dodow no ara wɔ ogya no mu.,48.1066,c697-555,en2tw,crowd674
+You're one of the people in this picture.,Wo yɛ ɔmo a wɔwɔ mfoni yi mu baako,Woyɛ nnipa a wɔwɔ mfonini yi mu biako.,57.8443,c697-556,en2tw,crowd674
+They had to start from scratch.,Na ɛwɔ sɛ wɔsan hyɛ ase firi mfitiase,Na ɛsɛ sɛ wofi ase fi mfiase.,29.0305,c697-557,en2tw,crowd674
+They had to start from scratch.,Na ɛsɛ sɛ wɔhyɛ ase firi mfitiase,Na ɛsɛ sɛ wofi ase fi mfiase.,45.4978,c697-558,en2tw,crowd674
+We overlooked Abena's name when we sent out invitations.,Yɛani paa Abena so mmere a na yɛrekyɛkyɛ nsatoɔ no,Yɛamfa Abena din anni dwuma bere a na yɛresoma nsato nkrataa no.,41.4832,c697-559,en2tw,crowd674
+Abena promised to come home early tonight.,Abena hyɛɛ me bɔ sɛ ɔbɛba fie ntɛm anwumere yi,Abena hyɛɛ bɔ sɛ ɔbɛba fie ntɛm anadwo yi.,66.397,c697-560,en2tw,crowd674
+Did you want to see me?,Na wopɛ sɛ wohunu me anaa?,So na wopɛ sɛ wuhu me?,41.4131,c697-561,en2tw,crowd674
+Don't say it in a roundabout way.,"Nnante nnante asɛm no ho, ka no pɛpɛɛpɛ",Nka no ɔkwan a ɛmfata so.,13.7969,c697-562,en2tw,crowd674
+Better a live coward than a dead hero.,Ͻkwatweakwa/ohufo a ɔwɔ nkwa ho hia sen ɔkokorodufo a watɔ,Ɛkyɛn sɛ wobɛyɛ ohufo a ɔte ase sen sɛ wobɛyɛ ɔkannifo a wawu.,23.274,c697-563,en2tw,crowd674
+He stood up and took a deep breath.,Ͻsɔre homei,Ogyinaa hɔ na ɔhomee ne mu denneennen.,16.0114,c697-564,en2tw,crowd674
+"I have 1,500 herd of cattle.",Mewͻ anantwi apem ahanum,"Mewɔ anantwi 1,500.",29.8474,c697-565,en2tw,crowd674
+I bet Abena was surprised.,Megyedi sɛ Abena yam hyew no,Migye di sɛ Abena ho dwiriw no.,50.9147,c697-566,en2tw,crowd674
+It's my turn to wash the dishes.,Aduru me so sɛ metwitwi nkukuw no mu,Ɛyɛ me bere sɛ mɛhohoro nneɛma.,10.738,c697-567,en2tw,crowd674
+There was blood all over the floor.,Na mogya asane afa fam hɔ nyinaa,Ná mogya wɔ fam hɔ baabiara.,25.4538,c697-568,en2tw,crowd674
+I'm here to learn French.,Mewɔ ha sɛ merebesua French,Mebaa ha sɛ merebesua Franse kasa.,60.8156,c697-569,en2tw,crowd674
+I cannot praise you enough.,Mentumi nnyae wo nsammranebɔ,Merentumi nkamfo wo yiye.,28.3444,c697-570,en2tw,crowd674
+"First come, first served.",Agoru bɛsɔ a efiri anɔpa,"Nea odi kan ba no, ɔno na odi kan ba.",8.5251,c697-571,en2tw,crowd674
+The boy tried to be a man and not cry.,Abaamuwaa no bɔɔ ne ho mmɔden sɛ ɔrensu,Abarimaa no bɔɔ mmɔden sɛ ɔbɛyɛ ɔbarima na wansu.,43.6647,c697-572,en2tw,crowd674
+I never give up.,Memma me nsa so dabiara da.,Memmue me ho da.,18.9615,c697-573,en2tw,crowd674
+Kwame missed his wife and their children.,Kwame fee ne yere ne ne mma no.,Ná Kwame ani agyina ne yere ne ne mma.,58.4674,c697-574,en2tw,crowd674
+I had rented it the day before.,Na mahae no nnera deda.,Ná makɔfa no da a edi kan no.,18.1315,c697-575,en2tw,crowd674
+Do you want to stop Kwame?,Wopɛ sɛ wotumi ma Kwame gyae nea reyɛ no?,So wopɛ sɛ wosiw Kwame kwan?,26.6175,c697-576,en2tw,crowd674
+How old is this piano?,Piano senkuo no adi mfie sɛn?,Mfe ahe na piano yi adi?,17.1803,c697-577,en2tw,crowd674
+I'm practically already an adult.,Manyini awie ara nen,Meyɛ ɔpanyin dedaw.,22.0086,c697-578,en2tw,crowd674
+I'm content with my job.,M'ani gye m'adwuma no ho.,M'ani gye m'adwuma ho.,79.3813,c697-579,en2tw,crowd674
+He had to stay in bed.,Na ɛsɛ sɛ ɔka mpa mu.,Ná ɛsɛ sɛ ɔda mpa so.,37.9529,c697-580,en2tw,crowd674
+That's what I thought you said.,Medwen sɛ saa na wokae,Saa na misusuw sɛ woaka.,19.7316,c697-581,en2tw,crowd674
+Play another song for us.,Bɔ nnwom foforow ma yɛn,To dwom foforo ma yɛn.,53.5948,c697-582,en2tw,crowd674
+What is it called?,Yɛfrɛ no sɛn?,Wɔfrɛ no dɛn?,36.0762,c697-583,en2tw,crowd674
+It seems that Kwame might win.,Asɛ Kwame bedi nkunim.,Ɛte sɛ nea Kwame betumi adi nkonim.,43.6032,c697-584,en2tw,crowd674
+Kwame persuaded Adwoa to help John.,Kwame ne Adwoa kasae ma ɔgye toomu sɛ ɔbɛboa John.,Kwame tuu Adwoa fo sɛ ɔmmoa John.,31.279,c697-585,en2tw,crowd674
+Kwame comes to school by bus and train.,Kwame fa ɛhyɛn ne keteke na ɛba sukuu.,Kwame de bɔs ne keteke na ɛkɔ sukuu.,51.2228,c697-586,en2tw,crowd674
+We should be fine.,Yɛn ho bɛyɛ,Ɛbɛyɛ sɛ yɛn ho bɛtɔ yɛn.,49.9012,c697-587,en2tw,crowd674
+Kwame and Adwoa were good friends.,Na Kwame ne Adwoa yɛ nnamfo pa ara.,Na Kwame ne Adwoa yɛ nnamfo pa.,87.5213,c697-588,en2tw,crowd674
+What's it going to take to persuade you?,Deɛn na ɛbɛma woagye ato mu?,Dɛn na ɛbɛhwehwɛ na ama wɔatumi agye wo adi?,37.7896,c697-589,en2tw,crowd674
+Say it in French.,Ka wɔ French kasa mu.,Ka no wɔ Franse kasa mu.,44.3139,c697-590,en2tw,crowd674
+"Kwame, this is my cousin.","Kwame, me nua ni.","Kwame, oyi ne me wɔfa.",34.9999,c697-591,en2tw,crowd674
+They set the time and place of the wedding.,Wɔahyɛ mmere ne faako a wɔbɛgye aware no.,Wɔhyehyɛ bere ne baabi a wobedi ayeforo no.,22.7813,c697-592,en2tw,crowd674
+Someone rang the doorbell.,Obi miaa pono no abɛn so,Obi bobɔɔ pon no so.,18.6494,c697-593,en2tw,crowd674
+Everyone knew that.,Na obiara nim.,Ná obiara nim saa.,67.2774,c697-594,en2tw,crowd674
+Why do you keep giving him money?,Adɛn na wokɔ so ma no sika?,Dɛn nti na wokɔ so ma no sika?,80.5786,c697-595,en2tw,crowd674
+Kwame's clothes are out of fashion.,Kwame ntaade no atwamu.,Kwame ntade no asa.,53.2094,c697-596,en2tw,crowd674
+It all makes sense now.,Afei na mate ase yiye.,Afei na ne nyinaa aba mu.,29.3513,c697-597,en2tw,crowd674
+They got married on Christmas Eve.,Wɔwaree anwumere a edi bronya da anim no.,Wɔwaree wɔ Buronya Anwummere.,33.9741,c697-598,en2tw,crowd674
+I thought you'd stopped dating Kwame.,Na medwene sɛ wo ne Kwame nni hɔ biom.,Ná misusuw sɛ woagyae Kwame a wo ne no nam no.,28.2921,c697-599,en2tw,crowd674
+She has a habit of biting her nails.,Ɛyaa ɔkeka ne mmɔwerew.,Ɔtaa bɔ ne nsateaa.,8.776,c697-600,en2tw,crowd674
+Kwame would never hurt you.,Kwame remma wunni yaw da.,Kwame renyɛ wo hwee da.,32.4431,c697-601,en2tw,crowd674
+The baby started to cry.,Abofra no hyɛɛ ase sui.,Abofra no fii ase sui.,59.7984,c697-602,en2tw,crowd674
+Kwame was lying on the bed.,Kwame daa mpa no so.,Na Kwame da mpa no so.,78.381,c697-603,en2tw,crowd674
+Go with these men.,Ɛne mmerante yi nkɔ,Wo ne mmarima yi nkɔ.,30.015,c697-604,en2tw,crowd674
+A fish leaped out of the water.,Mpataa bi yii ne ti firii nsu no mu.,Apataa bi huruw fii nsu no mu.,49.7157,c697-605,en2tw,crowd674
+"I spent 3,000 yen on a new CD.",Mebɔɔ ka apem aha miɛnsa wɔ CD yi ho.,"Mede yen 3,000 tɔ CD foforo.",9.1288,c697-606,en2tw,crowd674
+Kwame is coming over this evening.,Kwame bɛba ha anwumere yi.,Kwame reba anwummere yi.,54.0573,c697-607,en2tw,crowd674
+Did you ever hear the like of it?,Wate bi da?,So woate biribi a ɛte saa pɛn?,26.6724,c697-608,en2tw,crowd674
+Adwoa and Pokua value their privacy.,Adwoa ne Pokua pɛ wɔn tirimuka,Adwoa ne Pokua ani gye wɔn kokoam nsɛm ho.,45.7345,c697-609,en2tw,crowd674
+I remember seeing him once.,Mekae sɛ mɛhunu no da,Mekae sɛ mihuu no pɛn.,47.5162,c697-610,en2tw,crowd674
+We came to the conclusion that we should support the movement.,Yɛbɛtee ase sɛ ɛsɛ sɛ yɛboa dwumadie no.,Yedii nkontaabu sɛ ɛsɛ sɛ yɛboa saa kuw no.,40.1062,c697-611,en2tw,crowd674
+There are large houses along the street.,Mfie akɛse wɔ kwan no ho,Adan akɛse wɔ abɔnten no ho.,41.4533,c697-612,en2tw,crowd674
+He has a Picasso.,Ͻwɔ Picasso,Ɔwɔ Picasso bi.,79.3691,c697-613,en2tw,crowd674
+Pokua is still looking for Adwoa.,Pokua gu so rehwehwɛ Abena,Pokua da so rehwehwɛ Adwoa.,55.4907,c697-614,en2tw,crowd674
+Pokua looked toward Adwoa.,Pokua hwɛɛ Abena anim,Pokua hwɛɛ Adwoa.,50.6308,c697-615,en2tw,crowd674
+She lives in Yokohama.,Ͻte Yokohama,Ɔte Yokohama.,85.6445,c697-616,en2tw,crowd674
+Choose between these two.,Yi nneɛma abien yi mu baako,Paw abien yi mu biako.,46.0523,c697-617,en2tw,crowd674
+That isn't a good reason.,Botae no ntɔ asom.,Ɛno nyɛ biribi pa biara.,9.663,c697-618,en2tw,crowd674
+Pokua must consider carefully whether he really wants a divorce or not.,Ɛsɛ sɛ Pokua dwene awaregyae no ho yiye,Ɛsɛ sɛ Pokua susuw ho yiye sɛ ɔpɛ awaregyae ampa anaasɛ ɔmpɛ.,53.632,c697-619,en2tw,crowd674
+We want our money back.,Fa yɛn sika ma yɛn biom.,Yɛpɛ yɛn sika no san.,31.6046,c697-620,en2tw,crowd674
+Is everything you own in that chest?,Wo nneɛma nyinaa wɔ saa adaka no mu?,So nea wowɔ nyinaa wɔ adaka no mu?,52.6995,c697-621,en2tw,crowd674
+"In the future, try to get to the office on time.","Efiri nnɛ rekɔ, ɛyaa bɔ mmɔden sɛ wobɛba adwuma ntɛm","Daakye no, bɔ mmɔden sɛ wobɛkɔ adwuma bere mu.",43.6621,c697-622,en2tw,crowd674
+Pokua didn't mean to offend Adwoa.,Na ɛnyɛ Pokua adwene sɛ ɔbɛfom Adwoa,Ná Pokua mpɛ sɛ obu Adwoa animtiaa.,24.3494,c697-623,en2tw,crowd674
+I'm afraid it's not going to be that easy.,Mennyenni sɛ ɛbɛyɛ mmerɛ saa.,Misuro sɛ ɛrenyɛ mmerɛw saa.,35.6587,c697-624,en2tw,crowd674
+This knife is dull.,Sekan n'ano nyɛ nam.,Saa peaw yi ano yɛ den.,14.8418,c697-625,en2tw,crowd674
+"May I have the check, please?",Mepa wo kyɛw metumi anya me bo,"Mesrɛ wo, metumi anya sika no?",41.8174,c697-626,en2tw,crowd674
+Pokua did it very carefully.,Pokua too ne boase yiye na ɔyɛe,Pokua de ahwɛyiye yɛɛ saa.,23.53,c697-627,en2tw,crowd674
+Pokua is going to survive.,Pokuaa ho bɛtɔ no/befiri mu,Pokua bɛkɔ so atra ase.,19.6043,c697-628,en2tw,crowd674
+Pokua is getting married Pokuaorrow.,Pokuaa reware kyena,Pokua rebɛware Pokua ɔkyena.,44.2111,c697-629,en2tw,crowd674
+Yaw said he was too tired to dance.,Yaw kaa sɛ wabrɛ dodo nti ɔrentumi nsa,Yaw kae sɛ wabrɛ dodo sɛ ɔbɛbɔ asaw.,42.3975,c697-630,en2tw,crowd674
+Yaw is disturbing Adwoa.,Yaw reha Adwoa,Yaw rehaw Adwoa.,66.6584,c697-631,en2tw,crowd674
+Yaw is an adult.,Yaw yɛ panyin,Yaw yɛ ɔpanyin.,62.2095,c697-632,en2tw,crowd674
+That's quite a problem.,Ɛyɛ ɔhaw kakra,Ɛno yɛ ɔhaw kɛse.,45.0942,c697-633,en2tw,crowd674
+I've told you not to call me Yaw.,Maka makyerɛ wo sɛ mfrɛ me Yaw,Maka akyerɛ wo sɛ mfrɛ me Yaw.,83.8563,c697-634,en2tw,crowd674
+I don't expect you to reply.,Mannwene sɛ wobɛma me mmuae,Mempɛ sɛ wubebua.,12.6944,c697-635,en2tw,crowd674
+Where's your key?,Wo safoa wɔ he?,Ɛhe na wo nsa ano ahyɛnsode wɔ?,17.5449,c697-636,en2tw,crowd674
+We stayed at a cheap hotel.,Yɛtraa ahɔhodan bi a ne bo nyɛ den mu.,Yɛtenaa hotɛl bi a ne bo nyɛ den mu.,58.241,c697-637,en2tw,crowd674
+Could you bring me a blanket?,Wobetumi abrɛ me kuntu?,Wubetumi de mpaboa abrɛ me?,40.4526,c697-638,en2tw,crowd674
+Yaw can barely breathe.,Yaw home nsisi so yiye,Yaw ntumi nhow n'ahome.,17.9784,c697-639,en2tw,crowd674
+I want those back when you're done.,Wowie a fabrɛ me,"Sɛ wuwie a, ma wɔnsan mma me.",17.6093,c697-640,en2tw,crowd674
+Yaw is merely stating the obvious.,Yaw reka asem no sɛnea ɛte pɛpɛɛpɛ/ada adi,Yaw reka nea ɛda adi pefee no ho asɛm kɛkɛ.,32.8537,c697-641,en2tw,crowd674
+I don't know what happened to Yaw.,Deɛn na ɛyɛɛ/ɛtoo Yaw?,Minnim nea ɛbaa Yaw so.,12.5788,c697-642,en2tw,crowd674
+We went to the museum.,Yɛkɔɔ tete nneɛma akorae hɔ.,Yɛkɔɔ tete akorae.,49.8901,c697-643,en2tw,crowd674
+Do you want to look into it?,Wopɛ sɛ wohwehwɛ asɛm no mu ?,Wopɛ sɛ wohwehwɛ mu?,64.8139,c697-644,en2tw,crowd674
+I'm not taking any chances.,Mɛyɛ birbiara/ Memma m'ani mpa biribiara a ehia so.,Mempɛ sɛ mede me ho bɛto asiane biara mu.,17.7933,c697-645,en2tw,crowd674
+Tell Yaw to wait a moment.,Ka kyerɛ Yaw sɛ ɔntwɛn,Ka kyerɛ Yaw sɛ ɔntwɛn kakra.,92.7552,c697-646,en2tw,crowd674
+You can't do this.,Wontumi nyɛ sei/yei,Wuntumi nyɛ eyi.,42.7021,c697-647,en2tw,crowd674
+I'm being fired because I've been late to work a lot.,Wɔreyi m'adi firi sɛ na mentae mma adwuma ntɛm,Wɔapam me esiane sɛ na metaa ba adwuma akyi nti.,32.1303,c697-648,en2tw,crowd674
+I think what you need now is to eat something.,Medwene sɛ nea ɛsɛ sɛ woyɛ seesei nesɛ wudi biribi,Misusuw sɛ nea ehia wo seesei ne sɛ wubedi biribi.,49.0373,c697-649,en2tw,crowd674
+She died at the age of 54.,Owui no na wadi mfie aduonum nnan,Owui bere a na wadi mfe 54.,32.5604,c697-650,en2tw,crowd674
+We can handle that.,Yebetumi ayɛ,Yebetumi asiesie yɛn ho.,64.9856,c697-651,en2tw,crowd674
+My head still hurts.,Meti gu so yɛ me yaw,Me ti da so yɛ me yaw.,62.0691,c697-652,en2tw,crowd674
+I'm in the same boat.,Saa haw no bi ara na mewɔ mu/ Saa asɛm no bi ara na m'ani tua,Mewɔ ɔkorow koro no ara mu.,9.0116,c697-653,en2tw,crowd674
+Yaw showed her the letter from Santa Claus.,Yaw de krataa a efi Santa Claus no kyerɛɛ me,Yaw de krataa a efi Santa Claus hɔ kyerɛɛ no.,80.6148,c697-654,en2tw,crowd674
+We're pretty proud of ourselves.,Yɛbɔ yɛn ho sonkahyire,Yɛde yɛn ho hoahoa yɛn ho.,22.5917,c697-655,en2tw,crowd674
+It was pure chaos.,Na ɛyɛ basabasayɛ nko ara,Ná ɛyɛ basabasayɛ ankasa.,61.3209,c697-656,en2tw,crowd674
+He is known to all the people in the town.,Obiara nim no wɔ kurom hɔ,Nnipa a wɔwɔ kurow no mu nyinaa nim no.,38.8644,c697-657,en2tw,crowd674
+I didn't ask Yaw to go there.,Manka ankyerɛ Yaw sɛ ɔnkɔ hɔ,Memmisaa Yaw sɛ ɔnkɔ hɔ.,46.0426,c697-658,en2tw,crowd674
+Yaw is an evil man.,Yaw yɛ nipa bɔne ni/ Yaw tirim wɔ sum.,Yaw yɛ onipa bɔne.,32.4642,c697-659,en2tw,crowd674
+Jealousy was the motive for the murder.,Anibere ne botae a na ɛtaa okum n'akyi.,Ahoɔyaw na ɛkaa no ma okum no.,21.6492,c697-660,en2tw,crowd674
+The plants must have died because no one watered them.,Ɛbɛyɛ sɛ afifide no wuwui efisɛ obiara amma so nsu.,Ɛbɛyɛ sɛ afifide no wuwui esiane sɛ obiara amfa nsu annom wɔn nti.,69.1295,c697-661,en2tw,crowd674
+Yaw doesn't even remember what happened last night.,Yaw nkae nea esii nnera anadwo mpo,Yaw nkae nea esii anadwo a etwaam no mpo.,63.71,c697-662,en2tw,crowd674
+I'm sorry to have kept you waiting so long.,Fa kye me sɛ mama wakyɛre saa.,Mepa wo kyɛw sɛ mama wotwɛnee bere tenten saa.,32.1722,c697-663,en2tw,crowd674
+This coat fits you.,Ataade yi kɔ wo,Saa atade yi fata wo.,31.0007,c697-664,en2tw,crowd674
+Yaw is clueless.,Yaw nnim hwee,Yaw nnim ho hwee.,73.4291,c697-665,en2tw,crowd674
+He was listening to the music in his room.,Na ɔretie nnwom wɔ ne dan mu hɔ,Na ɔretie nnwom wɔ ne dan mu.,91.4946,c697-666,en2tw,crowd674
+Please tell me where the bus stop is.,Mepa wo kyɛw kyerɛ me baabi a wɔfa kai no,"Mesrɛ wo, kyerɛ me baabi a bɔs gyinabea no wɔ.",43.9107,c697-667,en2tw,crowd674
+Here is the book you are looking for.,Nwoma a na worehwehwɛ no nie,Nhoma a worehwehwɛ no ni.,69.6466,c697-668,en2tw,crowd674
+"I didn't want to go, but I needed to.","Na mempɛ sɛ mɛkɔ, nanso na ɛsɛ sɛ metumi kɔ","Ná mempɛ sɛ mekɔ, nanso na ɛsɛ sɛ mekɔ.",66.3212,c697-669,en2tw,crowd674
+There is no furniture left in the room.,Akongua biara nni dan no mu biom...,Biribiara nni dan no mu bio.,61.6895,c697-670,en2tw,crowd674
+Yaw will be back tomorrow.,Yaw bɛba kyena,Yaw bɛsan aba ɔkyena.,46.5553,c697-671,en2tw,crowd674
+These books are worth reading at least once.,"Anyɛ yiye koraa no, ɛfata sɛ yɛkenkan nhoma ahorow yi pɛnkoro.",Ehia sɛ yɛkenkan saa nhoma yi pɛnkoro.,42.7559,c697-672,en2tw,crowd674
+I'll go out after having dinner.,"Midi anwumere aduane wie a, mepue.","Mididi wie a, mɛkɔ.",22.045,c697-673,en2tw,crowd674
+How long's Yaw been sick?,Mmere sɛn ni na Yaw ayare?,Efi bere bɛn na Yaw yaree?,32.5969,c697-674,en2tw,crowd674
+Open your book to page 59.,Bue wo nwoma no kɔ kratafa a ɛtɔ so aduonum nkron.,Bue wo nhoma no mu kɔ kratafa 59.,36.7277,c697-675,en2tw,crowd674
+I'm sorry I'm late.,Fakyɛ me sɛ makyɛre,Mepa wo kyɛw sɛ mereyɛ akyi.,26.8866,c697-676,en2tw,crowd674
+I'd like to know your opinion.,Mepɛ sɛ mihunu w'adwenkyerɛ,Mepɛ sɛ mihu w'adwene.,62.4599,c697-677,en2tw,crowd674
+That's enough for today. I'm tired.,"Nea yɛbɛyɛ nnɛ ara no no, mabrɛ","Eyi ara dɔɔso ma nnɛ, mabrɛ.",26.4329,c697-678,en2tw,crowd674
+Yaw is well known as a singer.,Wɔnim Yaw yiye sɛ nnwomtoni,Wonim Yaw yiye sɛ odwontofo.,52.8699,c697-679,en2tw,crowd674
+What Yaw said is right.,Nea Yaw kae no yɛ ampa,Nea Yaw kae no yɛ nokware.,69.1728,c697-680,en2tw,crowd674
+Yaw has perfect teeth.,Yaw se yɛ fɛw,Yaw wɔ se pa.,17.6389,c697-681,en2tw,crowd674
+My grandchildren attend this school.,Me nananom ba sukuu wɔ ha.,Me mmanana kɔ sukuu yi bi.,29.2685,c697-682,en2tw,crowd674
+I always have eggs for breakfast.,Midi nkosua anɔpa biara,Mewe nkosua daa sɛ anwummere aduan.,24.9632,c697-683,en2tw,crowd674
+I doubt Yaw is really a doctor.,Mennye nni sɛ Yaw yɛ dɔketa,Migye di sɛ Yaw nyɛ oduruyɛfo ankasa.,25.0869,c697-684,en2tw,crowd674
+I hate my eyebrows.,Mikyi m'ani akyi nwii,M'ani nnye m'animho.,21.6793,c697-685,en2tw,crowd674
+Yaw recorded it.,Yaw kyerɛwee,Yaw kyerɛw too hɔ.,68.8746,c697-686,en2tw,crowd674
+It's too early to leave.,Mɛnkɔ mmeretiawa yi mu,Ansa na yɛbɛkɔ no yɛ ntɛm.,10.4494,c697-687,en2tw,crowd674
+Yaw earns three times more than me.,Yaw akatua yɛ mede mmɔho mmiensa,Yaw nya sika mmɔho abiɛsa sen me.,24.1534,c697-688,en2tw,crowd674
+I don't like traveling by air.,Mempɛ wiemhyɛn mu akwantu,Mempɛ sɛ mede wimhyɛn tu kwan.,38.8775,c697-689,en2tw,crowd674
+"There was something I needed to get at the supermarket, but I forgot to pick it up.",Na ɛsɛ sɛ metɔ ade/biribi wɔ sotɔɔ no mu nanso mewerefiie,"Na biribi wɔ hɔ a ɛsɛ sɛ mekɔtɔ wɔ sotɔɔ mu, nanso me werɛ fii sɛ megye.",54.3719,c697-690,en2tw,crowd674
+I wonder why she is so worried.,Misusuw nea enti a ɔreteetee saa no ho.,Ɛyɛ me nwanwa sɛ adɛn nti na odwen ho saa.,14.1598,c697-691,en2tw,crowd674
+I am of the opinion that necessity is the mother of invention.,M'adwenkyerɛ ne sɛ ohia ma adwendwen,Migye di sɛ ahwehwɛde ne adebɔ maame.,17.9403,c697-692,en2tw,crowd674
+My bag is too old. I must buy a new one.,"Mebɔtɔ no akyɛre dodo, ɛsɛ sɛ metɔ foforow",Me bag no ayɛ dedaw dodo. Ɛsɛ sɛ metɔ foforo.,48.5309,c697-693,en2tw,crowd674
+Who asked you?,Hwan na obisaa wo?,Hena na obisaa wo?,71.9064,c697-694,en2tw,crowd674
+Yaw lay awake almost all night thinking about Adwoa.,Yaw dwenee Adwoa ho anadwo no nyinaa a wanna,Yaw daa hatee anadwo nyinaa susuw Adwoa ho.,46.7144,c697-695,en2tw,crowd674
+You're just wasting your time.,Woresɛe wommere,Worensɛe wo bere.,39.7435,c697-696,en2tw,crowd674

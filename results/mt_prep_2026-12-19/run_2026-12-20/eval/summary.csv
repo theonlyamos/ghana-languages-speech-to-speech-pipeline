@@ -1,0 +1,17 @@
+model,direction,test_set,n,mean_chrf,seconds
+finetuned,en2tw,crowd674,674,46.53,13.5
+finetuned,en2tw,akuapem150,150,65.78,1.6
+finetuned,en2tw,flores_aka,1012,39.91,38.8
+finetuned,en2tw,flores_twi,1012,43.49,38.6
+finetuned,tw2en,crowd674,674,52.47,5.9
+finetuned,tw2en,akuapem150,150,62.95,1.6
+finetuned,tw2en,flores_aka,1012,47.06,32.2
+finetuned,tw2en,flores_twi,1012,48.69,25.9
+pretrained,en2tw,crowd674,674,43.52,19.0
+pretrained,en2tw,akuapem150,150,54.96,1.7
+pretrained,en2tw,flores_aka,1012,36.3,61.4
+pretrained,en2tw,flores_twi,1012,39.61,61.2
+pretrained,tw2en,crowd674,674,48.33,5.2
+pretrained,tw2en,akuapem150,150,58.02,1.5
+pretrained,tw2en,flores_aka,1012,45.15,39.6
+pretrained,tw2en,flores_twi,1012,46.76,27.0

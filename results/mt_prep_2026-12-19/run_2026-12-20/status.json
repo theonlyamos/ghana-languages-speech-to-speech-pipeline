@@ -1,0 +1,18 @@
+{
+ "step": 17370,
+ "total": 17370,
+ "cu_spent": 33.475,
+ "gpu": "NVIDIA A100-SXM4-80GB",
+ "val": [
+  [
+   17370,
+   {
+    "en2tw": 43.05,
+    "tw2en": 45.34
+   }
+  ]
+ ],
+ "time": "2026-12-20 10:17:11",
+ "finished": true,
+ "stop_reason": "done"
+}
