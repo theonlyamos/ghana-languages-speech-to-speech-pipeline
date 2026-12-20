@@ -66,7 +66,7 @@ python scripts/synth_pairs.py run --direction en2tw --out /content/synth/en2tw \
 ```
 
 The probe prints s/sentence, s/pair and projected CU per 10k pairs (and per 10k *kept* pairs) at
-A100 9.6 CU/h and L4 2.73 CU/h, plus the time per stage. Model loading is reported separately
+A100 13.1 CU/h (stage 2 measured on the 80 GB A100) and L4 2.73 CU/h, plus the time per stage. Model loading is reported separately
 and left out of the per-pair numbers. A probe only says something about the GPU it ran on.
 
 To pick the English voices, compare engines on throughput and round-trip CER first:

@@ -122,8 +122,8 @@ def test_pick_voices_is_stable_and_gender_aware():
 
 def test_project_cu_rates():
     p = S.project_cu(3.6)  # 10k pairs = 10 GPU hours
-    assert p == {"A100_cu_per_10k": 96.0, "L4_cu_per_10k": 27.3, "gpu_hours_per_10k": 10.0}
-    assert S.cu_rate_for("NVIDIA L4") == 2.73 and S.cu_rate_for("NVIDIA A100-SXM4-40GB") == 9.6
+    assert p == {"A100_cu_per_10k": 131.0, "L4_cu_per_10k": 27.3, "gpu_hours_per_10k": 10.0}
+    assert S.cu_rate_for("NVIDIA L4") == 2.73 and S.cu_rate_for("NVIDIA A100-SXM4-40GB") == 13.1
     assert S.cu_rate_for("cpu") == 0.0
 
 

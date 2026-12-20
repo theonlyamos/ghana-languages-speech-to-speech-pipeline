@@ -55,7 +55,7 @@ from phase0_checks import (  # noqa: E402
 )
 
 SCHEMA_VERSION = 1
-CU_RATES = {"A100": 9.6, "L4": 2.73}  # measured on Amos's account (plan artifact 219f6f26)
+CU_RATES = {"A100": 13.1, "L4": 2.73}  # measured on Amos's account (A100 80 GB billed ~13.1 in stage 2)
 ASR_SR = 16_000
 HERE = Path(__file__).resolve().parent
 EVAL_EXCLUDE = HERE / "synth_exclude" / "twi_tts_eval_220.tsv"
@@ -401,15 +401,18 @@ class CTCModel:
     """wav2vec2-style CTC model: greedy transcript and word-level forced alignment from one
     forward pass. MMS: pass adapter='aka' (Twi). A stage-1 fine-tune is a path (+ optional LoRA)."""
 
-    def __init__(self, path: str, device: str, adapter: str | None = None, lora: str | None = None):
+    def __init__(self, path: str, device: str, adapter: str | None = None, lora: str | None = None,
+                 adapter_dir: str | None = None):
         from transformers import AutoProcessor, Wav2Vec2ForCTC
         self.torch, self.device, dtype = torch_setup(device)
-        self.path, self.adapter = path, adapter
+        self.path, self.adapter, self.adapter_dir = path, adapter, adapter_dir
         self.processor = AutoProcessor.from_pretrained(path)
         kw = {"target_lang": adapter, "ignore_mismatched_sizes": True} if adapter else {}
         if adapter:
             self.processor.tokenizer.set_target_lang(adapter)
         model = from_pretrained(Wav2Vec2ForCTC, path, dtype, **kw)
+        if adapter_dir:
+            model = self._load_adapter_dir(model, adapter_dir, adapter)
         if lora:
             from peft import PeftModel
             model = PeftModel.from_pretrained(model, lora).merge_and_unload()
@@ -420,6 +423,35 @@ class CTCModel:
         self.delim = getattr(tok, "word_delimiter_token", "|")
         letters = [k for k in self.vocab if len(k) == 1 and k.isalpha()]
         self.upper = sum(k.isupper() for k in letters) > sum(k.islower() for k in letters)
+
+    def _load_adapter_dir(self, model, adapter_dir: str, lang: str | None):
+        """Stage-1 fine-tune from train_asr_mms.save_adapter: adapter.<lang>_ft.safetensors (adapter
+        layers + lm_head) and vocab.json {lang: {char: id}}, which may add letters to the stock vocab."""
+        import tempfile
+        from safetensors.torch import load_file
+        from transformers import Wav2Vec2CTCTokenizer
+        torch, d, lang = self.torch, Path(adapter_dir), lang or "aka"
+        files = sorted(d.glob("adapter.*_ft.safetensors"))
+        if not files:
+            raise SystemExit(f"{adapter_dir}: no adapter.*_ft.safetensors")
+        sd = load_file(str(files[0]))
+        vocab = json.loads((d / "vocab.json").read_text(encoding="utf-8"))
+        vocab = vocab.get(lang, vocab)
+        n = len(vocab)
+        if model.lm_head.out_features != n:
+            old = model.lm_head
+            model.lm_head = torch.nn.Linear(old.in_features, n).to(old.weight.dtype)
+            model.config.vocab_size = n
+        expected = set(model._get_adapters())
+        if set(sd) != expected:
+            raise SystemExit(f"{adapter_dir}: adapter keys do not match {self.path} "
+                             f"(missing {sorted(expected - set(sd))[:3]}, extra {sorted(set(sd) - expected)[:3]})")
+        model.load_state_dict(sd, strict=False)
+        tmp = Path(tempfile.mkdtemp(prefix="ctc_vocab_")) / "vocab.json"
+        tmp.write_text(json.dumps({lang: vocab}, ensure_ascii=False), encoding="utf-8")
+        self.processor.tokenizer = Wav2Vec2CTCTokenizer(str(tmp), target_lang=lang, word_delimiter_token="|")
+        log.info(f"[ctc] {self.path} + {files[0]} ({n} labels)")
+        return model
 
     def logprobs(self, wav16: np.ndarray) -> np.ndarray:
         torch = self.torch
@@ -443,7 +475,7 @@ class CTCModel:
         return {"model": self.name(), "words": wds, "coverage": round(cov, 3), "frame_sec": round(frame_sec, 5)}
 
     def name(self) -> str:
-        return self.path + (f"#{self.adapter}" if self.adapter else "")
+        return self.path + (f"#{self.adapter}" if self.adapter else "") + (f"+{self.adapter_dir}" if self.adapter_dir else "")
 
 
 class WhisperASR:
@@ -910,8 +942,9 @@ class Models:
     def ctc(self, lang):
         a = self.args
         if lang == "tw":
-            k = ("ctc", a.tw_ctc_model, a.tw_ctc_adapter, a.tw_ctc_lora)
-            return self.get(k, lambda: CTCModel(a.tw_ctc_model, a.device, a.tw_ctc_adapter or None, a.tw_ctc_lora))
+            k = ("ctc", a.tw_ctc_model, a.tw_ctc_adapter, a.tw_ctc_lora, a.tw_ctc_adapter_dir)
+            return self.get(k, lambda: CTCModel(a.tw_ctc_model, a.device, a.tw_ctc_adapter or None, a.tw_ctc_lora,
+                                                a.tw_ctc_adapter_dir))
         return self.get(("ctc", a.en_ctc_model), lambda: CTCModel(a.en_ctc_model, a.device))
 
     def asr(self):
@@ -1206,7 +1239,7 @@ def get_plan(args, d, out: Path, sync: DriveSync) -> dict:
 def run_config(args) -> dict:
     keys = ["direction", "source", "max_source_files", "mt_model", "bt_model", "src_code", "tgt_code", "num_beams", "tts", "voices",
             "voice_file", "ref_wav", "ref_text", "f5_ckpt", "f5_vocab", "nfe", "speed", "voices_per_item",
-            "match_gender", "en_ctc_model", "tw_ctc_model", "tw_ctc_adapter", "tw_ctc_lora", "asr_model", "kokoro_repo",
+            "match_gender", "en_ctc_model", "tw_ctc_model", "tw_ctc_adapter", "tw_ctc_lora", "tw_ctc_adapter_dir", "asr_model", "kokoro_repo",
             "mms_tts_model", "store_sr", "min_src_sec", "max_src_sec", "max_mt_len_ratio", "min_mt_latin"]
     return {k: getattr(args, k) for k in keys}
 
@@ -1478,6 +1511,8 @@ def build_parser() -> argparse.ArgumentParser:
         g.add_argument("--tw-ctc-model", default=DEFAULTS["tw_ctc"], help="MMS or the stage-1 fine-tune path")
         g.add_argument("--tw-ctc-adapter", default=DEFAULTS["tw_ctc_adapter"], help="MMS adapter ('' for none)")
         g.add_argument("--tw-ctc-lora", help="PEFT LoRA folder merged into --tw-ctc-model")
+        g.add_argument("--tw-ctc-adapter-dir",
+                       help="stage-1 fine-tuned MMS adapter folder (adapter.aka_ft.safetensors + vocab.json)")
         g.add_argument("--asr-model", help="Whisper-style ASR for the target-side CER (default: target CTC model)")
         g = sp.add_argument_group("filters (all metrics are stored; `export` can re-apply new cutoffs)")
         g.add_argument("--max-cer", type=float, help="target ASR round-trip CER (default 0.10 en / 0.20 tw)")
@@ -1499,7 +1534,7 @@ def build_parser() -> argparse.ArgumentParser:
         g.add_argument("--max-shards", type=int, default=0)
         g.add_argument("--deadline-min", type=float, default=0, help="start no shard that would end after this")
         g.add_argument("--cu-cap", type=float, default=0, help="stop before the session passes this many CU")
-        g.add_argument("--cu-rate", type=float, help="CU/h override (default: A100 9.6, L4 2.73, else 0)")
+        g.add_argument("--cu-rate", type=float, help="CU/h override (default: A100 13.1, L4 2.73, else 0)")
         g.add_argument("--probe", type=int, default=0, help="time N items into <out>/probe-N, no shards")
         g.add_argument("--low-mem", action="store_true", help="free each model after its stage (CPU smoke)")
 
