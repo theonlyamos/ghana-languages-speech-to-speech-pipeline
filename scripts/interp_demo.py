@@ -2,7 +2,7 @@
 with per-stage timing and the intermediate text shown in a Gradio app.
 
   tw2en  Twi speech -> MMS-1B-all + stage-1 aka adapter -> NLLB aka_Latn->eng_Latn -> Kokoro
-  en2tw  English speech -> English ASR (Whisper-small / wav2vec2) -> NLLB eng_Latn->aka_Latn
+  en2tw  English speech -> English ASR (Whisper-large-v3-turbo / wav2vec2) -> NLLB eng_Latn->aka_Latn
          -> Twi voice: F5 Twi (provisional) or MMS-TTS aka (fallback)
 
 Model loading reuses scripts/train_asr_mms.py (MMS adapter) and scripts/synth_pairs.py
@@ -33,6 +33,7 @@ import argparse
 import json
 import logging
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -50,12 +51,21 @@ log = logging.getLogger("interp")
 LOG_FORMAT = "%(asctime)s %(levelname)s %(message)s"
 
 ASR_SR = 16_000
+CONTENT_ROOT = "/content"
+DRIVE_ROOT = "/content/drive"
+DEFAULT_STAGE_DIR = "/content/interp_cache"
 DRIVE = os.environ.get("INTERP_DRIVE", "/content/drive/MyDrive")
 LANG_CODES = {"tw": "aka_Latn", "en": "eng_Latn"}
 LANG_NAMES = {"tw": "Twi", "en": "English"}
 DIRECTIONS = {"tw2en": ("tw", "en"), "en2tw": ("en", "tw")}
-TWI_VOICE_NOTE = ("Twi voice is provisional: the voice retrain (plan stage 3) is undecided, and the current "
-                  "F5 Twi voice is known to be flat/wrong-toned.")
+WARMUP_TEXT = {"tw": "Akwaaba paa", "en": "Good morning"}
+TWI_VOICE_NOTES = {
+    "f5": ("Twi voice is provisional (F5 v2): preferred over MMS by ear while the stage 3 "
+           "tone retrain is pending."),
+    "mms": ("Twi voice is provisional (MMS-TTS): fast provisional MMS Twi voice, lower tone "
+            "fidelity than F5 while the stage 3 tone retrain is pending."),
+}
+TWI_VOICE_NOTE = TWI_VOICE_NOTES["f5"]
 
 # name -> (default, help). Each is a --flag (dashes) and an INTERP_<NAME> env var.
 OPTIONS = {
@@ -63,9 +73,11 @@ OPTIONS = {
     "tw_asr_model": ("facebook/mms-1b-all", "MMS base model (hub id or dir)"),
     "tw_asr_adapter": (f"{DRIVE}/ghana_asr/aka_v1/best_adapter",
                        "stage-1 adapter dir (adapter.aka_ft.safetensors + vocab.json); '' = stock aka adapter"),
-    "en_asr_model": ("openai/whisper-small", "English ASR: a Whisper or wav2vec2-CTC model"),
+    "en_asr_model": ("openai/whisper-large-v3-turbo",
+                     "English ASR: a Whisper or wav2vec2-CTC model (alias --en-asr / INTERP_EN_ASR)"),
     "mt_model": (f"{DRIVE}/ghana_sts/mt/run1/final_bf16", "NLLB checkpoint (fine-tuned 1.3B)"),
     "mt_fallback": ("facebook/nllb-200-distilled-600M", "used when --mt-model is not a local dir/hub id that loads"),
+    "mt_batch_size": ("8", "MT batch size for multi-chunk utterances"),
     "num_beams": ("4", "MT beams"),
     "mt_max_new_tokens": ("200", "MT output length cap in tokens (the pipeline uses max_length 200)"),
     "en_tts_voice": ("af_heart", "Kokoro voice"),
@@ -78,13 +90,103 @@ OPTIONS = {
     "f5_nfe": ("32", "F5 flow steps"),
     "f5_speed": ("1.0", "F5 speed (1.0 chosen 18 Dec 2026)"),
     "mms_tts_model": ("facebook/mms-tts-aka", "MMS-TTS model for the Twi fallback"),
+    "stage_dir": ("auto", "local SSD cache for Drive checkpoints (auto = /content/interp_cache when /content exists, "
+                          "'' = off)"),
     "log_dir": ("", "persist every turn under <log-dir>/<session>/ (turns.jsonl, wavs, session.json, app.log); "
                     "'' = off"),
 }
+FLAG_ALIASES = {"en_asr_model": ("--en-asr",)}
+ENV_ALIASES = {"en_asr_model": ("INTERP_EN_ASR",)}
 
 
 def env_name(name: str) -> str:
     return "INTERP_" + name.upper()
+
+
+def twi_voice_note(backend: str) -> str:
+    return TWI_VOICE_NOTES.get(backend, TWI_VOICE_NOTE)
+
+
+def default_stage_dir(content_root: str | Path | None = None) -> str:
+    root = Path(CONTENT_ROOT if content_root is None else content_root)
+    return DEFAULT_STAGE_DIR if root.is_dir() else ""
+
+
+def _stage_file(src: Path, dst: Path) -> tuple[bool, int]:
+    """Copy one file atomically if dst is absent or its byte size differs. Returns (copied, size)."""
+    size = src.stat().st_size
+    if dst.is_file() and dst.stat().st_size == size:
+        return False, size
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dst.with_name(dst.name + ".tmp")
+    try:
+        shutil.copyfile(src, tmp)
+        os.replace(tmp, dst)
+    except BaseException:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+    return True, size
+
+
+def stage_path(src: str | Path, stage_dir: str | Path, *, drive_root: str | Path | None = None) -> str:
+    """Copy a Drive checkpoint file or directory to local SSD `stage_dir`, preserving its path
+    relative to `drive_root` and skipping files already staged with matching byte size.
+    Returns `str(src)` unchanged if staging is off, `src` does not exist on disk (e.g. HF hub id),
+    `src` is already inside `stage_dir`, or `src` is not under `drive_root` (local passthrough)."""
+    if str(stage_dir) == "auto":
+        stage_dir = default_stage_dir()
+    if not src or not stage_dir:
+        return str(src)
+    src_p = Path(src)
+    if not src_p.exists():
+        return str(src)
+    root = Path(os.path.abspath(str(DRIVE_ROOT if drive_root is None else drive_root)))
+    abs_src = Path(os.path.abspath(str(src_p)))
+    abs_stage = Path(os.path.abspath(str(stage_dir)))
+    try:
+        abs_src.relative_to(abs_stage)
+        return str(src)
+    except ValueError:
+        pass
+    try:
+        rel = abs_src.relative_to(root)
+    except ValueError:
+        return str(src)
+    if rel == Path("."):
+        return str(src)
+    dst_p = abs_stage / rel
+    t0 = time.perf_counter()
+    copied_files = skipped_files = copied_bytes = 0
+    try:
+        if src_p.is_file():
+            did, sz = _stage_file(src_p, dst_p)
+            copied_files += int(did)
+            skipped_files += int(not did)
+            copied_bytes += sz if did else 0
+        elif src_p.is_dir():
+            dst_p.mkdir(parents=True, exist_ok=True)
+            for f in sorted(src_p.rglob("*")):
+                if not f.is_file() or f.name.endswith(".tmp"):
+                    continue
+                did, sz = _stage_file(f, dst_p / f.relative_to(src_p))
+                copied_files += int(did)
+                skipped_files += int(not did)
+                copied_bytes += sz if did else 0
+        else:
+            return str(src)
+    except OSError as e:
+        log.warning(f"[stage] failed to stage {src_p} -> {dst_p} ({e}); loading from source")
+        return str(src)
+    dt = time.perf_counter() - t0
+    if copied_files:
+        log.info(f"[stage] {src_p} -> {dst_p} (copied {copied_files} file(s), "
+                 f"{copied_bytes / 1e6:.1f} MB in {dt:.1f}s; skipped {skipped_files} cached)")
+    else:
+        log.info(f"[stage] {src_p} -> {dst_p} (cached, {skipped_files} file(s) up to date)")
+    return str(dst_p)
 
 
 @dataclass
@@ -95,6 +197,7 @@ class Config:
     en_asr_model: str = OPTIONS["en_asr_model"][0]
     mt_model: str = OPTIONS["mt_model"][0]
     mt_fallback: str = OPTIONS["mt_fallback"][0]
+    mt_batch_size: int = 8
     num_beams: int = 4
     mt_max_new_tokens: int = 200
     en_tts_voice: str = "af_heart"
@@ -107,7 +210,12 @@ class Config:
     f5_nfe: int = 32
     f5_speed: float = 1.0
     mms_tts_model: str = "facebook/mms-tts-aka"
+    stage_dir: str = "auto"
     log_dir: str = ""
+
+    def __post_init__(self):
+        if self.stage_dir == "auto":
+            self.stage_dir = default_stage_dir()
 
     @classmethod
     def from_args(cls, args) -> "Config":
@@ -115,7 +223,12 @@ class Config:
         for name in OPTIONS:
             v = getattr(args, name, None)
             if v is None:
-                v = os.environ.get(env_name(name), OPTIONS[name][0])
+                for env_k in (env_name(name), *ENV_ALIASES.get(name, ())):
+                    if env_k in os.environ:
+                        v = os.environ[env_k]
+                        break
+                else:
+                    v = OPTIONS[name][0]
             kw[name] = type(getattr(cls, name))(v)
         return cls(**kw)
 
@@ -148,20 +261,22 @@ class TwiASR:
     """mms-1b-all + the stage-1 aka adapter, loaded with train_asr_mms.load_model (the code the
     adapter was trained and scored with: extended vocab, greedy CTC)."""
 
-    def __init__(self, model_id: str, adapter: str, device: str):
+    def __init__(self, model_id: str, adapter: str, device: str, stage_dir: str = ""):
         import train_asr_mms as T
         self.T = T
         adapter = adapter or ""
         if adapter and not (Path(adapter) / "adapter.aka_ft.safetensors").exists():
             log.warning(f"[asr tw] adapter {adapter} not found; using the stock MMS aka adapter (WER ~57 vs 37)")
             adapter = ""
-        if adapter:
-            v = json.loads((Path(adapter) / "vocab.json").read_text(encoding="utf-8"))[T.LANG]
+        load_model_id = stage_path(model_id, stage_dir)
+        load_adapter = stage_path(adapter, stage_dir) if adapter else ""
+        if load_adapter:
+            v = json.loads((Path(load_adapter) / "vocab.json").read_text(encoding="utf-8"))[T.LANG]
             self.vocab = sorted(v, key=v.get)
         else:
-            self.vocab = T.base_vocab(model_id)
+            self.vocab = T.base_vocab(load_model_id)
         self.device = device
-        self.model = T.load_model(model_id, self.vocab, adapter or None, device).eval()
+        self.model = T.load_model(load_model_id, self.vocab, load_adapter or None, device).eval()
         self.name = f"{model_id}#aka" + (f"+{Path(adapter).name}" if adapter else "")
 
     def transcribe(self, wav16: np.ndarray) -> str:
@@ -189,11 +304,13 @@ class EnglishASR:
 
 
 class MT:
-    def __init__(self, path: str, fallback: str, device: str, num_beams: int, max_new_tokens: int = 200):
+    def __init__(self, path: str, fallback: str, device: str, num_beams: int, max_new_tokens: int = 200,
+                 batch_size: int = 8, stage_dir: str = ""):
         import synth_pairs as S
-        kw = {"batch_size": 1, "num_beams": num_beams, "max_new_tokens": max_new_tokens}
+        kw = {"batch_size": batch_size, "num_beams": num_beams, "max_new_tokens": max_new_tokens}
+        load_path = stage_path(path, stage_dir)
         try:
-            self.t = S.Translator(path, device, **kw)
+            self.t = S.Translator(load_path, device, **kw)
             self.name = path
         except (OSError, ValueError) as e:
             if not fallback or fallback == path:
@@ -244,16 +361,19 @@ def make_tw_tts(cfg: Config, device: str) -> TTS:
     if cfg.tw_tts == "f5":
         miss = f5_missing(cfg)
         if not miss:
-            ckpt = resolve_f5_ckpt(cfg.f5_ckpt)
+            ckpt = stage_path(resolve_f5_ckpt(cfg.f5_ckpt), cfg.stage_dir)
+            vocab = stage_path(cfg.f5_vocab, cfg.stage_dir)
+            ref_wav = stage_path(cfg.f5_ref_wav, cfg.stage_dir)
             rt = cfg.f5_ref_text
-            rt = Path(rt).read_text(encoding="utf-8").strip() if Path(rt).is_file() else rt
-            voices = {"twi": {"ref_wav": cfg.f5_ref_wav, "ref_text": rt}}
-            b = S.F5TTS(device, ckpt, cfg.f5_vocab, voices, batch_size=8, nfe=cfg.f5_nfe, speed=cfg.f5_speed, twi=True)
-            return TTS(b, "twi", f"F5 Twi {Path(ckpt).name}", provisional=True, note=TWI_VOICE_NOTE)
+            if Path(rt).is_file():
+                rt = Path(stage_path(rt, cfg.stage_dir)).read_text(encoding="utf-8").strip()
+            voices = {"twi": {"ref_wav": ref_wav, "ref_text": rt}}
+            b = S.F5TTS(device, ckpt, vocab, voices, batch_size=8, nfe=cfg.f5_nfe, speed=cfg.f5_speed, twi=True)
+            return TTS(b, "twi", f"F5 Twi {Path(ckpt).name}", provisional=True, note=twi_voice_note("f5"))
         log.warning(f"[tts tw] F5 files missing ({'; '.join(miss)}); falling back to {cfg.mms_tts_model}")
-        note = f"F5 Twi voice not found ({'; '.join(miss)}); using MMS-TTS fallback. " + TWI_VOICE_NOTE
+        note = f"F5 Twi voice not found ({'; '.join(miss)}); using MMS-TTS fallback. " + twi_voice_note("mms")
     elif cfg.tw_tts == "mms":
-        note = TWI_VOICE_NOTE
+        note = twi_voice_note("mms")
     else:
         raise SystemExit(f"unknown --tw-tts {cfg.tw_tts} (f5 | mms)")
     return TTS(S.MmsVitsTTS(device, cfg.mms_tts_model), "default", cfg.mms_tts_model, provisional=True, note=note)
@@ -310,9 +430,10 @@ class Interpreter:
         from synth_pairs import torch_setup
         _, dev, _ = torch_setup(cfg.device)
         return cls({
-            "asr_tw": lambda: TwiASR(cfg.tw_asr_model, cfg.tw_asr_adapter, dev),
+            "asr_tw": lambda: TwiASR(cfg.tw_asr_model, cfg.tw_asr_adapter, dev, cfg.stage_dir),
             "asr_en": lambda: EnglishASR(cfg.en_asr_model, dev),
-            "mt": lambda: MT(cfg.mt_model, cfg.mt_fallback, dev, cfg.num_beams, cfg.mt_max_new_tokens),
+            "mt": lambda: MT(cfg.mt_model, cfg.mt_fallback, dev, cfg.num_beams, cfg.mt_max_new_tokens,
+                             cfg.mt_batch_size, cfg.stage_dir),
             "tts_tw": lambda: make_tw_tts(cfg, dev),
             "tts_en": lambda: make_en_tts(cfg, dev),
         })
@@ -333,6 +454,37 @@ class Interpreter:
             for k in (f"asr_{src}", "mt", f"tts_{tgt}"):
                 self.get(k, t)
         return t
+
+    def warmup(self, directions=("tw2en", "en2tw")) -> dict[str, dict[str, float]]:
+        """Run one tiny synthetic pass per direction through ASR, MT and TTS to trigger one-time
+        CUDA/graph compilation. Never touches TurnLog or writes WAVs."""
+        wav = (0.01 * np.sin(2.0 * np.pi * 220.0 * np.arange(ASR_SR // 2, dtype=np.float32) / ASR_SR)).astype(np.float32)
+        timings: dict[str, dict[str, float]] = {}
+        with self.lock:
+            for d in directions:
+                if d not in DIRECTIONS:
+                    raise ValueError(f"direction must be one of {list(DIRECTIONS)}")
+                src, tgt = DIRECTIONS[d]
+                t_all = time.perf_counter()
+                st: dict[str, float] = {}
+                asr = self.get(f"asr_{src}")
+                mt = self.get("mt")
+                tts = self.get(f"tts_{tgt}")
+                for key, fn in (
+                    ("asr", lambda: asr.transcribe(wav)),
+                    ("mt", lambda: mt.translate(WARMUP_TEXT[src], src, tgt)),
+                    ("tts", lambda: tts.synth(WARMUP_TEXT[tgt])),
+                ):
+                    _sync_cuda()
+                    t0 = time.perf_counter()
+                    fn()
+                    _sync_cuda()
+                    st[key] = time.perf_counter() - t0
+                st["total"] = time.perf_counter() - t_all
+                timings[d] = st
+                log.info(f"[warmup] {d}: asr {st['asr']:.2f}s, mt {st['mt']:.2f}s, tts {st['tts']:.2f}s, "
+                         f"total {st['total']:.2f}s")
+        return timings
 
     def run(self, direction: str, audio: tuple[np.ndarray, int] | None = None, text: str | None = None) -> Result:
         """audio = (wav, sr) in any rate/channels; text (if non-empty) replaces ASR.
@@ -607,12 +759,13 @@ def build_ui(interp: Interpreter, cfg: Config, tlog: TurnLog | None = None):
             return r.transcript, r.translation, out, timing_md(r)
         return fn
 
+    tw_note = getattr(interp.models.get("tts_tw"), "note", "") or twi_voice_note(cfg.tw_tts)
     with gr.Blocks(title="English ↔ Twi interpreter (demo)") as demo:
         gr.Markdown("# English ↔ Twi interpreter — stage 4 demo\n"
                     "Speech recognition → translation → speech, one utterance at a time. "
                     "Record or upload a clip (or type text to skip ASR), then press **Translate**. "
                     f"The first request in each direction also loads its models.\n\n"
-                    f"> ⚠️ **{TWI_VOICE_NOTE}**"
+                    f"> ⚠️ **{tw_note}**"
                     + (f"\n\nEvery turn (audio, text, timings, errors) is logged to `{tlog.dir}`." if tlog else ""))
         for direction, label in (("tw2en", "Twi → English"), ("en2tw", "English → Twi")):
             src, tgt = DIRECTIONS[direction]
@@ -624,8 +777,10 @@ def build_ui(interp: Interpreter, cfg: Config, tlog: TurnLog | None = None):
                         text_in = gr.Textbox(label=f"…or type {LANG_NAMES[src]} text (skips ASR)", lines=2)
                         btn = gr.Button("Translate", variant="primary")
                         mode = gr.State(None)  # mic | upload, for the turn log
-                        audio_in.stop_recording(lambda: "mic", None, mode)
-                        audio_in.upload(lambda: "upload", None, mode)
+                        audio_in.start_recording(lambda: "mic", None, mode, queue=False, show_progress="hidden")
+                        audio_in.stop_recording(lambda: "mic", None, mode, queue=False, show_progress="hidden")
+                        audio_in.upload(lambda: "upload", None, mode, queue=False, show_progress="hidden")
+                        audio_in.clear(lambda: None, None, mode, queue=False, show_progress="hidden")
                     with gr.Column():
                         transcript = gr.Textbox(label=f"Transcript ({LANG_NAMES[src]})", interactive=False)
                         translation = gr.Textbox(label=f"Translation ({LANG_NAMES[tgt]})", interactive=False)
@@ -634,8 +789,9 @@ def build_ui(interp: Interpreter, cfg: Config, tlog: TurnLog | None = None):
                         timings = gr.Markdown()
                 btn.click(handler(direction), [audio_in, text_in, mode], [transcript, translation, audio_out, timings],
                           api_name=direction)
-        gr.Markdown(f"Config: MT `{cfg.mt_model}` · Twi ASR `{cfg.tw_asr_model}` + `{cfg.tw_asr_adapter or 'stock aka'}`"
-                    f" · English ASR `{cfg.en_asr_model}` · Twi TTS `{cfg.tw_tts}` · device `{cfg.device}`")
+        gr.Markdown(f"Config: MT `{cfg.mt_model}` (batch {cfg.mt_batch_size}) · Twi ASR `{cfg.tw_asr_model}` + "
+                    f"`{cfg.tw_asr_adapter or 'stock aka'}` · English ASR `{cfg.en_asr_model}` · "
+                    f"Twi TTS `{cfg.tw_tts}` · stage `{cfg.stage_dir or 'off'}` · device `{cfg.device}`")
     return demo
 
 
@@ -646,7 +802,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     def add_model_flags(sp):
         for name, (default, h) in OPTIONS.items():
-            sp.add_argument("--" + name.replace("_", "-"), dest=name, default=None,
+            flags = ("--" + name.replace("_", "-"), *FLAG_ALIASES.get(name, ()))
+            sp.add_argument(*flags, dest=name, default=None,
                             help=f"{h} [env {env_name(name)}; default {default}]")
 
     s = sub.add_parser("serve", help="launch the Gradio app")
@@ -654,7 +811,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--share", action="store_true", help="public gradio.live link (Colab)")
     s.add_argument("--host", default="0.0.0.0")
     s.add_argument("--port", type=int, default=7860)
-    s.add_argument("--preload", action="store_true", help="load all models before serving")
+    s.add_argument("--preload", action="store_true", help="load and warm up all models before serving")
 
     r = sub.add_parser("run", help="one clip or text through one direction")
     add_model_flags(r)
@@ -664,6 +821,18 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--out", help="write the output speech here (.wav)")
     r.add_argument("--json", help="also write the result summary here")
     return p
+
+
+def run_preload(interp: Interpreter, tlog: TurnLog | None = None) -> tuple[dict, dict[str, dict[str, float]]]:
+    """Load all stage models and run one dummy warmup pass per direction without logging turns."""
+    t = interp.preload()
+    log.info("[load] " + ", ".join(f"{k} {v:.1f}s" for k, v in t.items()))
+    if tlog:
+        tlog.note_loads(t, interp)
+    w = interp.warmup()
+    if tlog:
+        tlog.write_session(warmup_timings_s={d: {k: round(v, 3) for k, v in st.items()} for d, st in w.items()})
+    return t, w
 
 
 def main(argv=None):
@@ -680,10 +849,7 @@ def main(argv=None):
     interp = Interpreter.from_config(cfg)
     if args.cmd == "serve":
         if args.preload:
-            t = interp.preload()
-            log.info("[load] " + ", ".join(f"{k} {v:.1f}s" for k, v in t.items()))
-            if tlog:
-                tlog.note_loads(t, interp)
+            run_preload(interp, tlog)
         build_ui(interp, cfg, tlog).queue(default_concurrency_limit=1).launch(
             server_name=args.host, server_port=args.port, share=args.share)
         return
