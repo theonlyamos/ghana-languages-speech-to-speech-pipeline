@@ -1359,7 +1359,6 @@ def cmd_train(args):
     # (a 5 GB write, slow on Drive) can never leave a half-written model_last.pt behind.
     save = trainer.accelerator.save
     drive = DriveBackup(ckpt_dir, backup, args.backup_every) if backup else None
-    new_epoch = [False]
 
     import f5_tts.model.trainer as f5_trainer
 
@@ -1367,7 +1366,6 @@ def cmd_train(args):
 
     def epoch_aware_tqdm(*a, **kw):
         if str(kw.get("desc", "")).startswith("Epoch"):
-            new_epoch[0] = True
             total_batches = kw.get("total")
             if isinstance(total_batches, int) and total_batches > 0:
                 monitor.set_updates_per_epoch(math.ceil(total_batches / max(1, args.grad_accum)))
@@ -1379,8 +1377,7 @@ def cmd_train(args):
         save(obj, f"{f}.tmp", **kw)
         os.replace(f"{f}.tmp", f)
         if drive and str(f).endswith("model_last.pt"):
-            drive.maybe(now=new_epoch[0])
-            new_epoch[0] = False
+            drive.maybe()
 
     trainer.accelerator.save = atomic_save
 
@@ -1526,7 +1523,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="Numbered checkpoints to keep besides model_last.pt (0 = none; each ~5 GB)")
     tp.add_argument("--backup-dir", help="Back up checkpoints here (e.g. a Drive folder); atomic rotating slots")
     tp.add_argument("--backup-every", type=float, default=30.0,
-                    help="Minutes between backups (default 30); also backs up at the start of each epoch")
+                    help="Minutes between Drive backups (default 30, not more often; final backup on stop/done)")
     tp.add_argument("--ema-beta", type=float, default=0.999,
                     help="EMA decay per EMA update (one every 10 updates); averages over about 10/(1-beta) updates")
     tp.add_argument("--init-ckpt", "--init-from", dest="init_ckpt",
