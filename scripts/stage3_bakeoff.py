@@ -44,6 +44,7 @@ from __future__ import annotations
 import argparse
 import csv
 import gc
+import inspect
 import json
 import math
 import os
@@ -931,6 +932,22 @@ def synthesize_omnivoice(
         _free_cuda()
 
 
+def _voxcpm_accepts_seed(model: Any) -> bool:
+    """Return True only if VoxCPM's underlying `_generate` (or `generate`) accepts `seed`.
+
+    `voxcpm==2.0.3` wraps `_generate` with `generate(*args, **kwargs)`, so inspecting
+    `generate` alone sees `**kwargs` even though `_generate()` rejects `seed`.
+    """
+    target = getattr(model, "_generate", None) or getattr(model, "generate", None)
+    if target is None:
+        return False
+    try:
+        params = inspect.signature(target).parameters
+    except (TypeError, ValueError):
+        return False
+    return "seed" in params
+
+
 def synthesize_voxcpm(
     cond: ConditionSpec,
     sentences: list[dict],
@@ -978,9 +995,11 @@ def synthesize_voxcpm(
         if not cond.ref_text:
             raise ValueError(f"VoxCPM prompt transcript required for {cond.name} (ref={cond.ref_name})")
 
+    accepts_seed = _voxcpm_accepts_seed(model)
     print(
         f"[voxcpm] loaded {cond.model_id} on {device} in {load_secs:.1f}s | "
-        f"sr={sr} lang_tag={lang_tag!r} cfg={cfg_value} steps={steps} prompt={cond.ref_name}",
+        f"sr={sr} lang_tag={lang_tag!r} cfg={cfg_value} steps={steps} prompt={cond.ref_name} "
+        f"accepts_seed={accepts_seed}",
         flush=True,
     )
 
@@ -995,8 +1014,15 @@ def synthesize_voxcpm(
             cfg_value=cfg_value,
             inference_timesteps=steps,
             normalize=normalize,
-            seed=base_seed,
         )
+        if accepts_seed:
+            kw["seed"] = base_seed
+        else:
+            import torch
+
+            torch.manual_seed(int(base_seed))
+            if torch.cuda.is_available():
+                torch.cuda.manual_seed_all(int(base_seed))
         if cond.ref_wav is not None:
             kw["prompt_wav_path"] = str(cond.ref_wav)
             kw["prompt_text"] = prompt_text

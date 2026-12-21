@@ -593,5 +593,25 @@ def test_compute_cer_wer_matches_levenshtein_fallback():
     assert abs(wer_jiwer - 25.0) < 1e-6
 
 
+def test_voxcpm_accepts_seed_detects_wrapper_signature():
+    class FakeVoxCPM203:
+        def generate(self, *args, **kwargs):
+            return self._generate(*args, streaming=False, **kwargs)
+
+        def _generate(self, text, prompt_wav_path=None, prompt_text=None, cfg_value=2.0,
+                      inference_timesteps=10, normalize=False, streaming=False):
+            return text
+
+    class FakeVoxCPMMain:
+        def generate(self, *args, **kwargs):
+            return self._generate(*args, streaming=False, **kwargs)
+
+        def _generate(self, text, cfg_value=2.0, streaming=False, seed=None):
+            return text
+
+    assert B._voxcpm_accepts_seed(FakeVoxCPM203()) is False
+    assert B._voxcpm_accepts_seed(FakeVoxCPMMain()) is True
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
