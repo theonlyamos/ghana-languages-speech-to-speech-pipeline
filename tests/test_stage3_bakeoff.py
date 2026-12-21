@@ -512,6 +512,11 @@ def test_colab_notebook_nbformat_ast_and_contract():
         "praat-parselmouth",
         "jiwer",
         "--system-site-packages",
+        "--without-pip",
+        ".ready",
+        "fallback_nodeps_pkg=\"omnivoice>=0.2.1\"",
+        "fallback_nodeps_pkg=\"voxcpm>=2.0.3\"",
+        "fallback_nodeps_pkg=\"f5-tts\"",
         "torch_constraints.txt",
         "stage3_bakeoff.py",
         "--omnivoice-python",
@@ -522,6 +527,28 @@ def test_colab_notebook_nbformat_ast_and_contract():
         "ear_test_wavs",
     ):
         assert token in joined, f"Missing expected contract token in notebook: {token!r}"
+
+
+def test_venv_without_pip_creation_succeeds_without_ensurepip():
+    """Colab's Ubuntu Python 3.13 lacks ensurepip (`python3.13-venv`); `--without-pip` must work."""
+    import subprocess
+
+    with tempfile.TemporaryDirectory() as d:
+        vdir = Path(d) / "iso_venv"
+        proc = subprocess.run(
+            [sys.executable, "-m", "venv", "--system-site-packages", "--without-pip", str(vdir)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        assert proc.returncode == 0, proc.stdout
+        py = vdir / "bin" / "python"
+        assert py.exists() and (vdir / "pyvenv.cfg").exists()
+        cfg = (vdir / "pyvenv.cfg").read_text(encoding="utf-8")
+        assert "include-system-site-packages = true" in cfg
+        check = subprocess.run([str(py), "-c", "import sys; print(sys.prefix)"], capture_output=True, text=True)
+        assert check.returncode == 0
+        assert Path(check.stdout.strip()).resolve() == vdir.resolve()
 
 
 def test_cu_cap_skips_remaining_conditions():
