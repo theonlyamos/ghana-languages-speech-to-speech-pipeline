@@ -476,6 +476,411 @@ def test_cli_defaults():
     pa_yes = p.parse_args(["prepare", "--source", "waxal_twi", "--drop-fante"])
     assert pa_yes.drop_fante is True
 
+    pa_clean = p.parse_args(["prepare", "--source", "waxal_twi", "--waxal-twi-clean-chunk"])
+    assert pa_clean.waxal_twi_clean_chunk is True
+    assert pa_clean.waxal_twi_chunk_max_sec == 20.0
+    assert pa_clean.waxal_twi_max_ctc_cer == 0.45
+    assert pa_clean.waxal_twi_target_rms_dbfs == -24.0
+    assert pa_clean.waxal_twi_align_device == "auto"
+
+
+def test_metadata_csv_quoting_roundtrip_leading_and_odd_quotes():
+    import csv
+
+    rows = [
+        ("/tmp/a.flac", '"Maakye," ɔkaeɛ.', 4.0),
+        ("/tmp/b.flac", 'Ɔkaeɛ sɛ "yoo', 3.5),  # odd straight quote that previously swallowed subsequent rows
+        ("/tmp/c.flac", "A | B\nC", 5.0),
+        ("/tmp/d.flac", "Normal Twi sentence ɛyɛ.", 4.5),
+    ]
+    with tempfile.TemporaryDirectory() as d:
+        csv_path = Path(d) / "metadata.csv"
+        T.write_metadata_csv(csv_path, rows)
+        with open(csv_path, encoding="utf-8", newline="") as f:
+            parsed = list(csv.reader(f, delimiter="|"))
+        assert parsed[0] == ["audio_file", "text"]
+        assert len(parsed) - 1 == len(rows)
+        assert parsed[1] == ["/tmp/a.flac", '"Maakye," ɔkaeɛ.']
+        assert parsed[2] == ["/tmp/b.flac", 'Ɔkaeɛ sɛ "yoo']
+        assert parsed[3] == ["/tmp/c.flac", "A , B C"]
+        assert parsed[4] == ["/tmp/d.flac", "Normal Twi sentence ɛyɛ."]
+
+
+def test_drive_backup_snapshot_never_matches_model_glob():
+    import threading
+
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+        voice = root / "voice"
+        backup = root / "drive_backup"
+        voice.mkdir()
+        (voice / "model_2000.pt").write_bytes(b"ckpt2000")
+        (voice / "model_4000.pt").write_bytes(b"ckpt4000")
+        (voice / "model_last.pt").write_bytes(b"ckptlast")
+        # Stale snapshot from a prior killed VM must be cleaned up on init
+        stale = voice / ".backup_snapshot.pt"
+        stale.write_bytes(b"stale")
+
+        db = T.DriveBackup(voice, backup, every_min=30.0)
+        assert not stale.exists()
+
+        # Pause mid-copy so .backup_snapshot.pt is live on disk while we check f5-tts's glob
+        entered = threading.Event()
+        release = threading.Event()
+        real_replace = T.replace_atomically
+
+        def slow_replace(src, dst):
+            if Path(src).name == ".backup_snapshot.pt":
+                entered.set()
+                release.wait(timeout=5.0)
+            return real_replace(src, dst)
+
+        T.replace_atomically = slow_replace
+        try:
+            db.maybe(now=True, block=False)
+            assert entered.wait(timeout=2.0)
+            assert (voice / ".backup_snapshot.pt").exists()
+            matched = sorted(p.name for p in voice.glob("model_*.pt"))
+            assert matched == ["model_2000.pt", "model_4000.pt", "model_last.pt"]
+            # Simulate f5-tts keep_last_n_checkpoints sort logic: must never see non-numeric token
+            numbered = [p.name for p in voice.glob("model_*.pt") if p.name != "model_last.pt"]
+            steps = sorted(int(n.split("_")[1].split(".")[0]) for n in numbered)
+            assert steps == [2000, 4000]
+        finally:
+            release.set()
+            if db.thread:
+                db.thread.join(timeout=5.0)
+            T.replace_atomically = real_replace
+
+        assert not (voice / ".backup_snapshot.pt").exists()
+        assert (backup / "model_backup_a.pt").read_bytes() == b"ckptlast"
+
+
+def test_updates_per_epoch_capture_and_linear_lr_guards():
+    mon = T.BudgetMonitor(updates_per_epoch=10, planned_epochs=5)
+
+    # 1. epoch_aware_tqdm: positional range(980) with unit="update" must NOT re-divide by grad_accum=2
+    wrapped = T.make_epoch_aware_tqdm(lambda *a, **kw: None, mon, grad_accum=2)
+    wrapped(range(980), desc="Epoch 1/5:", unit="update")
+    assert mon.updates_per_epoch == 980
+
+    # Legacy tqdm call with total=2000 batches (no unit="update") divides by grad_accum=2
+    wrapped(desc="Epoch 1/5:", total=2000)
+    assert mon.updates_per_epoch == 1000
+
+    # 2. load_with_schedule_check captures exact batches_per_epoch & handles remaining == 1 safely
+    class FakeLinearLR:
+        def __init__(self, opt, start_factor, end_factor, total_iters):
+            assert total_iters >= 1, "LinearLR total_iters must be >= 1"
+            self.start_factor = start_factor
+            self.end_factor = end_factor
+            self.total_iters = total_iters
+
+    class FakeSequentialLR:
+        def __init__(self, opt, schedulers, milestones):
+            self._schedulers = schedulers
+            self._milestones = milestones
+
+    opt = SimpleNamespace(param_groups=[{"initial_lr": 5e-5}])
+    planned_sched = FakeSequentialLR(opt, [FakeLinearLR(opt, 1e-8, 1.0, 10), FakeLinearLR(opt, 1.0, 1e-8, 91)], [10])
+    old_ckpt_sched = FakeSequentialLR(opt, [FakeLinearLR(opt, 1e-8, 1.0, 10), FakeLinearLR(opt, 1.0, 1e-8, 90)], [10])
+    trainer = SimpleNamespace(
+        optimizer=opt,
+        scheduler=planned_sched,
+        accelerator=SimpleNamespace(prepare_scheduler=lambda s: s),
+    )
+
+    def fake_orig_load(batches_per_epoch=None):
+        trainer.scheduler = old_ckpt_sched
+        return 100  # planned=101 -> remaining == 1
+
+    loader = T.make_load_with_schedule_check(
+        trainer,
+        fake_orig_load,
+        mon,
+        grad_accum=2,
+        safe_warmup=300,
+        lr=5e-5,
+        linear_lr_cls=FakeLinearLR,
+        sequential_lr_cls=FakeSequentialLR,
+    )
+    start = loader(2100)
+    assert start == 100
+    assert mon.updates_per_epoch == 1050  # exact ceil(2100 / 2)
+    assert mon.start_update == 100
+    assert isinstance(trainer.scheduler, FakeLinearLR)
+    assert trainer.scheduler.total_iters == 1
+
+    # 3. clamp_warmup_updates & build_extension_scheduler edge cases
+    assert T.clamp_warmup_updates(300, 10000) == 300
+    assert T.clamp_warmup_updates(300, 100) == 20
+    assert T.clamp_warmup_updates(300, 2) == 1
+    with pytest.raises(ValueError):
+        T.clamp_warmup_updates(10, 1)
+
+    s1, w1, d1 = T.build_extension_scheduler(opt, 1, 300, linear_lr_cls=FakeLinearLR, sequential_lr_cls=FakeSequentialLR)
+    assert isinstance(s1, FakeLinearLR) and w1 == 0 and d1 == 1
+    s2, w2, d2 = T.build_extension_scheduler(opt, 2, 300, linear_lr_cls=FakeLinearLR, sequential_lr_cls=FakeSequentialLR)
+    assert isinstance(s2, FakeSequentialLR) and w2 == 1 and d2 == 1
+
+
+def test_waxal_twi_clean_chunk_prepare_integration():
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    import soundfile as sf
+    import waxal_twi_clean as W
+
+    vocab = {c: i for i, c in enumerate(["<blank>"] + list("abcdefghijklmnopqrstuvwxyz'-"))}
+    id2tok = {i: c for c, i in vocab.items()}
+
+    def make_clip(words: list[str], dur_s: float = 3.0, sr: int = 48000):
+        t = np.arange(int(sr * dur_s), dtype=np.float32) / sr
+        wav = (0.08 * np.sin(2 * np.pi * 240 * t)).astype(np.float32)
+        buf = io.BytesIO()
+        sf.write(buf, wav, sr, format="WAV")
+        return buf.getvalue()
+
+    class MultiClipMockAligner:
+        def __init__(self):
+            self.vocab = vocab
+            self.id2tok = id2tok
+            self.blank_id = 0
+            self._queue: list[str] = []
+
+        def get_emissions(self, wav_16k: np.ndarray) -> np.ndarray:
+            dur = len(wav_16k) / 16000.0
+            T_frames = max(20, int(round(dur * 50.0)))
+            em = np.full((T_frames, len(self.vocab)), -12.0, dtype=np.float32)
+            em[:, 0] = -0.01
+            text = self._queue.pop(0)
+            rom = "".join(W.romanize_twi_word(w, self.vocab) for w in text.split())
+            expanded = []
+            for i, ch in enumerate(rom):
+                cid = self.vocab[ch]
+                if i > 0 and cid == self.vocab[rom[i - 1]]:
+                    expanded.append(0)
+                expanded.append(cid)
+            f0, f1 = int(0.15 * T_frames), int(0.85 * T_frames)
+            span = max(1, f1 - f0)
+            for j, cid in enumerate(expanded):
+                a = f0 + int(j * span / len(expanded))
+                b = max(a + 1, min(f1, f0 + int((j + 1) * span / len(expanded))))
+                em[a:b, :] = -12.0
+                em[a:b, cid] = -0.01
+            return em
+
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        # Include twi_898 (excluded), twi_50 (excluded), 1 eval leak, and 2 clean clips
+        # (including one containing a Fante proper noun / marker to prove Fante filter is OFF by default!)
+        eval30 = json.loads(T.DEFAULT_EVAL_30_PATH.read_text(encoding="utf-8"))
+        leak_text = eval30[0]["text"]
+        clean1 = "[10] Du [×] ahodoɔ [10] du [=] ma yɛn [100] ɔha."
+        clean2 = "Kentucky Fried Chicken (KFC) wɔ hɔn nkwan mu."
+
+        pq_path = tmp / "twi-train-00000.parquet"
+        rows = [
+            ("twi_898", "4", "Wiem nsakraeɛ ho nkaebɔ a ɛfa da a wiem bɛyɛ hye kɛse pa ara ho.", {"bytes": make_clip(["wiem"]), "path": None}),
+            ("twi_50", "1", "Corrupted duplicate transcript.", {"bytes": make_clip(["dup"]), "path": None}),
+            ("twi_900", "2", leak_text, {"bytes": make_clip(["leak"]), "path": None}),
+            ("twi_101", "1", clean1, {"bytes": make_clip(clean1.split()), "path": None}),
+            ("twi_102", "2", clean2, {"bytes": make_clip(clean2.split()), "path": None}),
+        ]
+        pq.write_table(
+            pa.table({
+                "id": [r[0] for r in rows],
+                "speaker_id": [r[1] for r in rows],
+                "text": [r[2] for r in rows],
+                "audio": [r[3] for r in rows],
+            }),
+            pq_path,
+        )
+
+        aligner = MultiClipMockAligner()
+        aligner._queue = [
+            W.clean_waxal_text(clean1, keep_newlines=False),
+            W.clean_waxal_text(clean2, keep_newlines=False),
+        ]
+
+        excl = T.build_stage3_exclusions(
+            waxal_test_file=None,
+            eval_30_path=T.DEFAULT_EVAL_30_PATH,
+            eval_220_path=T.DEFAULT_EVAL_220_PATH,
+            load_waxal_test=False,
+        )
+        stats = T._new_source_stats()
+        args = SimpleNamespace(
+            waxal_twi_files=[str(pq_path)],
+            waxal_twi_clean_chunk=True,
+            waxal_twi_chunk_max_sec=20.0,
+            waxal_twi_max_ctc_cer=0.45,
+            waxal_twi_target_rms_dbfs=-24.0,
+            waxal_twi_align_device="cpu",
+            min_sec=1.0,
+            max_sec=30.0,
+        )
+        # Default should_drop_fante("waxal_twi", None) is False -> clean2 with 'hɔn' MUST survive!
+        drop_fante = T.should_drop_fante("waxal_twi", None)
+        assert drop_fante is False
+
+        kept = list(T.waxal_twi_clean_rows(tmp / "wavs", args, stats=stats, excl=excl, drop_fante=drop_fante, aligner=aligner))
+        assert len(kept) == 2
+        assert [text for _, text, _ in kept] == [
+            "Du ahodoɔ du ma yɛn ɔha.",
+            "Kentucky Fried Chicken KFC wɔ hɔn nkwan mu.",
+        ]
+        assert stats["dropped_leakage"] == 1
+        assert stats["dropped_fante"] == 0
+        ch = stats["chunking"]
+        assert ch["clips_seen"] == 5
+        assert ch["excluded_ids"] == ["twi_50", "twi_898"]
+        assert ch["chunks_written"] == 2
+        assert ch["chunks_dropped_cer"] == 0
+        assert ch["chunks_dropped_dur"] == 0
+        assert ch["max_chunk_sec"] <= 20.0
+        assert set(ch["per_speaker_hours"].keys()) == {"1", "2"}
+
+        # Verify written audio is 24 kHz mono FLAC
+        out_wav, out_sr = sf.read(kept[0][0], always_2d=False)
+        assert out_sr == 24000 and out_wav.ndim == 1
+
+
+def test_cmd_prepare_waxal_twi_arrow_verification_and_prep_stats(monkeypatch):
+    import types
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    import soundfile as sf
+    import waxal_twi_clean as W
+
+    vocab = {c: i for i, c in enumerate(["<blank>"] + list("abcdefghijklmnopqrstuvwxyz'-"))}
+    id2tok = {i: c for c, i in vocab.items()}
+
+    def make_clip(dur_s: float = 3.0, sr: int = 48000):
+        t = np.arange(int(sr * dur_s), dtype=np.float32) / sr
+        wav = (0.08 * np.sin(2 * np.pi * 240 * t)).astype(np.float32)
+        buf = io.BytesIO()
+        sf.write(buf, wav, sr, format="WAV")
+        return buf.getvalue()
+
+    class StubAligner:
+        def __init__(self, device="auto", lazy=True):
+            self.vocab = vocab
+            self.id2tok = id2tok
+            self.blank_id = 0
+            self._texts = [
+                'Maakye "pa" ara wɔ Kumasi.',
+                "Aduane yi yɛ dɛ paa wɔ fie.",
+            ]
+
+        def get_emissions(self, wav_16k: np.ndarray) -> np.ndarray:
+            T_frames = max(20, int(round(len(wav_16k) / 16000.0 * 50.0)))
+            em = np.full((T_frames, len(self.vocab)), -12.0, dtype=np.float32)
+            em[:, 0] = -0.01
+            text = self._texts.pop(0)
+            rom = "".join(W.romanize_twi_word(w, self.vocab) for w in text.split())
+            expanded = []
+            for i, ch in enumerate(rom):
+                cid = self.vocab[ch]
+                if i > 0 and cid == self.vocab[rom[i - 1]]:
+                    expanded.append(0)
+                expanded.append(cid)
+            f0, f1 = int(0.15 * T_frames), int(0.85 * T_frames)
+            span = max(1, f1 - f0)
+            for j, cid in enumerate(expanded):
+                a = f0 + int(j * span / len(expanded))
+                b = max(a + 1, min(f1, f0 + int((j + 1) * span / len(expanded))))
+                em[a:b, :] = -12.0
+                em[a:b, cid] = -0.01
+            return em
+
+    # Inject fake f5_tts.train.datasets.prepare_csv_wavs into sys.modules (no f5_tts wheel required)
+    drop_one = {"flag": False}
+
+    def fake_prepare_csv_wavs_dir(csv_path_str: str):
+        import csv as _csv
+
+        with open(csv_path_str, encoding="utf-8", newline="") as f:
+            parsed = list(_csv.reader(f, delimiter="|"))[1:]
+        if drop_one["flag"]:
+            parsed = parsed[:-1]
+        durs = [2.5 for _ in parsed]
+        return [{"audio_path": r[0], "text": r[1]} for r in parsed], durs, set()
+
+    def fake_save_prepped_dataset(out_dir, result, durations, *_a, **_kw):
+        (Path(out_dir) / "raw.arrow").write_bytes(b"arrow-stub")
+        (Path(out_dir) / "duration.json").write_text(json.dumps({"duration": durations}), encoding="utf-8")
+
+    fake_pkg = types.ModuleType("f5_tts")
+    fake_train = types.ModuleType("f5_tts.train")
+    fake_ds = types.ModuleType("f5_tts.train.datasets")
+    fake_prep = types.ModuleType("f5_tts.train.datasets.prepare_csv_wavs")
+    fake_prep.prepare_csv_wavs_dir = fake_prepare_csv_wavs_dir
+    fake_prep.save_prepped_dataset = fake_save_prepped_dataset
+    monkeypatch.setitem(sys.modules, "f5_tts", fake_pkg)
+    monkeypatch.setitem(sys.modules, "f5_tts.train", fake_train)
+    monkeypatch.setitem(sys.modules, "f5_tts.train.datasets", fake_ds)
+    monkeypatch.setitem(sys.modules, "f5_tts.train.datasets.prepare_csv_wavs", fake_prep)
+    monkeypatch.setattr(W, "MMSForcedAligner", StubAligner)
+
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        pq_path = tmp / "twi-train-00000.parquet"
+        pq.write_table(
+            pa.table({
+                "id": ["twi_898", "twi_50", "twi_1", "twi_2"],
+                "speaker_id": ["4", "1", "1", "2"],
+                "text": [
+                    "Wiem nsakraeɛ ho nkaebɔ.",
+                    "Dup.",
+                    'Maakye "pa" ara wɔ Kumasi.',
+                    "Aduane yi yɛ dɛ paa wɔ fie.",
+                ],
+                "audio": [{"bytes": make_clip(), "path": None} for _ in range(4)],
+            }),
+            pq_path,
+        )
+        vocab_file = tmp / "v2_vocab.txt"
+        vocab_file.write_text("".join(c + "\n" for c in [" ", '"', ".", "M", "A", "K"] + list("abcdefghijklmnopqrstuvwxyzɛɔ")), encoding="utf-8")
+
+        out_dir = tmp / "out_ok"
+        parser = T.build_parser()
+        args = parser.parse_args([
+            "prepare",
+            "--name", "twi_stage3_r2_test",
+            "--out", str(out_dir),
+            "--source", "waxal_twi",
+            "--waxal-twi-clean-chunk",
+            "--waxal-twi-files", str(pq_path),
+            "--vocab-from", str(vocab_file),
+            "--grow-vocab",
+            "--no-exclude-waxal-test",
+        ])
+        T.cmd_prepare(args)
+
+        prep_stats = json.loads((out_dir / "prep_stats.json").read_text(encoding="utf-8"))
+        assert prep_stats["arrow_clips"] == 2
+        assert prep_stats["total_clips"] == 2
+        assert abs(prep_stats["arrow_hours"] - round(5.0 / 3600.0, 3)) < 1e-6
+        assert prep_stats["chunking"]["excluded_ids"] == ["twi_50", "twi_898"]
+        assert prep_stats["chunking"]["chunks_written"] == 2
+        assert (out_dir / "ref.wav").exists() and (out_dir / "ref.txt").exists()
+
+        # Arrow row count mismatch must raise RuntimeError!
+        drop_one["flag"] = True
+        args_bad = parser.parse_args([
+            "prepare",
+            "--name", "twi_stage3_r2_bad",
+            "--out", str(tmp / "out_bad"),
+            "--source", "waxal_twi",
+            "--waxal-twi-clean-chunk",
+            "--waxal-twi-files", str(pq_path),
+            "--vocab-from", str(vocab_file),
+            "--grow-vocab",
+            "--no-exclude-waxal-test",
+        ])
+        with pytest.raises(RuntimeError, match="Arrow dataset row count mismatch"):
+            T.cmd_prepare(args_bad)
+
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))

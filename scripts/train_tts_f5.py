@@ -346,11 +346,9 @@ HF_SOURCES = {
 FOLDER_LICENSE = "see source (BibleTTS: CC-BY-SA-4.0)"
 
 
-def decode_and_resample_audio(audio, target_sr: int = MEL["target_sample_rate"]) -> tuple[np.ndarray, float]:
-    """Decode audio struct/bytes/path (e.g. 44.1 kHz MP3 in WAXAL v1 parquet) to mono
-    float32 at `target_sr` (24 kHz for F5-TTS). Returns (wav, duration_seconds)."""
+def _decode_audio_native(audio) -> tuple[np.ndarray, int]:
+    """Decode audio struct/bytes/path to mono float32 at its native sample rate."""
     import soundfile as sf
-    from scipy.signal import resample_poly
 
     if isinstance(audio, dict):
         if audio.get("bytes"):
@@ -368,6 +366,15 @@ def decode_and_resample_audio(audio, target_sr: int = MEL["target_sample_rate"])
     if len(data) == 0 or sr <= 0:
         raise ValueError(f"empty or invalid audio (frames={len(data)}, sr={sr})")
     wav = data.mean(axis=1).astype(np.float32)
+    return np.ascontiguousarray(wav, dtype=np.float32), int(sr)
+
+
+def decode_and_resample_audio(audio, target_sr: int = MEL["target_sample_rate"]) -> tuple[np.ndarray, float]:
+    """Decode audio struct/bytes/path (e.g. 44.1 kHz MP3 in WAXAL v1 parquet) to mono
+    float32 at `target_sr` (24 kHz for F5-TTS). Returns (wav, duration_seconds)."""
+    from scipy.signal import resample_poly
+
+    wav, sr = _decode_audio_native(audio)
     dur = float(len(wav) / sr)
     if sr != target_sr:
         g = math.gcd(int(sr), int(target_sr))
@@ -647,18 +654,188 @@ def copy_resampled(src: Path, dst: Path) -> str:
     return dst.resolve().as_posix()
 
 
+def waxal_twi_clean_rows(
+    wav_dir: Path,
+    args,
+    stats: dict,
+    excl: ExclusionIndex | None = None,
+    drop_fante: bool = False,
+    aligner=None,
+):
+    """Load google/WaxalNLP twi_tts parquets directly, exclude twi_898/twi_50, enforce
+    zero-leakage on both raw and cleaned chunk text, run CTC forced-alignment chunking
+    (<= max_chunk_sec, click/silence trim, -24 dBFS normalization), and write 24 kHz mono FLAC."""
+    import pyarrow.parquet as pq
+    import soundfile as sf
+
+    scripts_dir = str(Path(__file__).resolve().parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import waxal_twi_clean as W
+
+    override = getattr(args, "waxal_twi_files", None)
+    if override:
+        parquet_files = list(override)
+    else:
+        from huggingface_hub import hf_hub_download
+
+        parquet_files = [hf_hub_download(W.WAXAL_TWI_REPO, f, repo_type="dataset") for f in W.WAXAL_TWI_PARQUET_FILES]
+
+    if aligner is None:
+        align_dev = getattr(args, "waxal_twi_align_device", "auto")
+        aligner = W.MMSForcedAligner(device=align_dev, lazy=False)
+
+    max_chunk_sec = float(getattr(args, "waxal_twi_chunk_max_sec", 20.0))
+    max_ctc_cer = float(getattr(args, "waxal_twi_max_ctc_cer", 0.45))
+    target_rms_dbfs = float(getattr(args, "waxal_twi_target_rms_dbfs", -24.0))
+    min_chunk_sec = float(getattr(args, "min_sec", 1.0))
+    target_sr = MEL["target_sample_rate"]
+
+    wav_dir.mkdir(parents=True, exist_ok=True)
+
+    clips_seen = 0
+    excluded_ids_hit: list[str] = []
+    chunks_written = 0
+    chunks_dropped_cer = 0
+    chunks_dropped_dur = 0
+    align_failed = 0
+    raw_secs_total = 0.0
+    kept_secs_total = 0.0
+    chunk_durs: list[float] = []
+    chunk_cers: list[float] = []
+    per_speaker_secs: dict[str, float] = {}
+
+    def _record_chunking_stats() -> None:
+        stats["chunking"] = {
+            "clips_seen": int(clips_seen),
+            "excluded_ids": sorted(excluded_ids_hit),
+            "chunks_written": int(chunks_written),
+            "chunks_dropped_cer": int(chunks_dropped_cer),
+            "chunks_dropped_dur": int(chunks_dropped_dur),
+            "align_failed": int(align_failed),
+            "hours_raw": round(raw_secs_total / 3600.0, 4),
+            "hours_kept": round(kept_secs_total / 3600.0, 4),
+            "median_chunk_sec": round(float(np.median(chunk_durs)), 3) if chunk_durs else None,
+            "max_chunk_sec": round(float(np.max(chunk_durs)), 3) if chunk_durs else None,
+            "mean_ctc_cer": round(float(np.mean(chunk_cers)), 4) if chunk_cers else None,
+            "per_speaker_hours": {
+                str(spk): round(sec / 3600.0, 4) for spk, sec in sorted(per_speaker_secs.items())
+            },
+        }
+
+    try:
+        for shard_idx, fpath in enumerate(parquet_files):
+            pf = pq.ParquetFile(str(fpath))
+            schema_cols = set(pf.schema_arrow.names)
+            text_col = next((c for c in ("text", "transcription", "sentence") if c in schema_cols), None)
+            if text_col is None or "audio" not in schema_cols:
+                raise ValueError(f"{fpath}: expected text & audio columns, found {pf.schema_arrow.names}")
+            cols = [c for c in ("id", "speaker_id", text_col, "audio") if c in schema_cols]
+            row_idx = 0
+            for rg in range(pf.num_row_groups):
+                batch = pf.read_row_group(rg, columns=cols).to_pydict()
+                n = len(batch[text_col])
+                for k in range(n):
+                    cur_row = row_idx
+                    row_idx += 1
+                    stats["rows_seen"] += 1
+                    clips_seen += 1
+
+                    raw_id = batch["id"][k] if "id" in batch else f"twi_s{shard_idx}_{cur_row:05d}"
+                    clip_id = str(raw_id) if raw_id is not None else f"twi_s{shard_idx}_{cur_row:05d}"
+                    spk_id = str(batch["speaker_id"][k]) if "speaker_id" in batch and batch["speaker_id"][k] is not None else "unknown"
+
+                    if clip_id in W.EXCLUDED_WAXAL_TWI_IDS:
+                        excluded_ids_hit.append(clip_id)
+                        stats["dropped_source_filter"] += 1
+                        continue
+
+                    raw_text = str(batch[text_col][k] or "")
+                    cleaned_full = W.clean_waxal_text(raw_text, keep_newlines=False)
+
+                    # Enforce zero-leakage check on BOTH raw text and cleaned full text
+                    if excl is not None:
+                        hit = excl.check(raw_text) or excl.check(cleaned_full)
+                        if hit is not None:
+                            stats["dropped_leakage"] += 1
+                            stats["leakage_by_match_type"][hit["match_type"]] += 1
+                            for sname in hit["sources"]:
+                                stats["leakage_by_source"][sname] += 1
+                            continue
+
+                    if not cleaned_full or not is_latin_text(cleaned_full):
+                        stats["dropped_empty_or_non_latin"] += 1
+                        continue
+
+                    audio = batch["audio"][k]
+                    if not audio:
+                        stats["dropped_undecodable"] += 1
+                        stats["first_decode_error"] = stats["first_decode_error"] or "empty audio column"
+                        continue
+                    try:
+                        wav_native, sr_native = _decode_audio_native(audio)
+                    except Exception as e:  # noqa: BLE001
+                        stats["dropped_undecodable"] += 1
+                        stats["first_decode_error"] = stats["first_decode_error"] or repr(e)[:200]
+                        continue
+
+                    raw_secs_total += float(len(wav_native) / sr_native)
+                    chunks, cstats = W.chunk_and_clean_waxal_clip(
+                        wav_native,
+                        sr_native,
+                        raw_text,
+                        clip_id,
+                        aligner,
+                        target_sr=target_sr,
+                        max_chunk_sec=max_chunk_sec,
+                        min_chunk_sec=min_chunk_sec,
+                        max_ctc_cer=max_ctc_cer,
+                        target_rms_dbfs=target_rms_dbfs,
+                    )
+                    chunks_dropped_cer += int(cstats.get("n_dropped_cer", 0))
+                    chunks_dropped_dur += int(cstats.get("n_dropped_dur", 0))
+                    stats["dropped_duration"] += int(cstats.get("n_dropped_dur", 0))
+                    if cstats.get("align_failed"):
+                        align_failed += 1
+                        continue
+
+                    for ch in chunks:
+                        ctext = normalize(ch["text"])
+                        if not _check_text_filters(ctext, excl, drop_fante, stats):
+                            continue
+                        cdur = float(ch["dur"])
+                        safe_cid = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(ch["chunk_id"]))
+                        path = wav_dir / f"waxal_twi_{safe_cid}.flac"
+                        tmp = path.with_name(path.name + ".tmp.flac")
+                        sf.write(str(tmp), ch["wav"], target_sr)
+                        os.replace(tmp, path)
+
+                        chunks_written += 1
+                        kept_secs_total += cdur
+                        chunk_durs.append(cdur)
+                        chunk_cers.append(float(ch["ctc_cer"]))
+                        per_speaker_secs[spk_id] = per_speaker_secs.get(spk_id, 0.0) + cdur
+                        stats["kept"] += 1
+                        yield path.resolve().as_posix(), ctext, cdur
+    finally:
+        _record_chunking_stats()
+
+
 def hf_rows(name: str, wav_dir: Path, args, stats: dict | None = None,
             excl: ExclusionIndex | None = None, drop_fante: bool = False):
     """Stream a Hugging Face dataset, writing kept clips as 24 kHz mono FLAC files."""
-    import soundfile as sf
-    from datasets import Audio, load_dataset
-
     if stats is None:
         stats = _new_source_stats()
     src = HF_SOURCES[name]
+    if name == "waxal_twi" and getattr(args, "waxal_twi_clean_chunk", False):
+        yield from waxal_twi_clean_rows(wav_dir, args, stats=stats, excl=excl, drop_fante=drop_fante)
+        return
     if src.get("kind") == "parquet":
         yield from waxal_aka_asr_rows(wav_dir, args, stats=stats, excl=excl, drop_fante=drop_fante)
         return
+
+    import soundfile as sf
+    from datasets import Audio, load_dataset
 
     keep = src.get("keep", lambda r: True)
     wav_dir.mkdir(parents=True, exist_ok=True)
@@ -797,10 +974,15 @@ def restore_from_backup(voice: Path, backup: Path | None) -> Path | None:
 
 
 class DriveBackup:
+    SNAPSHOT_NAME = ".backup_snapshot.pt"
+
     def __init__(self, voice: Path, backup: Path, every_min: float):
         self.voice, self.backup, self.every = voice, backup, every_min * 60
         self.last, self.thread = time.time(), None
         backup.mkdir(parents=True, exist_ok=True)
+        # Clean up any stale snapshot from an earlier interrupted run; dot-prefix ensures
+        # f5-tts's `model_*.pt` glob never mistakes it for a numbered checkpoint.
+        (self.voice / self.SNAPSHOT_NAME).unlink(missing_ok=True)
         # Always write the older (or missing) rotating slot first so a resumed session
         # never overwrites its newest backup before the alternate slot has a newer copy.
         mtimes = [(backup / n).stat().st_mtime if (backup / n).exists() else -1.0 for n in BACKUP_SLOTS]
@@ -821,7 +1003,8 @@ class DriveBackup:
             return
         # Hard-link snapshot: the next local save replaces model_last.pt with a new
         # file, so this copy source stays intact while it uploads in the background.
-        snap = self.voice / "model_backup_snapshot.pt"
+        # Leading dot keeps it invisible to f5-tts's `model_*.pt` checkpoint rotation.
+        snap = self.voice / self.SNAPSHOT_NAME
         snap.unlink(missing_ok=True)
         os.link(src, snap)
         dst = self.backup / BACKUP_SLOTS[self.slot]
@@ -968,6 +1151,164 @@ class BudgetMonitor:
         }
 
 
+def write_metadata_csv(csv_path: Path, rows: list[tuple[str, str, float]]) -> Path:
+    """Write F5-TTS pipe-delimited metadata.csv with proper CSV quoting (csv.QUOTE_MINIMAL)
+    so transcripts containing straight quotes `\"` never cause csv.reader to swallow rows."""
+    csv_path = Path(csv_path)
+    csv_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(csv_path, "w", encoding="utf-8", newline="") as f:
+        writer = csv.writer(f, delimiter="|", quoting=csv.QUOTE_MINIMAL)
+        writer.writerow(["audio_file", "text"])
+        for a, t, _ in rows:
+            clean_t = " ".join(str(t).replace("|", ",").split())
+            writer.writerow([a, clean_t])
+    return csv_path
+
+
+def _updates_from_batches(batches_per_epoch: int | None, grad_accum: int) -> int | None:
+    if isinstance(batches_per_epoch, int) and batches_per_epoch > 0:
+        return math.ceil(batches_per_epoch / max(1, int(grad_accum)))
+    return None
+
+
+def make_epoch_aware_tqdm(tqdm_cls, monitor: BudgetMonitor, grad_accum: int):
+    """Wrap tqdm so epoch bars update `monitor.updates_per_epoch` without double-dividing
+    when f5-tts passes positional `range(updates_per_epoch)` with `unit='update'`."""
+    def epoch_aware_tqdm(*a, **kw):
+        if str(kw.get("desc", "")).startswith("Epoch"):
+            total = kw.get("total")
+            if total is None and a:
+                try:
+                    total = len(a[0])
+                except TypeError:
+                    total = None
+            if isinstance(total, int) and total > 0:
+                if kw.get("unit") == "update":
+                    monitor.set_updates_per_epoch(total)
+                else:
+                    monitor.set_updates_per_epoch(math.ceil(total / max(1, int(grad_accum))))
+        return tqdm_cls(*a, **kw)
+
+    return epoch_aware_tqdm
+
+
+def clamp_warmup_updates(warmup: int, total_updates: int) -> int:
+    """Guard F5-TTS LinearLR against `warmup >= total_updates` or `< 2` total updates."""
+    total_u = int(total_updates)
+    if total_u < 2:
+        raise ValueError(
+            f"Planned training has only {total_u} total update(s); LinearLR requires >= 2 updates. "
+            "Increase --epochs or reduce --batch-frames / --grad-accum."
+        )
+    w = int(warmup)
+    if w >= total_u:
+        w = min(w, max(1, total_u // 5))
+    return max(1, min(w, total_u - 1))
+
+
+def build_extension_scheduler(
+    optimizer,
+    remaining_updates: int,
+    warmup: int,
+    *,
+    linear_lr_cls=None,
+    sequential_lr_cls=None,
+):
+    """Build LR scheduler for extended training without LinearLR(total_iters=0) crashes."""
+    if linear_lr_cls is None or sequential_lr_cls is None:
+        from torch.optim.lr_scheduler import LinearLR, SequentialLR
+
+        linear_lr_cls = linear_lr_cls or LinearLR
+        sequential_lr_cls = sequential_lr_cls or SequentialLR
+
+    rem = int(remaining_updates)
+    if rem <= 1:
+        return linear_lr_cls(optimizer, 1.0, 1e-8, total_iters=1), 0, 1
+
+    warm = max(1, min(int(warmup), rem // 10))
+    warm = min(warm, rem - 1)
+    decay = rem - warm
+    sched = sequential_lr_cls(
+        optimizer,
+        [
+            linear_lr_cls(optimizer, 1e-8, 1.0, total_iters=warm),
+            linear_lr_cls(optimizer, 1.0, 1e-8, total_iters=decay),
+        ],
+        milestones=[warm],
+    )
+    return sched, warm, decay
+
+
+def make_load_with_schedule_check(
+    trainer,
+    orig_load,
+    monitor: BudgetMonitor,
+    grad_accum: int,
+    safe_warmup: int,
+    lr: float,
+    *,
+    linear_lr_cls=None,
+    sequential_lr_cls=None,
+):
+    """Wrap `trainer.load_checkpoint` to capture exact `batches_per_epoch -> updates_per_epoch`,
+    record actual start update in `monitor`, and safely rebuild the LR schedule when extending."""
+
+    def total_updates(sched):
+        inner = getattr(sched, "scheduler", sched)  # unwrap accelerate's wrapper
+        if hasattr(inner, "_milestones") and hasattr(inner, "_schedulers"):
+            return inner._milestones[0] + inner._schedulers[1].total_iters
+        return int(getattr(inner, "total_iters", 0))
+
+    def load_with_schedule_check(*a, **kw):  # newer f5-tts passes batches_per_epoch
+        bpe = kw.get("batches_per_epoch")
+        if bpe is None and a and isinstance(a[0], int):
+            bpe = a[0]
+        exact_upe = _updates_from_batches(bpe, grad_accum)
+        if exact_upe is not None:
+            monitor.set_updates_per_epoch(exact_upe)
+
+        planned = total_updates(trainer.scheduler)
+        start = orig_load(*a, **kw)
+        monitor.start_update = int(start or 0)
+        monitor.current_update = monitor.start_update
+        if start and total_updates(trainer.scheduler) != planned and start < planned:
+            remaining = planned - start
+            opt = trainer.optimizer
+            sched, warm, decay = build_extension_scheduler(
+                opt,
+                remaining,
+                safe_warmup,
+                linear_lr_cls=linear_lr_cls,
+                sequential_lr_cls=sequential_lr_cls,
+            )
+            trainer.scheduler = trainer.accelerator.prepare_scheduler(sched)
+            peak = opt.param_groups[0].get("initial_lr", lr)
+            print(f"Extending training: update {start} -> {planned}; new LR schedule "
+                  f"(warm-up {warm}, peak {peak:g}, decay over {decay} updates).", flush=True)
+        return start
+
+    return load_with_schedule_check
+
+
+def _patch_torchaudio_soundfile() -> None:
+    """Monkeypatch `torchaudio.load` with `soundfile.read` so CustomDataset.__getitem__
+    never fails on torchcodec CUDA-coupling errors."""
+    try:
+        import soundfile as sf
+        import torch
+        import torchaudio
+
+        def _sf_load(path, frame_offset: int = 0, num_frames: int = -1, *args, **kwargs):
+            start = max(0, int(frame_offset or 0))
+            stop = (start + int(num_frames)) if (num_frames is not None and int(num_frames) > 0) else None
+            data, sr = sf.read(str(path), start=start, stop=stop, dtype="float32", always_2d=True)
+            return torch.from_numpy(data.T.copy()), int(sr)
+
+        torchaudio.load = _sf_load
+    except Exception:
+        pass
+
+
 # ---------------------------------------------------------------------------
 # Subcommand: prepare
 # ---------------------------------------------------------------------------
@@ -1077,12 +1418,18 @@ def cmd_prepare(args):
             print(f"Folded symbols missing from {args.vocab_from}: {fold} ({n} rows)")
 
     csv_path = out_dir / "metadata.csv"
-    with open(csv_path, "w", encoding="utf-8") as f:
-        # F5's reader splits on "|" with no escaping, so keep it out of the text.
-        f.write("audio_file|text\n")
-        f.writelines(f"{a}|{t.replace('|', ',')}\n" for a, t, _ in rows)
+    write_metadata_csv(csv_path, rows)
 
     result, durations, _ = prepare_csv_wavs_dir(str(csv_path))
+    if len(result) != len(rows):
+        raise RuntimeError(
+            f"Arrow dataset row count mismatch after prepare_csv_wavs_dir: "
+            f"expected {len(rows)} rows from metadata.csv, got {len(result)} "
+            f"(diff={len(rows) - len(result)}). Check metadata.csv quoting and audio files."
+        )
+    arrow_clips = len(result)
+    arrow_hours = round(sum(float(d) for d in durations) / 3600.0, 3)
+
     # Empty symbol set: F5 writes vocab.txt without an encoding (breaks on Windows),
     # and we write our own below anyway.
     save_prepped_dataset(out_dir, result, durations, set(), is_finetune=False)
@@ -1108,18 +1455,36 @@ def cmd_prepare(args):
         f.write("".join(s + "\n" for s in vocab + extra))
     print(f"Vocab size: {len(vocab) + len(extra)} (new symbols added: {extra or 'none'})")
 
+    # Record verified Arrow counts in both sources.json and prep_stats.json.
+    for s in summary:
+        s["dataset_arrow_clips"] = arrow_clips
+        s["dataset_arrow_hours"] = arrow_hours
+    if len(summary) == 1:
+        summary[0]["arrow_clips"] = arrow_clips
+        summary[0]["arrow_hours"] = arrow_hours
+
+    chunking_summary = next(
+        (s["filter_stats"]["chunking"] for s in summary if "chunking" in s.get("filter_stats", {})),
+        None,
+    )
+
     # Record what the voice was trained on: the strictest license applies to the model.
     write_json_atomic(out_dir / "sources.json", summary)
-    write_json_atomic(out_dir / "prep_stats.json", {
+    prep_stats_obj = {
         "name": args.name,
-        "total_clips": len(rows),
-        "total_hours": round(sum(d for *_, d in rows) / 3600, 3),
+        "total_clips": arrow_clips,
+        "total_hours": arrow_hours,
+        "arrow_clips": arrow_clips,
+        "arrow_hours": arrow_hours,
         "vocab_size": len(vocab) + len(extra),
         "vocab_added": extra,
         "exclusion_sources": excl.source_counts if excl else {},
         "totals": dict(totals),
         "sources": summary,
-    })
+    }
+    if chunking_summary is not None:
+        prep_stats_obj["chunking"] = chunking_summary
+    write_json_atomic(out_dir / "prep_stats.json", prep_stats_obj)
 
     # Reference clip (sets the output voice): from the FIRST source that produced
     # clips, closest to 8 s, so list your cleanest single-speaker source first.
@@ -1128,7 +1493,7 @@ def cmd_prepare(args):
     data, sr = sf.read(ref_audio)
     sf.write(out_dir / "ref.wav", data, sr)
     (out_dir / "ref.txt").write_text(ref_text, encoding="utf-8")
-    print(f"Prepared {len(rows)} clips ({sum(d for *_, d in rows) / 3600:.1f} h) in {out_dir}")
+    print(f"Prepared {arrow_clips} clips ({arrow_hours:.2f} h verified in Arrow) in {out_dir}")
 
 
 # ---------------------------------------------------------------------------
@@ -1317,6 +1682,16 @@ def cmd_train(args):
         if (data_dir / name).exists():
             shutil.copy2(data_dir / name, ckpt_dir / name)
 
+    durations = json.loads((data_dir / "duration.json").read_text(encoding="utf-8"))["duration"]
+    est_upe = estimate_updates_per_epoch(durations, args.batch_frames, args.grad_accum)
+    safe_warmup = clamp_warmup_updates(args.warmup, est_upe * max(1, int(args.epochs)))
+    if safe_warmup != args.warmup:
+        print(
+            f"[train] Clamped --warmup from {args.warmup} to {safe_warmup} "
+            f"(estimated total updates: {est_upe * args.epochs})",
+            flush=True,
+        )
+
     model = CFM(
         transformer=DiT(**DIT_CFG, text_num_embeds=len(vocab), mel_dim=MEL["n_mel_channels"]),
         mel_spec_kwargs=MEL,
@@ -1325,7 +1700,7 @@ def cmd_train(args):
     bf16 = torch.cuda.is_available() and torch.cuda.is_bf16_supported()
     trainer = Trainer(
         model, args.epochs, args.lr,
-        num_warmup_updates=args.warmup,
+        num_warmup_updates=safe_warmup,
         save_per_updates=args.save_every,
         last_per_updates=args.save_every // 4 or 1,
         keep_last_n_checkpoints=args.keep_checkpoints,
@@ -1341,8 +1716,6 @@ def cmd_train(args):
         ema_kwargs=dict(beta=args.ema_beta),
     )
 
-    durations = json.loads((data_dir / "duration.json").read_text(encoding="utf-8"))["duration"]
-    est_upe = estimate_updates_per_epoch(durations, args.batch_frames, args.grad_accum)
     monitor = BudgetMonitor(
         cu_cap=args.cu_cap,
         cu_per_hour=args.cu_per_hour,
@@ -1363,15 +1736,7 @@ def cmd_train(args):
     import f5_tts.model.trainer as f5_trainer
 
     tqdm_cls = f5_trainer.tqdm
-
-    def epoch_aware_tqdm(*a, **kw):
-        if str(kw.get("desc", "")).startswith("Epoch"):
-            total_batches = kw.get("total")
-            if isinstance(total_batches, int) and total_batches > 0:
-                monitor.set_updates_per_epoch(math.ceil(total_batches / max(1, args.grad_accum)))
-        return tqdm_cls(*a, **kw)
-
-    f5_trainer.tqdm = epoch_aware_tqdm
+    f5_trainer.tqdm = make_epoch_aware_tqdm(tqdm_cls, monitor, args.grad_accum)
 
     def atomic_save(obj, f, **kw):
         save(obj, f"{f}.tmp", **kw)
@@ -1382,34 +1747,10 @@ def cmd_train(args):
     trainer.accelerator.save = atomic_save
 
     # Continuing a finished run with more --epochs: adjust LR schedule if planned length changed,
-    # and record the actual starting update number in BudgetMonitor.
-    orig_load = trainer.load_checkpoint
-
-    def total_updates(sched):
-        inner = getattr(sched, "scheduler", sched)  # unwrap accelerate's wrapper
-        return inner._milestones[0] + inner._schedulers[1].total_iters
-
-    def load_with_schedule_check(*a, **kw):  # newer f5-tts passes batches_per_epoch
-        from torch.optim.lr_scheduler import LinearLR, SequentialLR
-
-        planned = total_updates(trainer.scheduler)
-        start = orig_load(*a, **kw)
-        monitor.start_update = int(start or 0)
-        monitor.current_update = monitor.start_update
-        if start and total_updates(trainer.scheduler) != planned and start < planned:
-            remaining = planned - start
-            warm = max(1, min(args.warmup, remaining // 10))
-            opt = trainer.optimizer
-            sched = SequentialLR(opt, [LinearLR(opt, 1e-8, 1.0, total_iters=warm),
-                                       LinearLR(opt, 1.0, 1e-8, total_iters=remaining - warm)],
-                                 milestones=[warm])
-            trainer.scheduler = trainer.accelerator.prepare_scheduler(sched)
-            peak = opt.param_groups[0].get("initial_lr", args.lr)
-            print(f"Extending training: update {start} -> {planned}; new LR schedule "
-                  f"(warm-up {warm}, peak {peak:g}, decay over {remaining - warm} updates).", flush=True)
-        return start
-
-    trainer.load_checkpoint = load_with_schedule_check
+    # capture exact batches_per_epoch -> updates_per_epoch, and record actual start update.
+    trainer.load_checkpoint = make_load_with_schedule_check(
+        trainer, trainer.load_checkpoint, monitor, args.grad_accum, safe_warmup, args.lr
+    )
 
     # Hook ema_model.update (called once per synced optimizer update by F5 Trainer)
     # to measure real step/s and enforce --probe-updates, --max-minutes and --cu-cap.
@@ -1422,12 +1763,11 @@ def cmd_train(args):
 
     trainer.ema_model.update = monitored_ema_update
 
+    _patch_torchaudio_soundfile()
     dataset = CustomDataset(Dataset.from_file(str(data_dir / "raw.arrow")), durations=durations, **MEL)
     stop_reason = "completed"
     try:
         trainer.train(dataset, num_workers=args.workers, resumable_with_seed=666)
-        if trainer.is_main and monitor.updates_this_run > 0:
-            trainer.save_checkpoint(monitor.current_update, last=True)
     except _StopTraining as st:
         stop_reason = st.reason
         print(f"[train] clean stop at update {monitor.current_update}: {stop_reason}", flush=True)
@@ -1495,6 +1835,18 @@ def build_parser() -> argparse.ArgumentParser:
                     help="Override WAXAL v1 aka-train parquet paths (local files for offline/smoke tests)")
     pp.add_argument("--waxal-aka-test-file",
                     help="Override WAXAL v1 aka-test-00000.parquet path for leakage exclusion")
+    pp.add_argument("--waxal-twi-clean-chunk", action="store_true", default=False,
+                    help="Clean & CTC-forced-align chunk google/WaxalNLP twi_tts (<=20s, click trim, -24 dBFS)")
+    pp.add_argument("--waxal-twi-chunk-max-sec", type=float, default=20.0,
+                    help="Max padded chunk duration in seconds for --waxal-twi-clean-chunk (default: 20.0)")
+    pp.add_argument("--waxal-twi-max-ctc-cer", type=float, default=0.45,
+                    help="Max greedy romanized CTC CER to keep a chunk (default: 0.45)")
+    pp.add_argument("--waxal-twi-target-rms-dbfs", type=float, default=-24.0,
+                    help="Target active speech RMS in dBFS for --waxal-twi-clean-chunk (default: -24.0)")
+    pp.add_argument("--waxal-twi-align-device", type=str, default="auto",
+                    help="Device for MMSForcedAligner during --waxal-twi-clean-chunk (default: auto)")
+    pp.add_argument("--waxal-twi-files", nargs="*",
+                    help="Override google/WaxalNLP twi_tts parquet paths (local files for offline/smoke tests)")
     pp.add_argument("--exclude-eval-30", default=str(DEFAULT_EVAL_30_PATH),
                     help="Path to 30 tone-gate sentences JSON for leakage exclusion")
     pp.add_argument("--exclude-eval-220", default=str(DEFAULT_EVAL_220_PATH),
