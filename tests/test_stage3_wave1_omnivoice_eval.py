@@ -1384,5 +1384,79 @@ def test_cli_subcommands_plan_builders_and_score_phase():
         assert len(mp["conditions"]) == 3
 
 
+def test_asr_error_fails_cer_guardrail_and_allows_score_resume(tmp_path: Path):
+    """A condition with `asr_error` must NOT pass CER guardrail and must be retried on resume."""
+    err_rec = {
+        "condition": "cand_asr_err",
+        "status": "ok",
+        "n_scored": 10,
+        "v2_tone_bacc_2class": 0.90,
+        "v2_unit_r": 0.60,
+        "cer_pct": None,
+        "asr_error": "RuntimeError('HF download timeout')",
+    }
+    clean_rec = {
+        "condition": "cand_clean",
+        "status": "ok",
+        "n_scored": 10,
+        "v2_tone_bacc_2class": 0.72,
+        "v2_unit_r": 0.40,
+        "cer_pct": 9.5,
+        "asr_error": "",
+    }
+    assert W1._cer_guardrail_passed(err_rec) is False
+    assert W1._cer_guardrail_passed(clean_rec) is True
+    assert W1.rank_key_wave1(clean_rec) < W1.rank_key_wave1(err_rec)
+
+    # In denoise selection, an ASR-errored denoise_on must lose to clean denoise_off
+    rec_d, _, details = W1.select_recommended_denoise(
+        {"zs_twi968_denoise_off": clean_rec, "zs_twi968_denoise_on": err_rec}
+    )
+    assert rec_d is False
+    assert details["denoise_on"]["cer_pass"] is False
+
+    # _is_score_complete returns None for asr_error when skip_asr=False so resume retries it
+    cond_dir = tmp_path / "cand_asr_err"
+    cond_dir.mkdir()
+    (cond_dir / "condition_result.json").write_text(json.dumps(err_rec), encoding="utf-8")
+    assert W1._is_score_complete(cond_dir, list(range(10)), skip_asr=False) is None
+    assert W1._is_score_complete(cond_dir, list(range(10)), skip_asr=True) is not None
+
+
+def test_run_plan_score_enforces_cu_cap(tmp_path: Path):
+    sents_path = tmp_path / "sents.json"
+    sents = [{"k": k, "text": f"Maakye {k}.", "gold_tones": "HL"} for k in W1.SCREEN_10_KS]
+    sents_path.write_text(json.dumps(sents), encoding="utf-8")
+
+    out_dir = tmp_path / "score_cap_out"
+    plan = {
+        "plan_type": "stage_a_screen",
+        "eval_split": "screen_10",
+        "ks": list(W1.SCREEN_10_KS),
+        "out_dir": str(out_dir),
+        "sentences_path": str(sents_path),
+        "conditions": [
+            {
+                "condition": "c1",
+                "mode": "lora",
+                "ckpt_tag": "lora_s250",
+                "checkpoint_dir": "/tmp/fake",
+                "ref_name": "waxal_s4_twi_968",
+                "ks": list(W1.SCREEN_10_KS),
+            }
+        ],
+    }
+    res = W1.run_plan_score(
+        plan,
+        out_dir=out_dir,
+        sentences_path=sents_path,
+        skip_asr=True,
+        cu_cap=22.0,
+        cu_spent_before=22.5,
+    )
+    assert res["counts"]["skipped"] == 1
+    assert res["conditions"][0]["status"] == "skipped_cu_cap"
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))

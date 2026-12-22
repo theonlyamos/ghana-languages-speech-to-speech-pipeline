@@ -50,6 +50,7 @@ import re
 import select
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tarfile
@@ -212,40 +213,164 @@ PY313_PATCH_MARKER_START = "# >>> OMNIVOICE_PY313_TORCHAUDIO_SOUNDFILE_PATCH >>>
 PY313_PATCH_MARKER_END = "# <<< OMNIVOICE_PY313_TORCHAUDIO_SOUNDFILE_PATCH <<<"
 PY313_SITECUSTOMIZE_BLOCK = f"""{PY313_PATCH_MARKER_START}
 def _omnivoice_install_torchaudio_soundfile_patch():
-    try:
-        import os
-        import soundfile as sf
-        import torch
-        import torchaudio
+    import os
+    import sys
+    import types
 
-        if getattr(torchaudio.load, "_omnivoice_sf_patched", False):
+    def _patch_torchaudio_module(ta_mod):
+        if ta_mod is None:
             return
 
-        def _sf_torchaudio_load(
-            uri,
-            frame_offset=0,
-            num_frames=-1,
-            normalize=True,
-            channels_first=True,
-            format=None,
-            buffer_size=4096,
-            backend=None,
-        ):
-            start = max(0, int(frame_offset or 0))
-            stop = (
-                (start + int(num_frames))
-                if (num_frames is not None and int(num_frames) > 0)
-                else None
-            )
-            src = os.fspath(uri) if isinstance(uri, (str, os.PathLike)) else uri
-            data, sr = sf.read(src, start=start, stop=stop, dtype="float32", always_2d=True)
-            tensor = torch.from_numpy(data.T.copy() if channels_first else data.copy())
-            return tensor, int(sr)
+        if not getattr(getattr(ta_mod, "load", None), "_omnivoice_sf_patched", False):
+            def _sf_torchaudio_load(
+                uri,
+                frame_offset=0,
+                num_frames=-1,
+                normalize=True,
+                channels_first=True,
+                format=None,
+                buffer_size=4096,
+                backend=None,
+                *args,
+                **kwargs,
+            ):
+                import numpy as np
+                import soundfile as sf
+                import torch
 
-        _sf_torchaudio_load._omnivoice_sf_patched = True
-        torchaudio.load = _sf_torchaudio_load
-    except Exception:
-        pass
+                start = max(0, int(frame_offset or 0))
+                stop = (
+                    (start + int(num_frames))
+                    if (num_frames is not None and int(num_frames) > 0)
+                    else None
+                )
+                src = os.fspath(uri) if isinstance(uri, (str, os.PathLike)) else uri
+                try:
+                    data, sr = sf.read(
+                        src, start=start, stop=stop, dtype="float32", always_2d=True
+                    )
+                except Exception:
+                    import librosa
+
+                    wav, sr = librosa.load(src, sr=None, mono=False)
+                    arr = np.asarray(wav, dtype=np.float32)
+                    if arr.ndim == 1:
+                        data = arr[:, None]
+                    else:
+                        data = arr.T
+                    data = data[start:stop] if stop is not None else data[start:]
+                tensor = torch.from_numpy(data.T.copy() if channels_first else data.copy())
+                return tensor, int(sr)
+
+            _sf_torchaudio_load._omnivoice_sf_patched = True
+            ta_mod.load = _sf_torchaudio_load
+
+        if not getattr(getattr(ta_mod, "save", None), "_omnivoice_sf_patched", False):
+            def _sf_torchaudio_save(
+                uri,
+                src,
+                sample_rate,
+                channels_first=True,
+                format=None,
+                encoding=None,
+                bits_per_sample=None,
+                buffer_size=4096,
+                backend=None,
+                compression=None,
+                *args,
+                **kwargs,
+            ):
+                import numpy as np
+                import soundfile as sf
+
+                arr = src.detach().cpu().numpy() if hasattr(src, "detach") else np.asarray(src)
+                arr = np.asarray(arr, dtype=np.float32)
+                if channels_first and arr.ndim == 2:
+                    arr = arr.T
+                dst = os.fspath(uri) if isinstance(uri, (str, os.PathLike)) else uri
+                sf_kwargs = {{}}
+                if format is not None:
+                    sf_kwargs["format"] = format
+                sf.write(dst, arr, int(sample_rate), **sf_kwargs)
+
+            _sf_torchaudio_save._omnivoice_sf_patched = True
+            ta_mod.save = _sf_torchaudio_save
+
+        if not hasattr(ta_mod, "info"):
+            def _sf_torchaudio_info(uri, format=None, buffer_size=4096, backend=None):
+                import soundfile as sf
+
+                src = os.fspath(uri) if isinstance(uri, (str, os.PathLike)) else uri
+                info = sf.info(src)
+                return types.SimpleNamespace(
+                    sample_rate=int(info.samplerate),
+                    num_frames=int(info.frames),
+                    num_channels=int(info.channels),
+                    bits_per_sample=0,
+                    encoding=str(getattr(info, "subtype", "")),
+                )
+
+            _sf_torchaudio_info._omnivoice_sf_patched = True
+            ta_mod.info = _sf_torchaudio_info
+
+    # 1. If torchaudio is already imported, patch it immediately.
+    existing = sys.modules.get("torchaudio")
+    if existing is not None:
+        _patch_torchaudio_module(existing)
+
+    # 2. Install a stdlib-only lazy MetaPathFinder so Colab/Ubuntu `--system-site-packages`
+    #    `.pth` hooks (which execute BEFORE `/usr/local/lib/python3.X/dist-packages` is on
+    #    `sys.path`) patch `torchaudio` the moment it is imported later.
+    if any(getattr(f, "_omnivoice_ta_finder", False) for f in sys.meta_path):
+        return
+
+    class _OmniVoiceTorchaudioLoader:
+        def __init__(self, orig_loader):
+            self._orig = orig_loader
+
+        def create_module(self, spec):
+            if hasattr(self._orig, "create_module"):
+                return self._orig.create_module(spec)
+            return None
+
+        def exec_module(self, module):
+            self._orig.exec_module(module)
+            _patch_torchaudio_module(module)
+
+        def load_module(self, fullname):
+            mod = self._orig.load_module(fullname)
+            _patch_torchaudio_module(mod)
+            return mod
+
+        def __getattr__(self, name):
+            return getattr(self._orig, name)
+
+    class _OmniVoiceTorchaudioFinder:
+        _omnivoice_ta_finder = True
+
+        def __init__(self):
+            self._in_find = False
+
+        def find_spec(self, fullname, path, target=None):
+            if fullname != "torchaudio" or self._in_find:
+                return None
+            self._in_find = True
+            try:
+                for finder in list(sys.meta_path):
+                    if finder is self or getattr(finder, "_omnivoice_ta_finder", False):
+                        continue
+                    find_spec = getattr(finder, "find_spec", None)
+                    if find_spec is None:
+                        continue
+                    spec = find_spec(fullname, path, target)
+                    if spec is not None and spec.loader is not None:
+                        spec.loader = _OmniVoiceTorchaudioLoader(spec.loader)
+                        return spec
+            finally:
+                self._in_find = False
+            return None
+
+    sys.meta_path.insert(0, _OmniVoiceTorchaudioFinder())
 
 
 _omnivoice_install_torchaudio_soundfile_patch()
@@ -1319,25 +1444,106 @@ def parse_checkpoint_step(name_or_path: Path | str) -> int | None:
     return int(m.group(1)) if m else None
 
 
-def is_valid_resumable_checkpoint(ckpt_dir: Path | str) -> bool:
-    """True iff `ckpt_dir` has non-empty `optimizer.bin` and model/adapter weights."""
+def _validate_safetensors_file(path: Path | str) -> None:
+    """Validate that a `.safetensors` file has an intact header & payload bounds.
+
+    Catches truncated/torn writes (e.g. mid-save checkpoint copy races) without loading tensors.
+    """
+    p = Path(path)
+    if not p.is_file():
+        raise FileNotFoundError(f"Safetensors file missing: {p}")
+    size = p.stat().st_size
+    if size < 10:
+        raise ValueError(f"Safetensors file too small ({size} bytes): {p}")
+    with open(p, "rb") as fh:
+        raw_len = fh.read(8)
+        if len(raw_len) < 8:
+            raise ValueError(f"Safetensors file truncated header length: {p}")
+        hdr_len = struct.unpack("<Q", raw_len)[0]
+        if hdr_len == 0 or hdr_len > size - 8 or hdr_len > 100 * 1024 * 1024:
+            raise ValueError(
+                f"Safetensors invalid header length ({hdr_len} vs file size {size}): {p}"
+            )
+        hdr_bytes = fh.read(hdr_len)
+    if len(hdr_bytes) != hdr_len:
+        raise ValueError(f"Safetensors truncated header payload: {p}")
+    try:
+        header = json.loads(hdr_bytes.decode("utf-8"))
+    except Exception as exc:
+        raise ValueError(f"Safetensors corrupt JSON header in {p}: {exc}") from exc
+    if not isinstance(header, dict):
+        raise ValueError(f"Safetensors header is not a JSON object in {p}")
+    data_size = size - 8 - hdr_len
+    for k, meta in header.items():
+        if k == "__metadata__":
+            continue
+        if not isinstance(meta, dict):
+            raise ValueError(f"Safetensors invalid tensor entry {k!r} in {p}")
+        offsets = meta.get("data_offsets")
+        if (
+            not isinstance(offsets, list)
+            or len(offsets) != 2
+            or not all(isinstance(v, int) for v in offsets)
+            or offsets[0] < 0
+            or offsets[1] < offsets[0]
+            or offsets[1] > data_size
+        ):
+            raise ValueError(
+                f"Safetensors tensor {k!r} offsets {offsets} exceed payload size {data_size} in {p}"
+            )
+
+
+def _is_valid_safetensors_file(path: Path | str) -> bool:
+    try:
+        _validate_safetensors_file(path)
+        return True
+    except Exception:
+        return False
+
+
+def is_valid_resumable_checkpoint(
+    ckpt_dir: Path | str,
+    *,
+    require_complete: bool = False,
+) -> bool:
+    """True iff `ckpt_dir` has non-empty `optimizer.bin` and model/adapter weights.
+
+    When `require_complete=True` (used during live periodic Drive backups), ALSO requires
+    non-empty `scheduler.bin`, non-empty `train_config.json` (written LAST by upstream
+    `OmniTrainer.save_checkpoint`), non-empty `random_states_0.pkl` if present, and valid
+    `.safetensors` header bounds so a backup never tars a half-written checkpoint mid-save.
+    """
     d = Path(ckpt_dir)
     if not d.is_dir():
         return False
     opt = d / "optimizer.bin"
     if not (opt.is_file() and opt.stat().st_size > 0):
         return False
-    has_weights = any(
-        (d / f).is_file() and (d / f).stat().st_size > 0
+    weight_files = [
+        d / f
         for f in ("model.safetensors", "adapter_model.safetensors")
-    )
-    return has_weights
+        if (d / f).is_file() and (d / f).stat().st_size > 0
+    ]
+    if not weight_files:
+        return False
+    if require_complete:
+        for sentinel in ("scheduler.bin", "train_config.json"):
+            sp = d / sentinel
+            if not (sp.is_file() and sp.stat().st_size > 0):
+                return False
+        rng = d / "random_states_0.pkl"
+        if rng.exists() and (not rng.is_file() or rng.stat().st_size <= 0):
+            return False
+        if not all(_is_valid_safetensors_file(wf) for wf in weight_files):
+            return False
+    return True
 
 
 def find_latest_resumable_checkpoint(
     output_dir: Path | str,
     *,
     max_step_exclusive: int | None = None,
+    require_complete: bool = False,
 ) -> dict[str, Any] | None:
     """Return latest valid `checkpoint-<step>` with `optimizer.bin` (optionally with `step < max_step_exclusive`)."""
     root = Path(output_dir)
@@ -1352,7 +1558,7 @@ def find_latest_resumable_checkpoint(
             continue
         if max_step_exclusive is not None and step >= int(max_step_exclusive):
             continue
-        if is_valid_resumable_checkpoint(child):
+        if is_valid_resumable_checkpoint(child, require_complete=require_complete):
             found.append((step, child.resolve()))
     if not found:
         return None
@@ -1413,8 +1619,11 @@ def prune_lora_checkpoint(src_ckpt_dir: Path | str, dst_dir: Path | str) -> dict
         for fname in LORA_PRUNED_FILES:
             sp = src / fname
             if sp.is_file() and sp.stat().st_size > 0:
-                shutil.copy2(sp, tmp_dir / fname)
-                copied_files[fname] = (tmp_dir / fname).stat().st_size
+                dst_f = tmp_dir / fname
+                shutil.copy2(sp, dst_f)
+                if fname.endswith(".safetensors"):
+                    _validate_safetensors_file(dst_f)
+                copied_files[fname] = dst_f.stat().st_size
         if dst.exists():
             shutil.rmtree(dst)
         os.replace(tmp_dir, dst)
@@ -1461,6 +1670,8 @@ def prune_full_sft_checkpoint(src_ckpt_dir: Path | str, dst_dir: Path | str) -> 
             out_fp = tmp_dir / rel
             out_fp.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(fp, out_fp)
+            if out_fp.name.endswith(".safetensors"):
+                _validate_safetensors_file(out_fp)
             copied_files[rel.as_posix()] = out_fp.stat().st_size
         if dst.exists():
             shutil.rmtree(dst)
@@ -1482,13 +1693,25 @@ def _snapshot_is_complete(snap_dir: Path, mode: str) -> bool:
     if not snap_dir.is_dir():
         return False
     req = LORA_REQUIRED_FILES if str(mode).lower() == "lora" else FULL_SFT_REQUIRED_FILES
-    return all((snap_dir / f).is_file() and (snap_dir / f).stat().st_size > 0 for f in req)
+    for f in req:
+        p = snap_dir / f
+        if not (p.is_file() and p.stat().st_size > 0):
+            return False
+        if f.endswith(".safetensors") and not _is_valid_safetensors_file(p):
+            return False
+    return True
 
 
 class CheckpointHarvester:
     """Background daemon polling `output_dir` every ~20s to atomically save pruned LoRA or
     weights-only Full SFT snapshots into `snapshots_dir/step_<step:07d>` before
-    `keep_last_n_checkpoints` deletes them."""
+    `keep_last_n_checkpoints` deletes them.
+
+    When `target_steps` is set, live polling skips `step >= target_steps` because upstream
+    `OmniTrainer.train()` saves `checkpoint-<steps>` twice back-to-back at exit whenever
+    `steps % save_steps == 0`. The post-exit `stop(final_harvest=True)` call then harvests
+    the final checkpoint cleanly after the training subprocess has exited.
+    """
 
     def __init__(
         self,
@@ -1497,6 +1720,7 @@ class CheckpointHarvester:
         *,
         mode: str,
         poll_seconds: float = DEFAULT_HARVEST_POLL_SECONDS,
+        target_steps: int | None = None,
     ):
         self.output_dir = Path(output_dir).resolve()
         self.snapshots_dir = Path(snapshots_dir).resolve()
@@ -1504,13 +1728,19 @@ class CheckpointHarvester:
         if self.mode not in MODE_TRAIN_DEFAULTS:
             raise ValueError(f"Unsupported mode {mode!r}")
         self.poll_seconds = max(0.05, float(poll_seconds))
+        self.target_steps = int(target_steps) if target_steps is not None else None
         self._stop_event = threading.Event()
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self.harvested_steps: list[int] = []
         self.errors: list[str] = []
 
-    def harvest_once(self, *, require_train_config: bool = True) -> list[int]:
+    def harvest_once(
+        self,
+        *,
+        require_train_config: bool = True,
+        final_pass: bool = False,
+    ) -> list[int]:
         """Scan `output_dir` once and atomically copy any newly completed checkpoints."""
         newly_harvested: list[int] = []
         with self._lock:
@@ -1531,8 +1761,14 @@ class CheckpointHarvester:
                 candidates.append((step, child))
 
             for step, ckpt_path in sorted(candidates, key=lambda x: x[0]):
+                if not final_pass and self.target_steps is not None and step >= self.target_steps:
+                    # Defer final-step checkpoint until child exits (upstream double-save race)
+                    continue
                 dst = self.snapshots_dir / f"step_{step:07d}"
-                if _snapshot_is_complete(dst, self.mode):
+                force_reharvest = bool(
+                    final_pass and self.target_steps is not None and step >= self.target_steps
+                )
+                if not force_reharvest and _snapshot_is_complete(dst, self.mode):
                     if step not in self.harvested_steps:
                         self.harvested_steps.append(step)
                     continue
@@ -1570,7 +1806,7 @@ class CheckpointHarvester:
 
         def _loop() -> None:
             while not self._stop_event.is_set():
-                self.harvest_once(require_train_config=True)
+                self.harvest_once(require_train_config=True, final_pass=False)
                 self._stop_event.wait(self.poll_seconds)
 
         self._thread = threading.Thread(target=_loop, name="omnivoice-harvester", daemon=True)
@@ -1581,7 +1817,7 @@ class CheckpointHarvester:
         if self._thread is not None and self._thread.is_alive():
             self._thread.join(timeout=max(5.0, self.poll_seconds + 2.0))
         if final_harvest:
-            self.harvest_once(require_train_config=False)
+            self.harvest_once(require_train_config=False, final_pass=True)
         return list(self.harvested_steps)
 
 
@@ -1643,7 +1879,8 @@ def is_complete_checkpoint_backup_tar(tar_path: Path | str) -> bool:
             }
             for root_name in ckpt_roots:
                 opt = by_name.get(f"{root_name}/optimizer.bin")
-                if opt is None or opt.size <= 0:
+                sched = by_name.get(f"{root_name}/scheduler.bin")
+                if opt is None or opt.size <= 0 or sched is None or sched.size <= 0:
                     continue
                 has_w = any(
                     (f"{root_name}/{w}" in by_name and by_name[f"{root_name}/{w}"].size > 0)
@@ -1765,6 +2002,7 @@ class OmniDriveBackup:
         every_minutes: float = DEFAULT_BACKUP_INTERVAL_MINUTES,
         sync_snapshots: bool = True,
         cu_ledger_path: Path | str | None = None,
+        target_steps: int | None = None,
         clock: Callable[[], float] | None = None,
     ):
         self.output_dir = Path(output_dir).resolve()
@@ -1776,6 +2014,7 @@ class OmniDriveBackup:
         self.every_seconds = max(1.0, float(every_minutes) * 60.0)
         self.sync_snapshots = bool(sync_snapshots)
         self.cu_ledger_path = Path(cu_ledger_path).resolve() if cu_ledger_path else None
+        self.target_steps = int(target_steps) if target_steps is not None else None
         self.clock = clock or time.monotonic
         self.last_sync = self.clock()
         self.thread: threading.Thread | None = None
@@ -1816,7 +2055,14 @@ class OmniDriveBackup:
             return False
 
         self.last_sync = self.clock()
-        latest = find_latest_resumable_checkpoint(self.output_dir)
+        if now:
+            latest = find_latest_resumable_checkpoint(self.output_dir, require_complete=False)
+        else:
+            latest = find_latest_resumable_checkpoint(
+                self.output_dir,
+                max_step_exclusive=self.target_steps,
+                require_complete=True,
+            )
         snap_tar = self.output_dir / self.SNAPSHOT_TAR_NAME
         snap_tar.unlink(missing_ok=True)
         has_tar = False
@@ -2293,6 +2539,7 @@ def supervise_omnivoice_training(
             snapshots_dir,
             mode=mode,
             poll_seconds=harvest_poll_seconds,
+            target_steps=target_steps,
         )
         if snapshots_dir is not None
         else None
@@ -2306,6 +2553,7 @@ def supervise_omnivoice_training(
             every_minutes=backup_interval_minutes,
             sync_snapshots=eff_sync_snaps,
             cu_ledger_path=ledger.path,
+            target_steps=target_steps,
             clock=mono,
         )
         if drive_out_dir is not None
@@ -2759,6 +3007,23 @@ def cmd_probe(args: argparse.Namespace) -> int:
         cwd=REPO_ROOT,
         env=_env_with_venv_bin(args.omnivoice_python),
     )
+
+    # Upstream OmniTrainer unconditionally writes a final `checkpoint-<probe_steps>` at exit
+    # (~2.88 GB LoRA / ~7.36 GB Full SFT). Clean probe checkpoints immediately to free Colab SSD.
+    for ckpt_child in list(out_dir.glob("checkpoint-*")):
+        if ckpt_child.is_dir():
+            shutil.rmtree(ckpt_child, ignore_errors=True)
+
+    if run_summary.get("status") == "skipped_cu_cap":
+        print(
+            json.dumps(
+                {"status": "skipped_cu_cap", "mode": mode, "stop_reason": run_summary.get("stop_reason")},
+                ensure_ascii=False,
+                indent=2,
+            ),
+            flush=True,
+        )
+        return 0
 
     mode_entry = compute_probe_projection(
         run_summary.get("events") or [],

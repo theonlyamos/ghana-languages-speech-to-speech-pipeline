@@ -685,6 +685,9 @@ def _patch_torchaudio_soundfile() -> None:
         import torch
         import torchaudio
 
+        if getattr(getattr(torchaudio, "load", None), "_omnivoice_sf_patched", False):
+            return
+
         def _sf_load(
             path,
             frame_offset: int = 0,
@@ -700,10 +703,12 @@ def _patch_torchaudio_soundfile() -> None:
             _ = (normalize, format, buffer_size, backend, args, kwargs)
             start = max(0, int(frame_offset or 0))
             stop = (start + int(num_frames)) if (num_frames is not None and int(num_frames) > 0) else None
-            data, sr = sf.read(str(path), start=start, stop=stop, dtype="float32", always_2d=True)
+            src = os.fspath(path) if isinstance(path, (str, os.PathLike)) else path
+            data, sr = sf.read(src, start=start, stop=stop, dtype="float32", always_2d=True)
             arr = data.T.copy() if channels_first else data.copy()
             return torch.from_numpy(arr), int(sr)
 
+        _sf_load._omnivoice_sf_patched = True
         torchaudio.load = _sf_load
     except Exception:
         pass

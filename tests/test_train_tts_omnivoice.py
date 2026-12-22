@@ -98,10 +98,19 @@ def _make_multisent_wav(spans: list[tuple[float, float]], total_dur: float, sr: 
     return wav
 
 
+def _make_minimal_safetensors_bytes(tag: str = "x") -> bytes:
+    """Build a valid minimal `.safetensors` binary payload for unit tests."""
+    import struct
+
+    payload = tag.encode("utf-8") or b"0"
+    hdr = json.dumps({"w": {"dtype": "U8", "shape": [len(payload)], "data_offsets": [0, len(payload)]}}).encode("utf-8")
+    return struct.pack("<Q", len(hdr)) + hdr + payload
+
+
 def _make_base_checkpoint(root: Path, subfolder: str = "checkpoint-45000") -> Path:
     ckpt = (root / subfolder) if subfolder else root
     ckpt.mkdir(parents=True, exist_ok=True)
-    (ckpt / "model.safetensors").write_bytes(b"fake-base-weights")
+    (ckpt / "model.safetensors").write_bytes(_make_minimal_safetensors_bytes("fake-base-weights"))
     (ckpt / "config.json").write_text(json.dumps({"model_type": "omnivoice"}), encoding="utf-8")
     (ckpt / "tokenizer.json").write_text(json.dumps({"version": "1.0"}), encoding="utf-8")
     (ckpt / "tokenizer_config.json").write_text(json.dumps({"tokenizer_class": "Qwen2Tokenizer"}), encoding="utf-8")
@@ -113,12 +122,12 @@ def _make_raw_lora_checkpoint(output_dir: Path, step: int, *, include_train_conf
     d = output_dir / f"checkpoint-{step}"
     d.mkdir(parents=True, exist_ok=True)
     # Raw accelerate.save_state + peft save_pretrained files (~2.88 GB in real training)
-    (d / "model.safetensors").write_bytes(b"HUGE-BASE-MODEL-COPY")
+    (d / "model.safetensors").write_bytes(_make_minimal_safetensors_bytes("HUGE-BASE-MODEL-COPY"))
     (d / "optimizer.bin").write_bytes(b"HUGE-OPTIMIZER-STATE")
     (d / "scheduler.bin").write_bytes(b"SCHEDULER-STATE")
     (d / "random_states_0.pkl").write_bytes(b"RNG-STATE")
     (d / "adapter_config.json").write_text(json.dumps({"r": 16, "lora_alpha": 32}), encoding="utf-8")
-    (d / "adapter_model.safetensors").write_bytes(f"lora-adapter-step-{step}".encode("utf-8"))
+    (d / "adapter_model.safetensors").write_bytes(_make_minimal_safetensors_bytes(f"lora-adapter-step-{step}"))
     (d / "tokenizer.json").write_text(json.dumps({"version": "1.0"}), encoding="utf-8")
     (d / "tokenizer_config.json").write_text(json.dumps({"tokenizer_class": "Qwen2Tokenizer"}), encoding="utf-8")
     (d / "chat_template.jinja").write_text("{{ text }}", encoding="utf-8")
@@ -130,7 +139,7 @@ def _make_raw_lora_checkpoint(output_dir: Path, step: int, *, include_train_conf
 def _make_raw_full_sft_checkpoint(output_dir: Path, step: int, *, include_train_config: bool = True) -> Path:
     d = output_dir / f"checkpoint-{step}"
     d.mkdir(parents=True, exist_ok=True)
-    (d / "model.safetensors").write_bytes(f"full-sft-weights-step-{step}".encode("utf-8"))
+    (d / "model.safetensors").write_bytes(_make_minimal_safetensors_bytes(f"full-sft-weights-step-{step}"))
     (d / "config.json").write_text(json.dumps({"model_type": "omnivoice"}), encoding="utf-8")
     (d / "optimizer.bin").write_bytes(b"HUGE-4.9GB-OPTIMIZER")
     (d / "scheduler.bin").write_bytes(b"SCHEDULER-STATE")
@@ -868,8 +877,13 @@ def test_cu_ledger_and_hard_cap_watchdog_sends_sigterm_and_snapshots(tmp_path: P
     stub_script = tmp_path / "stub_trainer.py"
     stub_script.write_text(
         f"""
-import json, signal, sys, time
+import json, signal, struct, sys, time
 from pathlib import Path
+
+def _st(tag: str) -> bytes:
+    payload = tag.encode("utf-8")
+    hdr = json.dumps({{"w": {{"dtype": "U8", "shape": [len(payload)], "data_offsets": [0, len(payload)]}}}}).encode("utf-8")
+    return struct.pack("<Q", len(hdr)) + hdr + payload
 
 out_dir = Path({str(out_dir)!r})
 got_sigterm = False
@@ -883,12 +897,12 @@ signal.signal(signal.SIGTERM, _on_term)
 
 ck = out_dir / "checkpoint-250"
 ck.mkdir(parents=True, exist_ok=True)
-(ck / "model.safetensors").write_bytes(b"HUGE-BASE")
+(ck / "model.safetensors").write_bytes(_st("HUGE-BASE"))
 (ck / "optimizer.bin").write_bytes(b"OPT")
 (ck / "scheduler.bin").write_bytes(b"SCHED")
 (ck / "random_states_0.pkl").write_bytes(b"RNG")
 (ck / "adapter_config.json").write_text('{{"r": 16}}', encoding="utf-8")
-(ck / "adapter_model.safetensors").write_bytes(b"ADAPTER-250")
+(ck / "adapter_model.safetensors").write_bytes(_st("ADAPTER-250"))
 (ck / "tokenizer.json").write_text('{{"v": 1}}', encoding="utf-8")
 (ck / "tokenizer_config.json").write_text('{{}}', encoding="utf-8")
 (ck / "chat_template.jinja").write_text('tpl', encoding="utf-8")
@@ -1005,6 +1019,8 @@ def test_install_py313_patch_idempotent_and_patches_torchaudio_load(tmp_path: Pa
         exec(compile(content1, str(sc), "exec"), ns)
         assert ns["EXISTING_VAR"] == 123
         assert getattr(fake_ta.load, "_omnivoice_sf_patched", False) is True
+        assert getattr(fake_ta.save, "_omnivoice_sf_patched", False) is True
+        assert hasattr(fake_ta, "info")
 
         loaded, out_sr = fake_ta.load(str(wav_path), frame_offset=100, num_frames=500, channels_first=True)
         assert out_sr == sr
@@ -1013,7 +1029,14 @@ def test_install_py313_patch_idempotent_and_patches_torchaudio_load(tmp_path: Pa
 
         loaded_cf, _ = fake_ta.load(wav_path, frame_offset=0, num_frames=200, channels_first=False)
         assert loaded_cf.shape == (200, 1)
+
+        # Round-trip save + info check
+        saved_wav = tmp_path / "saved_rt.wav"
+        fake_ta.save(str(saved_wav), loaded, sr, channels_first=True)
+        info = fake_ta.info(str(saved_wav))
+        assert info.sample_rate == sr and info.num_frames == 500 and info.num_channels == 1
     finally:
+        sys.meta_path[:] = [f for f in sys.meta_path if not getattr(f, "_omnivoice_ta_finder", False)]
         if orig_torch is None:
             sys.modules.pop("torch", None)
         else:
@@ -1022,6 +1045,67 @@ def test_install_py313_patch_idempotent_and_patches_torchaudio_load(tmp_path: Pa
             sys.modules.pop("torchaudio", None)
         else:
             sys.modules["torchaudio"] = orig_ta
+
+
+def test_py313_patch_lazy_meta_path_hook_when_torchaudio_added_after_pth(tmp_path: Path):
+    """Simulates Colab/Ubuntu `--system-site-packages` `.pth` ordering:
+    hook executes BEFORE system dist-packages (`torch`, `torchaudio`) is on `sys.path`,
+    then `dist-packages` is appended and `import torchaudio` is executed later."""
+    sp = tmp_path / "venv_sp"
+    sp.mkdir()
+    r = OV.install_py313_patch(site_packages_dir=sp)
+    mod_path = Path(r["module_path"])
+
+    # Create a fake dist-packages containing a broken torchaudio (not yet on sys.path)
+    late_dist = tmp_path / "late_dist_packages"
+    late_dist.mkdir()
+    (late_dist / "torchaudio.py").write_text(
+        "def load(*a, **kw):\n"
+        "    raise RuntimeError('torchcodec broken on py3.13')\n"
+        "def save(*a, **kw):\n"
+        "    raise RuntimeError('torchcodec save broken on py3.13')\n",
+        encoding="utf-8",
+    )
+
+    fake_torch = types.ModuleType("torch")
+    fake_torch.from_numpy = lambda arr: arr
+
+    orig_torch = sys.modules.get("torch")
+    orig_ta = sys.modules.pop("torchaudio", None)
+    orig_meta_path = list(sys.meta_path)
+    orig_sys_path = list(sys.path)
+    try:
+        sys.modules.pop("torch", None)
+        # 1. Execute `.pth` hook BEFORE late_dist or torch are available
+        exec(compile(mod_path.read_text(encoding="utf-8"), str(mod_path), "exec"), {})
+        assert any(getattr(f, "_omnivoice_ta_finder", False) for f in sys.meta_path)
+
+        # 2. Now append late_dist (mimicking /usr/local/lib/python3.13/dist-packages) and import torchaudio
+        sys.modules["torch"] = fake_torch
+        sys.path.insert(0, str(late_dist))
+        import importlib
+
+        importlib.invalidate_caches()
+        ta = importlib.import_module("torchaudio")
+        assert getattr(ta.load, "_omnivoice_sf_patched", False) is True
+        assert getattr(ta.save, "_omnivoice_sf_patched", False) is True
+        assert hasattr(ta, "info")
+
+        wav_path = tmp_path / "lazy_rt.wav"
+        sig = np.linspace(-0.2, 0.2, 400, dtype=np.float32)[None, :]
+        ta.save(str(wav_path), sig, 24000, channels_first=True)
+        out_arr, out_sr = ta.load(str(wav_path), channels_first=True)
+        assert out_sr == 24000 and out_arr.shape == (1, 400)
+    finally:
+        sys.meta_path[:] = orig_meta_path
+        sys.path[:] = orig_sys_path
+        sys.modules.pop("torchaudio", None)
+        if orig_ta is not None:
+            sys.modules["torchaudio"] = orig_ta
+        if orig_torch is None:
+            sys.modules.pop("torch", None)
+        else:
+            sys.modules["torch"] = orig_torch
 
 
 # ---------------------------------------------------------------------------
@@ -1207,6 +1291,67 @@ def test_cmd_train_already_completed_short_circuits(tmp_path: Path):
     assert summary["harvested_steps"] == [1500]
     assert (snaps_dir / "step_0001500" / "adapter_model.safetensors").is_file()
     assert (drive_dir / "snapshots" / "step_0001500" / "adapter_model.safetensors").is_file()
+
+
+def test_harvester_defers_final_step_and_rejects_truncated_safetensors(tmp_path: Path):
+    """Prevents upstream OmniTrainer double-save race on final step + validates safetensors integrity."""
+    out_dir = tmp_path / "out"
+    snaps_dir = tmp_path / "snaps"
+    _make_raw_full_sft_checkpoint(out_dir, 800, include_train_config=True)
+    c1000 = _make_raw_full_sft_checkpoint(out_dir, 1000, include_train_config=True)
+
+    harv = OV.CheckpointHarvester(out_dir, snaps_dir, mode="full_sft", target_steps=1000)
+    # Live poll harvests step 800, skips step 1000 (>= target_steps)
+    live = harv.harvest_once(require_train_config=True, final_pass=False)
+    assert live == [800]
+    assert not (snaps_dir / "step_0001000").exists()
+
+    # Corrupt checkpoint-1000 safetensors (truncated mid-write) -> prune rejects it
+    (c1000 / "model.safetensors").write_bytes(b"\xff\x00\x00\x00\x00\x00\x00\x00{broken")
+    with pytest.raises(ValueError, match="Safetensors"):
+        OV.prune_full_sft_checkpoint(c1000, snaps_dir / "step_0001000")
+    assert not (snaps_dir / "step_0001000").exists()
+
+    # Repair checkpoint-1000 (second save completed) -> stop(final_harvest=True) captures it cleanly
+    (c1000 / "model.safetensors").write_bytes(_make_minimal_safetensors_bytes("final-clean-1000"))
+    final_steps = harv.stop(final_harvest=True)
+    assert final_steps == [800, 1000]
+    assert (snaps_dir / "step_0001000" / "model.safetensors").is_file()
+
+
+def test_drive_backup_skips_incomplete_mid_save_checkpoint(tmp_path: Path):
+    """Live 30-min backup must skip a half-written checkpoint missing scheduler.bin/train_config.json."""
+    out_dir = tmp_path / "out"
+    drive_dir = tmp_path / "drive"
+    c200 = _make_raw_full_sft_checkpoint(out_dir, 200, include_train_config=True)
+    # Simulate checkpoint-400 actively mid-save (optimizer + model exist, scheduler & train_config missing)
+    c400 = out_dir / "checkpoint-400"
+    c400.mkdir(parents=True)
+    (c400 / "optimizer.bin").write_bytes(b"PARTIAL-OPT")
+    (c400 / "model.safetensors").write_bytes(_make_minimal_safetensors_bytes("partial-400"))
+
+    assert OV.is_valid_resumable_checkpoint(c400, require_complete=False) is True
+    assert OV.is_valid_resumable_checkpoint(c400, require_complete=True) is False
+    latest_complete = OV.find_latest_resumable_checkpoint(out_dir, require_complete=True)
+    assert latest_complete is not None and latest_complete["step"] == 200
+
+    now = [0.0]
+    db = OV.OmniDriveBackup(
+        output_dir=out_dir,
+        drive_out_dir=drive_dir,
+        every_minutes=30.0,
+        sync_snapshots=False,
+        target_steps=1000,
+        clock=lambda: now[0],
+    )
+    now[0] = 1805.0
+    assert db.maybe(block=True) is True
+    tar_p = drive_dir / "backups" / "ckpt_backup_a.tar"
+    assert OV.is_complete_checkpoint_backup_tar(tar_p) is True
+    fresh = tmp_path / "fresh"
+    restored = OV.restore_latest_checkpoint_backup(fresh, drive_dir)
+    assert restored is not None and restored["step"] == 200
+    assert (c200 / "scheduler.bin").is_file()
 
 
 if __name__ == "__main__":

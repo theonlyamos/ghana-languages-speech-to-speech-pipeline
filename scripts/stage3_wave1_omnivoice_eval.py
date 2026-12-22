@@ -91,7 +91,7 @@ DEFAULT_T_SHIFT = 0.1
 DEFAULT_SPEED = 1.0
 DEFAULT_SEED = 42
 
-DEFAULT_CU_PER_HOUR = 10.67  # Colab A100-40GB rate
+DEFAULT_CU_PER_HOUR = 9.6    # Colab A100-40GB rate (aligned with train_tts_omnivoice.py)
 DEFAULT_CU_CAP = 22.0        # Stage 3 Wave 1 hard CU cap
 
 EVAL_V2_SLICES: tuple[str, ...] = (
@@ -904,6 +904,17 @@ def _finite_float(val: Any) -> float | None:
     return fv if math.isfinite(fv) else None
 
 
+def _cer_guardrail_passed(
+    rec: dict[str, Any],
+    cer_guardrail_pct: float = CER_GUARDRAIL_PCT,
+) -> bool:
+    """Return True iff Griot ASR did not error and CER (when measured) is within guardrail."""
+    if str(rec.get("asr_error") or "").strip():
+        return False
+    cer = _finite_float(rec.get("cer_pct"))
+    return (cer is None) or (cer <= float(cer_guardrail_pct))
+
+
 def rank_key_wave1(
     rec: dict[str, Any],
     *,
@@ -913,7 +924,7 @@ def rank_key_wave1(
 
     Tuple ordering (ascending sort):
       1. `status == "ok"` before non-ok
-      2. CER guardrail pass (`cer_pct is None or cer_pct <= cer_guardrail_pct`) before violation
+      2. CER guardrail pass (no `asr_error`, and `cer_pct is None or cer_pct <= cer_guardrail_pct`) before violation
       3. `-v2_tone_bacc_2class` (fallback `-tone_bacc_mean`)
       4. `-v2_unit_r` (fallback `-unit_r_mean`)
       5. `cer_pct` ascending (if finite)
@@ -921,7 +932,7 @@ def rank_key_wave1(
     """
     ok = rec.get("status") == "ok"
     cer = _finite_float(rec.get("cer_pct"))
-    cer_ok = (cer is None) or (cer <= float(cer_guardrail_pct))
+    cer_ok = _cer_guardrail_passed(rec, cer_guardrail_pct)
 
     bacc = _finite_float(rec.get("v2_tone_bacc_2class"))
     if bacc is None:
@@ -970,7 +981,7 @@ def select_recommended_denoise(
             "v2_tone_bacc_2class": _finite_float(rec.get("v2_tone_bacc_2class")),
             "v2_unit_r": _finite_float(rec.get("v2_unit_r")),
             "cer_pct": cer,
-            "cer_pass": (cer is None) or (cer <= float(cer_guardrail_pct)),
+            "cer_pass": _cer_guardrail_passed(rec, cer_guardrail_pct),
         }
 
     off_s = _extract(off)
@@ -1597,7 +1608,7 @@ def _is_score_complete(
         return None
     if rec.get("v2_tone_bacc_2class") is None and rec.get("eval_v2") is None:
         return None
-    if not skip_asr and rec.get("cer_pct") is None and not rec.get("asr_error"):
+    if not skip_asr and (rec.get("cer_pct") is None or str(rec.get("asr_error") or "").strip()):
         return None
     return rec
 
@@ -2025,12 +2036,16 @@ def run_plan_score(
     skip_asr: bool = False,
     workers: int = 2,
     cer_guardrail_pct: float = CER_GUARDRAIL_PCT,
+    cu_per_hour: float = DEFAULT_CU_PER_HOUR,
+    cu_cap: float | None = None,
+    cu_spent_before: float = 0.0,
     force: bool = False,
     asr_transcribe_fn: Callable[[np.ndarray, dict[str, Any]], str] | None = None,
     eval_gate_fn: Callable[..., dict[str, Any]] | None = None,
     eval_v2_fn: Callable[..., dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Execute `--phase score` in base Python (Griot ASR + stage3_eval_gate + stage3_eval_v2)."""
+    t_score_start = time.perf_counter()
     gate_runner = eval_gate_fn
     if gate_runner is None:
         import stage3_eval_gate as G
@@ -2084,6 +2099,38 @@ def run_plan_score(
                 existing["wav_dir"] = str(cond_local / "wavs")
                 existing["cond_dir"] = str(cond_local)
                 records.append(existing)
+                continue
+
+        if cu_cap is not None:
+            elapsed_cu = ((time.perf_counter() - t_score_start) / 3600.0) * float(cu_per_hour)
+            if (float(cu_spent_before) + elapsed_cu) >= float(cu_cap):
+                rec = {
+                    "condition": cname,
+                    "stage": str(cond.get("stage") or plan.get("plan_type") or ""),
+                    "eval_split": eval_split,
+                    "ks": ks,
+                    "mode": str(cond.get("mode") or "full"),
+                    "ckpt_tag": str(cond.get("ckpt_tag") or ""),
+                    "checkpoint_dir": str(cond.get("checkpoint_dir") or ""),
+                    "base_ckpt_dir": cond.get("base_ckpt_dir"),
+                    "step": cond.get("step"),
+                    "ref_name": str(cond.get("ref_name") or "none"),
+                    "denoise": bool(cond.get("denoise", False)),
+                    "clean_trim": bool(cond.get("clean_trim", True)),
+                    "speed": float(cond.get("speed", DEFAULT_SPEED)),
+                    "seed": int(cond.get("seed", DEFAULT_SEED)),
+                    "status": "skipped_cu_cap",
+                    "error_stage": "score",
+                    "error": f"CU cap reached during score ({float(cu_spent_before) + elapsed_cu:.3f} >= {float(cu_cap):.3f})",
+                    "gate_verdict": "SKIPPED",
+                    "wav_dir": str(cond_local / "wavs"),
+                    "cond_dir": str(cond_local),
+                }
+                B.write_json_atomic(cond_local / "condition_result.json", rec)
+                if cond_drive is not None:
+                    B.sync_dir_atomic(cond_local, cond_drive)
+                records.append(rec)
+                print(f"[cu-cap:score] skipping {cname}: {rec['error']}", flush=True)
                 continue
 
         gen_meta = B.read_json_safe(cond_local / "gen_meta.json") or {}
@@ -2316,8 +2363,7 @@ def run_plan_score(
     # Compute CER guardrail flag and persist updated condition_result.json
     for rec in records:
         if rec.get("status") == "ok":
-            cer = _finite_float(rec.get("cer_pct"))
-            rec["cer_guardrail_passed"] = (cer is None) or (cer <= float(cer_guardrail_pct))
+            rec["cer_guardrail_passed"] = _cer_guardrail_passed(rec, cer_guardrail_pct)
             cdir = Path(str(rec.get("cond_dir") or (resolved_out / rec["condition"])))
             if cdir.is_dir():
                 B.write_json_atomic(cdir / "condition_result.json", rec)
@@ -2986,6 +3032,9 @@ def main(argv: list[str] | None = None) -> int:
                 skip_asr=bool(args.skip_asr),
                 workers=args.workers,
                 cer_guardrail_pct=args.cer_guardrail,
+                cu_per_hour=args.cu_per_hour,
+                cu_cap=args.cu_cap,
+                cu_spent_before=args.cu_spent_before,
                 force=bool(args.force),
             )
             zs_sum = build_zs_ablation_summary(results, cer_guardrail_pct=args.cer_guardrail)
@@ -3172,6 +3221,9 @@ def main(argv: list[str] | None = None) -> int:
                 skip_asr=bool(args.skip_asr),
                 workers=args.workers,
                 cer_guardrail_pct=args.cer_guardrail,
+                cu_per_hour=args.cu_per_hour,
+                cu_cap=args.cu_cap,
+                cu_spent_before=args.cu_spent_before,
                 force=bool(args.force),
             )
             print("\n" + _format_plan_results_markdown(results), flush=True)
