@@ -1,0 +1,3565 @@
+{
+  "ok": true,
+  "source": "https://en.wiktionary.org/wiki/Category:Akan_terms_with_IPA_pronunciation",
+  "fetched_at_utc": "2026-12-22T16:33:44.647243+00:00",
+  "pages_scanned": 208,
+  "pages_with_tones": 202,
+  "pages_without_tones": [
+    "-V",
+    "-deɛ",
+    "-die",
+    "nweenwee",
+    "pɛ",
+    "sɛe"
+  ],
+  "unique_orthographies": 202,
+  "entry_count": 293,
+  "dialect_counts": {
+    "Akan": 123,
+    "Akuapem": 6,
+    "Asante": 153,
+    "Fante": 7,
+    "Twi": 4
+  },
+  "tone_symbol_counts": {
+    "!H": 2,
+    "H": 246,
+    "L": 356
+  },
+  "entries": [
+    {
+      "orthography": "-fo",
+      "page_title": "-fo",
+      "dialect": "Asante",
+      "ipa_toned": "/-fú̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "-foɔ",
+      "page_title": "-foɔ",
+      "dialect": "Asante",
+      "ipa_toned": "/-fú̙ò̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "-ni",
+      "page_title": "-ni",
+      "dialect": "Akan",
+      "ipa_toned": "/-ní̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "a",
+      "page_title": "a/languages A to L",
+      "dialect": "Asante",
+      "ipa_toned": "[â̙ː]",
+      "ipa_phonemic": "/á̙.à̙/",
+      "tone_sequence": [
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "a-",
+      "page_title": "a-",
+      "dialect": "Akan",
+      "ipa_toned": "/à̘-/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "and monosyllabic verb roots are high-toned"
+    },
+    {
+      "orthography": "a-",
+      "page_title": "a-",
+      "dialect": "Akan",
+      "ipa_toned": "/à̙-/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "and monosyllabic verb roots are high-toned"
+    },
+    {
+      "orthography": "a-",
+      "page_title": "a-",
+      "dialect": "Akan",
+      "ipa_toned": "/á̘-/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "in second-person, monosyllabic verb roots are lowe-toned"
+    },
+    {
+      "orthography": "a-",
+      "page_title": "a-",
+      "dialect": "Akan",
+      "ipa_toned": "/á̙-/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "in second-person, monosyllabic verb roots are lowe-toned"
+    },
+    {
+      "orthography": "aban",
+      "page_title": "aban",
+      "dialect": "Asante",
+      "ipa_toned": "/à̙.bã̙́.ɲ̩́/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "abati",
+      "page_title": "abati",
+      "dialect": "Asante",
+      "ipa_toned": "/à̘.bá̘.tì̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "aberanteɛ",
+      "page_title": "aberanteɛ",
+      "dialect": "Akan",
+      "ipa_toned": "[àbìránti]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "aborɔdwomaa",
+      "page_title": "aborɔdwomaa",
+      "dialect": "Asante",
+      "ipa_toned": "[á.bɹ̩̀.ɔ̀.d͡ʑʊ́.màː]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "L",
+        "L",
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "aburoo",
+      "page_title": "aburoo",
+      "dialect": "Asante",
+      "ipa_toned": "[ɛ̀.bɹ̩̀.ɔ́ː]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "abɔ",
+      "page_title": "abɔ",
+      "dialect": "Asante",
+      "ipa_toned": "[à.bɔ́]",
+      "ipa_phonemic": "/à̙.bó̙/",
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": "perfect"
+    },
+    {
+      "orthography": "abɔfra",
+      "page_title": "abɔfra",
+      "dialect": "Asante",
+      "ipa_toned": "[à.bɔ̀.frá]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "adwuma mu te sɛn",
+      "page_title": "adwuma mu te sɛn",
+      "dialect": "Akan",
+      "ipa_toned": "[ɜ̀.d͡ʑʉ̀.mɜ̃́.ḿ̩ tʰɪ̀ sẽ̞́.ɲ̩́]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "H",
+        "H",
+        "L",
+        "H",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "adɛn",
+      "page_title": "adɛn",
+      "dialect": "Asante",
+      "ipa_toned": "[á.dɛ̃̀ɲ]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "afa",
+      "page_title": "afa",
+      "dialect": "Asante",
+      "ipa_toned": "[á.fà]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "L"
+      ],
+      "qualifier": "perfect"
+    },
+    {
+      "orthography": "agyananbea",
+      "page_title": "agyananbea",
+      "dialect": "Asante",
+      "ipa_toned": "[è.d͡ʑà.nã́ɲ.bì̯à]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "agyananbea",
+      "page_title": "agyananbea",
+      "dialect": "Asante",
+      "ipa_toned": "[è.ɟ͡ʝà.nã́ɲ.bì̯à]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ahye",
+      "page_title": "ahye",
+      "dialect": "Akuapem",
+      "ipa_toned": "/á̘.ɕì̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ahye",
+      "page_title": "ahye",
+      "dialect": "Asante",
+      "ipa_toned": "/à̘.ɕí̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ahye",
+      "page_title": "ahye",
+      "dialect": "Fante",
+      "ipa_toned": "/á̘.ɕì̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "akonnwa",
+      "page_title": "akonnwa",
+      "dialect": "Asante",
+      "ipa_toned": "[à.kò.ɲːᶣá]",
+      "ipa_phonemic": "/à̘.kõ̘̀.ɲ̩̀.ɲũ̘̀á̘/",
+      "tone_sequence": [
+        "L",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ananse",
+      "page_title": "ananse",
+      "dialect": "Asante",
+      "ipa_toned": "/à̙.nà̙.ǹ̩.sì̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ani",
+      "page_title": "ani",
+      "dialect": "Asante",
+      "ipa_toned": "/à̘.ní̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "apɔnkyerɛne",
+      "page_title": "apɔnkyerɛne",
+      "dialect": "Asante",
+      "ipa_toned": "[à.pʰɔ̀.ǹ̩.t͡ɕʰɹ̩́.è.nè]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "L",
+        "H",
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "apɔtorɔ",
+      "page_title": "apɔtorɔ",
+      "dialect": "Asante",
+      "ipa_toned": "[à.pʰɔ̀.tʰɹ̩́.ɔ̀]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "awɔ",
+      "page_title": "awɔ",
+      "dialect": "Asante",
+      "ipa_toned": "[à.wɔ́]",
+      "ipa_phonemic": "/à̙.wó̙/",
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ba",
+      "page_title": "ba",
+      "dialect": "Asante",
+      "ipa_toned": "/bà̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ba",
+      "page_title": "ba",
+      "dialect": "Asante",
+      "ipa_toned": "/bá̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "baa",
+      "page_title": "baa",
+      "dialect": "Asante",
+      "ipa_toned": "[bà̙ː]",
+      "ipa_phonemic": "/bà̙.à̙/",
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "baa",
+      "page_title": "baa",
+      "dialect": "Asante",
+      "ipa_toned": "[bá̙ː]",
+      "ipa_phonemic": "/bá̙.á̙/",
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "baabi",
+      "page_title": "baabi",
+      "dialect": "Asante",
+      "ipa_toned": "[bà̘ːbí̘]",
+      "ipa_phonemic": "/bà̘.à̘.bí̘/",
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "baako",
+      "page_title": "baako",
+      "dialect": "Asante",
+      "ipa_toned": "/bà̙.à̙.kṹ̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "bankye",
+      "page_title": "bankye",
+      "dialect": "Asante",
+      "ipa_toned": "/bà̙.ɲ̀.t͡ɕĩ̙́/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "bayerɛ",
+      "page_title": "bayerɛ",
+      "dialect": "Asante",
+      "ipa_toned": "/bà̙.jí̙.ɹè̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "bi",
+      "page_title": "bi",
+      "dialect": "Akan",
+      "ipa_toned": "/bí̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "bio",
+      "page_title": "bio",
+      "dialect": "Asante",
+      "ipa_toned": "/bí̘.ò̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "bisa",
+      "page_title": "bisa",
+      "dialect": "Akan",
+      "ipa_toned": "/bì̘.sá̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "bisaa",
+      "page_title": "bisaa",
+      "dialect": "Akan",
+      "ipa_toned": "[bì̘.sâ̘ː]",
+      "ipa_phonemic": "/bì̘.sá̘.à̘/",
+      "tone_sequence": [
+        "L",
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "bo",
+      "page_title": "bo",
+      "dialect": "Akan",
+      "ipa_toned": "/bò/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "bo",
+      "page_title": "bo",
+      "dialect": "Akan",
+      "ipa_toned": "/bó/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "boa",
+      "page_title": "boa",
+      "dialect": "Asante",
+      "ipa_toned": "/bù̙.à̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "boa",
+      "page_title": "boa",
+      "dialect": "Asante",
+      "ipa_toned": "/bù̙.á̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "bobɔ",
+      "page_title": "bobɔ",
+      "dialect": "Akan",
+      "ipa_toned": "[bʊ̀.bɔ̀]",
+      "ipa_phonemic": "/bù̙.bò̙/",
+      "tone_sequence": [
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "bobɔɔ",
+      "page_title": "bobɔɔ",
+      "dialect": "Akan",
+      "ipa_toned": "[bʊ̀.bɔ̂ː]",
+      "ipa_phonemic": "/bù̙.bó̙.ò̙/",
+      "tone_sequence": [
+        "L",
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "borɔdeɛ",
+      "page_title": "borɔdeɛ",
+      "dialect": "Akuapem",
+      "ipa_toned": "[bɹ̀.ɔ̀.dɪ́ɛ̀]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "borɔdeɛ",
+      "page_title": "borɔdeɛ",
+      "dialect": "Asante",
+      "ipa_toned": "[bɔ̀ː.dɪ́ɛ̀]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "bra",
+      "page_title": "bra",
+      "dialect": "Asante",
+      "ipa_toned": "[bɹ̩̀.á̙]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "bɔ",
+      "page_title": "bɔ",
+      "dialect": "Asante",
+      "ipa_toned": "[bɔ̀]",
+      "ipa_phonemic": "/bò̙/",
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "continuative"
+    },
+    {
+      "orthography": "bɔ",
+      "page_title": "bɔ",
+      "dialect": "Asante",
+      "ipa_toned": "[bɔ́]",
+      "ipa_phonemic": "/bó̙/",
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "habitual"
+    },
+    {
+      "orthography": "bɔkɔɔ",
+      "page_title": "bɔkɔɔ",
+      "dialect": "Asante",
+      "ipa_toned": "[bò̙.kʰò̙ː]",
+      "ipa_phonemic": "/bò̙.kò̙.ò̙/",
+      "tone_sequence": [
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "bɛ-",
+      "page_title": "bɛ-",
+      "dialect": "Akan",
+      "ipa_toned": "[bè]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "sense 2, +ATR"
+    },
+    {
+      "orthography": "bɛ-",
+      "page_title": "bɛ-",
+      "dialect": "Akan",
+      "ipa_toned": "[bè̙]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "sense 2, -ATR"
+    },
+    {
+      "orthography": "bɛ-",
+      "page_title": "bɛ-",
+      "dialect": "Akan",
+      "ipa_toned": "[bé]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "sense 1, +ATR"
+    },
+    {
+      "orthography": "bɛ-",
+      "page_title": "bɛ-",
+      "dialect": "Akan",
+      "ipa_toned": "[bé̙]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "sense 1, -ATR"
+    },
+    {
+      "orthography": "bɛdi",
+      "page_title": "bɛdi",
+      "dialect": "Akan",
+      "ipa_toned": "/bé̘.dí̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "bɛgyina",
+      "page_title": "bɛgyina",
+      "dialect": "Fante",
+      "ipa_toned": "[bè.d͡ʑì.ná]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "bɛgyina",
+      "page_title": "bɛgyina",
+      "dialect": "Fante",
+      "ipa_toned": "[bé.d͡ʑí.nà]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "bɛgyina",
+      "page_title": "bɛgyina",
+      "dialect": "Twi",
+      "ipa_toned": "[bè.d͡ʑì.ná]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "bɛgyina",
+      "page_title": "bɛgyina",
+      "dialect": "Twi",
+      "ipa_toned": "[bé.d͡ʑì.ná]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "bɛhye",
+      "page_title": "bɛhye",
+      "dialect": "Akan",
+      "ipa_toned": "[bɛ́.ɕɪ́]",
+      "ipa_phonemic": "/bé̙.ɕí̙/",
+      "tone_sequence": [
+        "H",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "bɛkɔ",
+      "page_title": "bɛkɔ",
+      "dialect": "Akan",
+      "ipa_toned": "[bɛ́.kɔ́]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "da",
+      "page_title": "da",
+      "dialect": "Asante",
+      "ipa_toned": "/dà̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "continuative"
+    },
+    {
+      "orthography": "da",
+      "page_title": "da",
+      "dialect": "Asante",
+      "ipa_toned": "/dá̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "habitual"
+    },
+    {
+      "orthography": "de",
+      "page_title": "de",
+      "dialect": "Asante",
+      "ipa_toned": "/dì̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "dii",
+      "page_title": "dii",
+      "dialect": "Asante",
+      "ipa_toned": "[dìː]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "dua",
+      "page_title": "dua",
+      "dialect": "Akan",
+      "ipa_toned": "[dùà]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "dua",
+      "page_title": "dua",
+      "dialect": "Akan",
+      "ipa_toned": "[dùá]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "dɔ",
+      "page_title": "dɔ",
+      "dialect": "Akan",
+      "ipa_toned": "[dɔ̀]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "present tense"
+    },
+    {
+      "orthography": "dɔ",
+      "page_title": "dɔ",
+      "dialect": "Akan",
+      "ipa_toned": "[dɔ́]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "habitual; noun sense"
+    },
+    {
+      "orthography": "ekuo",
+      "page_title": "ekuo",
+      "dialect": "Akan",
+      "ipa_toned": "/è̘.kú̘.ó̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "gye",
+      "page_title": "gye",
+      "dialect": "Akan",
+      "ipa_toned": "[d͡ʑɪ̀]",
+      "ipa_phonemic": "/d͡ʑì̙/",
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "continuative"
+    },
+    {
+      "orthography": "gye",
+      "page_title": "gye",
+      "dialect": "Akan",
+      "ipa_toned": "[d͡ʑɪ́]",
+      "ipa_phonemic": "/d͡ʑí̙/",
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "habitual"
+    },
+    {
+      "orthography": "gye",
+      "page_title": "gye",
+      "dialect": "Akan",
+      "ipa_toned": "[ɟ͡ʝɪ̀]",
+      "ipa_phonemic": "/d͡ʑì̙/",
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "continuative"
+    },
+    {
+      "orthography": "gye",
+      "page_title": "gye",
+      "dialect": "Akan",
+      "ipa_toned": "[ɟ͡ʝɪ́]",
+      "ipa_phonemic": "/d͡ʑí̙/",
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "habitual"
+    },
+    {
+      "orthography": "gyina",
+      "page_title": "gyina",
+      "dialect": "Akan",
+      "ipa_toned": "[d͡ʑìnà]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L"
+      ],
+      "qualifier": "present tense"
+    },
+    {
+      "orthography": "gyina",
+      "page_title": "gyina",
+      "dialect": "Akan",
+      "ipa_toned": "[d͡ʑìná]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": "habitual"
+    },
+    {
+      "orthography": "gyinaa",
+      "page_title": "gyinaa",
+      "dialect": "Twi",
+      "ipa_toned": "[d͡ʑì̘.nâ̘ː]",
+      "ipa_phonemic": "/d͡ʑì̘.ná̘.à̘/",
+      "tone_sequence": [
+        "L",
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "he",
+      "page_title": "he",
+      "dialect": "Asante",
+      "ipa_toned": "[hẽ́]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "hu",
+      "page_title": "hu",
+      "dialect": "Akan",
+      "ipa_toned": "/hù̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "continuative"
+    },
+    {
+      "orthography": "hu",
+      "page_title": "hu",
+      "dialect": "Akan",
+      "ipa_toned": "/hú̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "habitual"
+    },
+    {
+      "orthography": "hu",
+      "page_title": "hu",
+      "dialect": "Asante",
+      "ipa_toned": "/hũ̘̀/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "continuative"
+    },
+    {
+      "orthography": "hu",
+      "page_title": "hu",
+      "dialect": "Asante",
+      "ipa_toned": "/hṹ̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "habitual"
+    },
+    {
+      "orthography": "huu",
+      "page_title": "huu",
+      "dialect": "Akuapem",
+      "ipa_toned": "[hũ̘̂ː]",
+      "ipa_phonemic": "/hṹ̘ũ̘̀/",
+      "tone_sequence": [
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "huu",
+      "page_title": "huu",
+      "dialect": "Asante",
+      "ipa_toned": "[hũ̘̀ː]",
+      "ipa_phonemic": "/hũ̘̀ũ̘̀/",
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "huu",
+      "page_title": "huu",
+      "dialect": "Fante",
+      "ipa_toned": "[hũ̘̂ː]",
+      "ipa_phonemic": "/hṹ̘ũ̘̀/",
+      "tone_sequence": [
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "hwan",
+      "page_title": "hwan",
+      "dialect": "Asante",
+      "ipa_toned": "[hʷã́ɲ]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "hwe",
+      "page_title": "hwe",
+      "dialect": "Asante",
+      "ipa_toned": "/ɕᶣì̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "hwee",
+      "page_title": "hwee",
+      "dialect": "Asante",
+      "ipa_toned": "/ɕᶣì̙ː/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "hwie",
+      "page_title": "hwie",
+      "dialect": "Asante",
+      "ipa_toned": "/ɕᶣì̘.é̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "hwɛ",
+      "page_title": "hwɛ",
+      "dialect": "Asante",
+      "ipa_toned": "/ɕᶣè̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "continuative"
+    },
+    {
+      "orthography": "hye",
+      "page_title": "hye",
+      "dialect": "Asante",
+      "ipa_toned": "[ɕɪ̀]",
+      "ipa_phonemic": "/ɕì̙/",
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "continuative"
+    },
+    {
+      "orthography": "hye",
+      "page_title": "hye",
+      "dialect": "Asante",
+      "ipa_toned": "[ɕɪ́]",
+      "ipa_phonemic": "/ɕí̙/",
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "habitual"
+    },
+    {
+      "orthography": "hyehyɛ",
+      "page_title": "hyehyɛ",
+      "dialect": "Akan",
+      "ipa_toned": "[ɕɪ̀.ɕɛ̀]",
+      "ipa_phonemic": "/ɕì̙.ɕè̙/",
+      "tone_sequence": [
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "hyɛ",
+      "page_title": "hyɛ",
+      "dialect": "Akan",
+      "ipa_toned": "/ɕè̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "hyɛ",
+      "page_title": "hyɛ",
+      "dialect": "Akan",
+      "ipa_toned": "/ɕé̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "habitual"
+    },
+    {
+      "orthography": "ka",
+      "page_title": "ka",
+      "dialect": "Asante",
+      "ipa_toned": "/kã̙̀/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "kaa",
+      "page_title": "kaa",
+      "dialect": "Asante",
+      "ipa_toned": "[kʰâː]",
+      "ipa_phonemic": "/ká.à/",
+      "tone_sequence": [
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "kan",
+      "page_title": "kan",
+      "dialect": "Asante",
+      "ipa_toned": "/kã̀.ɲ̩̀/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "kasa",
+      "page_title": "kasa",
+      "dialect": "Asante",
+      "ipa_toned": "[kʰà̙.sà̙]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L"
+      ],
+      "qualifier": "verb"
+    },
+    {
+      "orthography": "kasa",
+      "page_title": "kasa",
+      "dialect": "Asante",
+      "ipa_toned": "[kʰá̙.sā̙]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "!H"
+      ],
+      "qualifier": "noun"
+    },
+    {
+      "orthography": "ketewa",
+      "page_title": "ketewa",
+      "dialect": "Twi",
+      "ipa_toned": "/ké.té.wá/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "H",
+        "H"
+      ],
+      "qualifier": "incomplete, undetermined ATR"
+    },
+    {
+      "orthography": "ko",
+      "page_title": "ko",
+      "dialect": "Asante",
+      "ipa_toned": "/kṍ̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "Kofi",
+      "page_title": "Kofi",
+      "dialect": "Akan",
+      "ipa_toned": "[kòfí]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "koraa",
+      "page_title": "koraa",
+      "dialect": "Asante",
+      "ipa_toned": "/kú̙.rá̙.á̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "H",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "koraa",
+      "page_title": "koraa",
+      "dialect": "Asante",
+      "ipa_toned": "[kʰɹ̀.ǎ̙ː]",
+      "ipa_phonemic": "/kù̙.rà̙.á̙/",
+      "tone_sequence": [
+        "L",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "kum",
+      "page_title": "kum",
+      "dialect": "Asante",
+      "ipa_toned": "/kṹ̘.m̩̀/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "kuro",
+      "page_title": "kuro",
+      "dialect": "Akan",
+      "ipa_toned": "[kʰɹ̩̀.ò]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "kwadu",
+      "page_title": "kwadu",
+      "dialect": "Asante",
+      "ipa_toned": "[kʷà.dú]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "kwan",
+      "page_title": "kwan",
+      "dialect": "Akan",
+      "ipa_toned": "/kʷã̙́.ɲ̩́/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "kyerɛ",
+      "page_title": "kyerɛ",
+      "dialect": "Asante",
+      "ipa_toned": "/t͡ɕì̙.ɹé̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "kyɛ",
+      "page_title": "kyɛ",
+      "dialect": "Asante",
+      "ipa_toned": "/t͡ɕè̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "kɔnkɔnsani",
+      "page_title": "kɔnkɔnsani",
+      "dialect": "Akan",
+      "ipa_toned": "[kɔ̀ŋkɔ̀ŋsánĩ]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "kɔɔ",
+      "page_title": "kɔɔ",
+      "dialect": "Asante",
+      "ipa_toned": "[kò̙ː]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "kɔɔ",
+      "page_title": "kɔɔ",
+      "dialect": "Asante",
+      "ipa_toned": "[kɔ̀ː]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ma",
+      "page_title": "ma",
+      "dialect": "Asante",
+      "ipa_toned": "/mã̀/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "maame",
+      "page_title": "maame",
+      "dialect": "Asante",
+      "ipa_toned": "/mã̙̀ːmĩ̙́/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "mankani",
+      "page_title": "mankani",
+      "dialect": "Akan",
+      "ipa_toned": "[mè.ǹ.kʰé.ɲ́]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "H",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "mankani",
+      "page_title": "mankani",
+      "dialect": "Asante",
+      "ipa_toned": "[mà.ǹ.kʰɪ̀.ní]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "me",
+      "page_title": "me",
+      "dialect": "Asante",
+      "ipa_toned": "/mĩ̙̀/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "mfrɛ",
+      "page_title": "mfrɛ",
+      "dialect": "Asante",
+      "ipa_toned": "[ɱ̩̀.fɹɛ́]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": "negative"
+    },
+    {
+      "orthography": "mifi",
+      "page_title": "mifi",
+      "dialect": "Akan",
+      "ipa_toned": "[mĩ˨fi˦]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "mifi",
+      "page_title": "mifi",
+      "dialect": "Akan",
+      "ipa_toned": "[mĩ˨fi˨]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "mma",
+      "page_title": "mma",
+      "dialect": "Asante",
+      "ipa_toned": "/m̩̀.má̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": "children"
+    },
+    {
+      "orthography": "mma",
+      "page_title": "mma",
+      "dialect": "Asante",
+      "ipa_toned": "/m̩̀.mã̙́/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": "negative"
+    },
+    {
+      "orthography": "mma",
+      "page_title": "mma",
+      "dialect": "Asante",
+      "ipa_toned": "/ḿ̩.mã̙́/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "H"
+      ],
+      "qualifier": "optative"
+    },
+    {
+      "orthography": "mmienu",
+      "page_title": "mmienu",
+      "dialect": "Akan",
+      "ipa_toned": "/m̩̀.mì̘.è̘.nṹ̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "mmiɛnsa",
+      "page_title": "mmiɛnsa",
+      "dialect": "Akan",
+      "ipa_toned": "/m̩̀.mì̘.è̘.ǹ̩.sã̙́/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "L",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "mmma",
+      "page_title": "mmma",
+      "dialect": "Asante",
+      "ipa_toned": "[m̩̂ː.mã̙́]",
+      "ipa_phonemic": "/ḿ̩.m̩̀.mã̙́/",
+      "tone_sequence": [
+        "H",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "mmobɔ",
+      "page_title": "mmobɔ",
+      "dialect": "Akan",
+      "ipa_toned": "[m̩̀ːʊ̀.bɔ́]",
+      "ipa_phonemic": "/m̩̀.mù̙.bó̙/",
+      "tone_sequence": [
+        "L",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "mmɔ",
+      "page_title": "mmɔ",
+      "dialect": "Asante",
+      "ipa_toned": "/m̩̀.mó̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "mpa",
+      "page_title": "mpa",
+      "dialect": "Akan",
+      "ipa_toned": "/m̩̀.pá̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "mpunimpu",
+      "page_title": "mpunimpu",
+      "dialect": "Akan",
+      "ipa_toned": "/m̩̀.pú.nĩ́.m̩̀.pú/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H",
+        "H",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "mu",
+      "page_title": "mu",
+      "dialect": "Asante",
+      "ipa_toned": "/mṹ̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "mɛ-",
+      "page_title": "mɛ-",
+      "dialect": "Akan",
+      "ipa_toned": "[mè]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "sense 2, +ATR"
+    },
+    {
+      "orthography": "mɛ-",
+      "page_title": "mɛ-",
+      "dialect": "Akan",
+      "ipa_toned": "[mè̙]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "sense 2, -ATR"
+    },
+    {
+      "orthography": "mɛ-",
+      "page_title": "mɛ-",
+      "dialect": "Akan",
+      "ipa_toned": "[mé]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "sense 1, +ATR"
+    },
+    {
+      "orthography": "mɛ-",
+      "page_title": "mɛ-",
+      "dialect": "Akan",
+      "ipa_toned": "[mé̙]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "sense 1, -ATR"
+    },
+    {
+      "orthography": "n-",
+      "page_title": "n-",
+      "dialect": "Akan",
+      "ipa_toned": "/m̩̀-/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "negative, nominalizer, plural"
+    },
+    {
+      "orthography": "n-",
+      "page_title": "n-",
+      "dialect": "Akan",
+      "ipa_toned": "/ń̩-/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "optative"
+    },
+    {
+      "orthography": "n-",
+      "page_title": "n-",
+      "dialect": "Akan",
+      "ipa_toned": "/ń̩ʷ-/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "optative"
+    },
+    {
+      "orthography": "n-",
+      "page_title": "n-",
+      "dialect": "Akan",
+      "ipa_toned": "/ŋ̩̀-/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "negative, nominalizer, plural"
+    },
+    {
+      "orthography": "n-",
+      "page_title": "n-",
+      "dialect": "Akan",
+      "ipa_toned": "/ŋ̩́-/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "optative"
+    },
+    {
+      "orthography": "n-",
+      "page_title": "n-",
+      "dialect": "Akan",
+      "ipa_toned": "/ǹ̩-/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "negative, nominalizer, plural"
+    },
+    {
+      "orthography": "n-",
+      "page_title": "n-",
+      "dialect": "Akan",
+      "ipa_toned": "/ǹ̩ʷ-/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "negative, nominalizer, plural"
+    },
+    {
+      "orthography": "n-",
+      "page_title": "n-",
+      "dialect": "Akan",
+      "ipa_toned": "/ɲ̩̀-/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "negative, nominalizer, plural"
+    },
+    {
+      "orthography": "n-",
+      "page_title": "n-",
+      "dialect": "Akan",
+      "ipa_toned": "/ɲ̩́-/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "optative"
+    },
+    {
+      "orthography": "n-",
+      "page_title": "n-",
+      "dialect": "Akan",
+      "ipa_toned": "/ḿ̩-/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "optative"
+    },
+    {
+      "orthography": "ne",
+      "page_title": "ne",
+      "dialect": "Akan",
+      "ipa_toned": "/nì̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ne",
+      "page_title": "ne",
+      "dialect": "Akan",
+      "ipa_toned": "/nĩ̘̀/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ne",
+      "page_title": "ne",
+      "dialect": "Akan",
+      "ipa_toned": "/nĩ̙́/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "habitual"
+    },
+    {
+      "orthography": "ne",
+      "page_title": "ne",
+      "dialect": "Akan",
+      "ipa_toned": "/nẽ̘̀/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ne",
+      "page_title": "ne",
+      "dialect": "Akan",
+      "ipa_toned": "/nẽ̘́/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ngyina",
+      "page_title": "ngyina",
+      "dialect": "Akan",
+      "ipa_toned": "/ɲ̩̀.d͡ʑí̘.nà̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H",
+        "L"
+      ],
+      "qualifier": "present"
+    },
+    {
+      "orthography": "ngyina",
+      "page_title": "ngyina",
+      "dialect": "Akan",
+      "ipa_toned": "/ɲ̩̀.ɟ͡ʝí̘.nà̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H",
+        "L"
+      ],
+      "qualifier": "present"
+    },
+    {
+      "orthography": "nhu",
+      "page_title": "nhu",
+      "dialect": "Asante",
+      "ipa_toned": "/ŋ̩̀.hṹ̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "nhye",
+      "page_title": "nhye",
+      "dialect": "Asante",
+      "ipa_toned": "[ɲ̩̀.ɕɪ́]",
+      "ipa_phonemic": "/ǹ̩.ɕí̙/",
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": "negative"
+    },
+    {
+      "orthography": "nhye",
+      "page_title": "nhye",
+      "dialect": "Asante",
+      "ipa_toned": "[ɲ̩́.ɕɪ́]",
+      "ipa_phonemic": "/ń̩.ɕí̙/",
+      "tone_sequence": [
+        "H",
+        "H"
+      ],
+      "qualifier": "optative"
+    },
+    {
+      "orthography": "nhyɛ",
+      "page_title": "nhyɛ",
+      "dialect": "Asante",
+      "ipa_toned": "/ɲ̩̀.ɕé̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "nim",
+      "page_title": "nim",
+      "dialect": "Asante",
+      "ipa_toned": "/nĩ̘̀.m̩̀/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "nka",
+      "page_title": "nka",
+      "dialect": "Asante",
+      "ipa_toned": "/ŋ̩̀.kã̙́/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "nkasa",
+      "page_title": "nkasa",
+      "dialect": "Asante",
+      "ipa_toned": "/ŋ̩̀.kà̙.sá̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "Nkran",
+      "page_title": "Nkran",
+      "dialect": "Asante",
+      "ipa_toned": "[ŋ̩̀.kʰɹ̀.ã̀.ɲ̀]",
+      "ipa_phonemic": "/ŋ̩̀.kì̙.ɹã̘̀.ɲ̀/",
+      "tone_sequence": [
+        "L",
+        "L",
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "nkyene",
+      "page_title": "nkyene",
+      "dialect": "Akan",
+      "ipa_toned": "/ɲ̩̀.t͡ɕí̙.nì̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "nkyenenkyene",
+      "page_title": "nkyenenkyene",
+      "dialect": "Akan",
+      "ipa_toned": "/ɲ̩̀.t͡ɕì̙.nì̙.ɲ̩̀.t͡ɕí̙.nì̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "L",
+        "L",
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "nna",
+      "page_title": "nna",
+      "dialect": "Asante",
+      "ipa_toned": "/ǹ̩.ná̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": "verb"
+    },
+    {
+      "orthography": "nni",
+      "page_title": "nni",
+      "dialect": "Asante",
+      "ipa_toned": "/ǹ̩.ní̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "nnni",
+      "page_title": "nnni",
+      "dialect": "Asante",
+      "ipa_toned": "[n̩̂ː.ní̘]",
+      "ipa_phonemic": "/ń̩.ǹ̩.ní̘/",
+      "tone_sequence": [
+        "H",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "nom",
+      "page_title": "nom",
+      "dialect": "Akan",
+      "ipa_toned": "[nʊ́.ḿ̩]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "H"
+      ],
+      "qualifier": "in focus constructions with {{m|ak|na}}"
+    },
+    {
+      "orthography": "nom",
+      "page_title": "nom",
+      "dialect": "Asante",
+      "ipa_toned": "[nʊ́.m̩̀]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "L"
+      ],
+      "qualifier": "habitual"
+    },
+    {
+      "orthography": "nsa",
+      "page_title": "nsa",
+      "dialect": "Asante",
+      "ipa_toned": "/ǹ̩.sá̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "nsa",
+      "page_title": "nsa",
+      "dialect": "Asante",
+      "ipa_toned": "/ǹ̩.sã̙́/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "nsua",
+      "page_title": "nsua",
+      "dialect": "Asante",
+      "ipa_toned": "[ǹ̩.sʉ̘̃̀.á̘]",
+      "ipa_phonemic": "/ǹ̩.sũ̘̀.á̘/",
+      "tone_sequence": [
+        "L",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "nsuo",
+      "page_title": "nsuo",
+      "dialect": "Akan",
+      "ipa_toned": "/ǹ̩.sú̘.ó̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "nte",
+      "page_title": "nte",
+      "dialect": "Asante",
+      "ipa_toned": "/ǹ̩.tí̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "nti",
+      "page_title": "nti",
+      "dialect": "Akan",
+      "ipa_toned": "[ǹ̩.tʲí]",
+      "ipa_phonemic": "/ǹ̩.tí̘/",
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ntwa",
+      "page_title": "ntwa",
+      "dialect": "Asante",
+      "ipa_toned": "/ɲ̩̀.t͡ɕᶣá̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "nua",
+      "page_title": "nua",
+      "dialect": "Asante",
+      "ipa_toned": "[ɲʉ̃̀.á]",
+      "ipa_phonemic": "/ɲũ̀.á/",
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "nyinaa",
+      "page_title": "nyinaa",
+      "dialect": "Akan",
+      "ipa_toned": "/ɲĩ̀.nã́ː/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "obi",
+      "page_title": "obi",
+      "dialect": "Akan",
+      "ipa_toned": "/ò̘.bí̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "obue",
+      "page_title": "obue",
+      "dialect": "Akan",
+      "ipa_toned": "[òbùé]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "obue",
+      "page_title": "obue",
+      "dialect": "Akan",
+      "ipa_toned": "[òbùê]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "odidi",
+      "page_title": "odidi",
+      "dialect": "Akan",
+      "ipa_toned": "[òdìdí]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "odidi",
+      "page_title": "odidi",
+      "dialect": "Akan",
+      "ipa_toned": "[òdìdî]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "onua",
+      "page_title": "onua",
+      "dialect": "Asante",
+      "ipa_toned": "[ò.ɲʉ̃̀.á]",
+      "ipa_phonemic": "/ò.ɲũ̀.á/",
+      "tone_sequence": [
+        "L",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "Onyame",
+      "page_title": "Onyame",
+      "dialect": "Akan",
+      "ipa_toned": "/ò̘.ɲà̘.mé̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "osikani",
+      "page_title": "osikani",
+      "dialect": "Akan",
+      "ipa_toned": "[ò.sì.kɜ́.ní]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "H",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "owu",
+      "page_title": "owu",
+      "dialect": "Akan",
+      "ipa_toned": "[ò.wú]",
+      "ipa_phonemic": "/ò̘.wú̘/",
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "paa",
+      "page_title": "paa",
+      "dialect": "Asante",
+      "ipa_toned": "[pàːː]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "paapaa",
+      "page_title": "paapaa",
+      "dialect": "Akan",
+      "ipa_toned": "/pà̙ːpà̙ː/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "papa",
+      "page_title": "papa",
+      "dialect": "Akan",
+      "ipa_toned": "[pàpà]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "papa",
+      "page_title": "papa",
+      "dialect": "Akan",
+      "ipa_toned": "[pàpá]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "papa",
+      "page_title": "papa",
+      "dialect": "Akan",
+      "ipa_toned": "[pápá]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "potɔ",
+      "page_title": "potɔ",
+      "dialect": "Akan",
+      "ipa_toned": "/pù̙.tò̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "re-",
+      "page_title": "re-",
+      "dialect": "Akuapem",
+      "ipa_toned": "/rí̙-/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "rehye",
+      "page_title": "rehye",
+      "dialect": "Asante",
+      "ipa_toned": "/ɹè̙.ɕí̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "san",
+      "page_title": "san",
+      "dialect": "Asante",
+      "ipa_toned": "[sã́j̃]",
+      "ipa_phonemic": "/sã́ɲ́/",
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "sika",
+      "page_title": "sika",
+      "dialect": "Asante",
+      "ipa_toned": "[sìká]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": "+ATR"
+    },
+    {
+      "orthography": "so",
+      "page_title": "so",
+      "dialect": "Asante",
+      "ipa_toned": "/sù̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "so",
+      "page_title": "so",
+      "dialect": "Asante",
+      "ipa_toned": "/sú̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "so",
+      "page_title": "so",
+      "dialect": "Asante",
+      "ipa_toned": "/sũ̙̀/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "soa",
+      "page_title": "soa",
+      "dialect": "Asante",
+      "ipa_toned": "/sù̙.à̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "soma",
+      "page_title": "soma",
+      "dialect": "Fante",
+      "ipa_toned": "/sòmá/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "su",
+      "page_title": "su",
+      "dialect": "Akan",
+      "ipa_toned": "/sũ̘̀/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "continuative"
+    },
+    {
+      "orthography": "su",
+      "page_title": "su",
+      "dialect": "Akan",
+      "ipa_toned": "/sṹ̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "habitual"
+    },
+    {
+      "orthography": "sua",
+      "page_title": "sua",
+      "dialect": "Asante",
+      "ipa_toned": "[sʉ̃̀.á̘]",
+      "ipa_phonemic": "/sũ̀.á̘/",
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "sɔ ani",
+      "page_title": "sɔ ani",
+      "dialect": "Asante",
+      "ipa_toned": "/sò̙ à̘.ní̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "sɛn",
+      "page_title": "sɛn",
+      "dialect": "Asante",
+      "ipa_toned": "/sɛ̃́.ɲ̩̀/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "taa",
+      "page_title": "taa",
+      "dialect": "Asante",
+      "ipa_toned": "[tà̙ː]",
+      "ipa_phonemic": "/tà̙.à̙/",
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "te",
+      "page_title": "te",
+      "dialect": "Asante",
+      "ipa_toned": "/tì̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "tie",
+      "page_title": "tie",
+      "dialect": "Asante",
+      "ipa_toned": "/tì̘.é̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "to",
+      "page_title": "to",
+      "dialect": "Akan",
+      "ipa_toned": "[tʊ̀]",
+      "ipa_phonemic": "/tù̙/",
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "continuative"
+    },
+    {
+      "orthography": "to",
+      "page_title": "to",
+      "dialect": "Akan",
+      "ipa_toned": "[tʊ́]",
+      "ipa_phonemic": "/tú̙/",
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "habitual"
+    },
+    {
+      "orthography": "to",
+      "page_title": "to",
+      "dialect": "Akan",
+      "ipa_toned": "[tʊ̃̀]",
+      "ipa_phonemic": "/tũ̙̀/",
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "continuative"
+    },
+    {
+      "orthography": "to",
+      "page_title": "to",
+      "dialect": "Akan",
+      "ipa_toned": "[tʊ̃́]",
+      "ipa_phonemic": "/tṹ̙/",
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "habitual"
+    },
+    {
+      "orthography": "tu",
+      "page_title": "tu",
+      "dialect": "Asante",
+      "ipa_toned": "/tù̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "continuative"
+    },
+    {
+      "orthography": "tua",
+      "page_title": "tua",
+      "dialect": "Asante",
+      "ipa_toned": "/tù̘.à̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "tuatua",
+      "page_title": "tuatua",
+      "dialect": "Asante",
+      "ipa_toned": "/tù̘.à̘.tù̘.à̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "tuatuatuatua",
+      "page_title": "tuatuatuatua",
+      "dialect": "Asante",
+      "ipa_toned": "/tù̘.à̘.tù̘.à̘.tù̘.à̘.tù̘.à̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "L",
+        "L",
+        "L",
+        "L",
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "twa",
+      "page_title": "twa",
+      "dialect": "Asante",
+      "ipa_toned": "/t͡ɕᶣà/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "twe",
+      "page_title": "twe",
+      "dialect": "Akan",
+      "ipa_toned": "/t͡ɕᶣí̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "Twi",
+      "page_title": "Twi",
+      "dialect": "Asante",
+      "ipa_toned": "[t͡ɕᶣî̘ː]",
+      "ipa_phonemic": "/t͡ɕᶣí̘.ì̘/",
+      "tone_sequence": [
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "tɔ",
+      "page_title": "tɔ",
+      "dialect": "Asante",
+      "ipa_toned": "[tɔ́]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "habitual"
+    },
+    {
+      "orthography": "tɔn",
+      "page_title": "tɔn",
+      "dialect": "Asante",
+      "ipa_toned": "/tó̙.ŋ̩̀/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "tɔnn",
+      "page_title": "tɔnn",
+      "dialect": "Akuapem",
+      "ipa_toned": "[tɔ́.ŋ̩̀ː]",
+      "ipa_phonemic": "/tó̙.ŋ̩̀.ŋ̩̀/",
+      "tone_sequence": [
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "tɔnn",
+      "page_title": "tɔnn",
+      "dialect": "Fante",
+      "ipa_toned": "[tɔ́.ŋ̩̀ː]",
+      "ipa_phonemic": "/tó̙.ŋ̩̀.ŋ̩̀/",
+      "tone_sequence": [
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "tɔɔ",
+      "page_title": "tɔɔ",
+      "dialect": "Akuapem",
+      "ipa_toned": "/tó̙.ò̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "tɔɔ",
+      "page_title": "tɔɔ",
+      "dialect": "Asante",
+      "ipa_toned": "/tò̙.ò̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "tɔɔ",
+      "page_title": "tɔɔ",
+      "dialect": "Fante",
+      "ipa_toned": "/tó̙.ò̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "uafɔn",
+      "page_title": "uafɔn",
+      "dialect": "Akan",
+      "ipa_toned": "[wáfɔ̀ŋ]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "uanim",
+      "page_title": "uanim",
+      "dialect": "Akan",
+      "ipa_toned": "[wu˦nĩm˨]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "uɔfa",
+      "page_title": "uɔfa",
+      "dialect": "Akan",
+      "ipa_toned": "[uɔ̀fà]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "uɔfa",
+      "page_title": "uɔfa",
+      "dialect": "Akan",
+      "ipa_toned": "[uɔ̀fá]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "wakɔ",
+      "page_title": "wakɔ",
+      "dialect": "Asante",
+      "ipa_toned": "/wà̙.kó̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "wakɔ",
+      "page_title": "wakɔ",
+      "dialect": "Asante",
+      "ipa_toned": "/wá̙.kó̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "wamma",
+      "page_title": "wamma",
+      "dialect": "Asante",
+      "ipa_toned": "/wà̙.m̩̀.má̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "wamma",
+      "page_title": "wamma",
+      "dialect": "Asante",
+      "ipa_toned": "/wá̙.m̩̀.má̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ware",
+      "page_title": "ware",
+      "dialect": "Akan",
+      "ipa_toned": "/wà̙.ɹì̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "wiemhyɛn",
+      "page_title": "wiemhyɛn",
+      "dialect": "Asante",
+      "ipa_toned": "[ɥì̯èm.ɕɛ̃́ɲ]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "wo",
+      "page_title": "wo",
+      "dialect": "Asante",
+      "ipa_toned": "/wù̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "pronoun, undergoes ATR harmony"
+    },
+    {
+      "orthography": "wo",
+      "page_title": "wo",
+      "dialect": "Asante",
+      "ipa_toned": "/wù̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "pronoun, undergoes ATR harmony"
+    },
+    {
+      "orthography": "wo ho te sɛn",
+      "page_title": "wo ho te sɛn",
+      "dialect": "Asante",
+      "ipa_toned": "/wù̙ hṍ̘ tì̙ sẽ̙́.ɲ̩́/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H",
+        "L",
+        "H",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "wodi",
+      "page_title": "wodi",
+      "dialect": "Akan",
+      "ipa_toned": "[wúdìʔ]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "wu",
+      "page_title": "wu",
+      "dialect": "Akan",
+      "ipa_toned": "/wù̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "wɔ",
+      "page_title": "wɔ",
+      "dialect": "Asante",
+      "ipa_toned": "/wò̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "wɔ",
+      "page_title": "wɔ",
+      "dialect": "Asante",
+      "ipa_toned": "/wò̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "wɔfa",
+      "page_title": "wɔfa",
+      "dialect": "Akan",
+      "ipa_toned": "[wɔ̀.fà]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "wɔfa",
+      "page_title": "wɔfa",
+      "dialect": "Akan",
+      "ipa_toned": "[wɔ̀.fá]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": "habitual"
+    },
+    {
+      "orthography": "yam",
+      "page_title": "yam",
+      "dialect": "Asante",
+      "ipa_toned": "/já̘.m̩̀/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "yam",
+      "page_title": "yam",
+      "dialect": "Asante",
+      "ipa_toned": "/já̙.ḿ̩/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "Yaw",
+      "page_title": "Yaw",
+      "dialect": "Akan",
+      "ipa_toned": "/jà̙w/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "yere",
+      "page_title": "yere",
+      "dialect": "Asante",
+      "ipa_toned": "/jí̙.ɹì̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "yi",
+      "page_title": "yi",
+      "dialect": "Asante",
+      "ipa_toned": "/jì̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": "verb"
+    },
+    {
+      "orthography": "yi",
+      "page_title": "yi",
+      "dialect": "Asante",
+      "ipa_toned": "/jí̘/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": "noun"
+    },
+    {
+      "orthography": "yoo",
+      "page_title": "yoo",
+      "dialect": "Asante",
+      "ipa_toned": "/jù̙ː/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "yɔ",
+      "page_title": "yɔ",
+      "dialect": "Asante",
+      "ipa_toned": "/jó̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "yɛ",
+      "page_title": "yɛ",
+      "dialect": "Asante",
+      "ipa_toned": "/jè̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "yɛ",
+      "page_title": "yɛ",
+      "dialect": "Asante",
+      "ipa_toned": "/jé̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɔba",
+      "page_title": "ɔba",
+      "dialect": "Asante",
+      "ipa_toned": "/ò̙.bà̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L"
+      ],
+      "qualifier": "stative"
+    },
+    {
+      "orthography": "ɔba",
+      "page_title": "ɔba",
+      "dialect": "Asante",
+      "ipa_toned": "/ò̙.bá̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɔbaa",
+      "page_title": "ɔbaa",
+      "dialect": "Asante",
+      "ipa_toned": "[ɔ̀.bá̙ː]",
+      "ipa_phonemic": "/ò̙.bá̙.á̙/",
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɔbɛba",
+      "page_title": "ɔbɛba",
+      "dialect": "Asante",
+      "ipa_toned": "/ò̙.bé̙.bà̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɔda",
+      "page_title": "ɔda",
+      "dialect": "Akan",
+      "ipa_toned": "[ɔ̀dá]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɔda",
+      "page_title": "ɔda",
+      "dialect": "Akan",
+      "ipa_toned": "[ɔ̀dâ]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɔdɔ",
+      "page_title": "ɔdɔ",
+      "dialect": "Akan",
+      "ipa_toned": "[ɔ̀.dɔ̀]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L"
+      ],
+      "qualifier": "continuative"
+    },
+    {
+      "orthography": "ɔdɔ",
+      "page_title": "ɔdɔ",
+      "dialect": "Akan",
+      "ipa_toned": "[ɔ̀.dɔ́]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": "habitual"
+    },
+    {
+      "orthography": "ɔdɔ",
+      "page_title": "ɔdɔ",
+      "dialect": "Asante",
+      "ipa_toned": "[ɔ̀.dɔ́]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɔhyɛ",
+      "page_title": "ɔhyɛ",
+      "dialect": "Akan",
+      "ipa_toned": "[ɔ̀ʃɛ̀]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L"
+      ],
+      "qualifier": "stative"
+    },
+    {
+      "orthography": "ɔhyɛ",
+      "page_title": "ɔhyɛ",
+      "dialect": "Akan",
+      "ipa_toned": "[ɔ̀ʃɛ́]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": "habitual"
+    },
+    {
+      "orthography": "ɔkoterɛ",
+      "page_title": "ɔkoterɛ",
+      "dialect": "Asante",
+      "ipa_toned": "[ɔ̀.k(ʰ)ɔ́.tʰɹ̀ɛ̀]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H",
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɔkoterɛ",
+      "page_title": "ɔkoterɛ",
+      "dialect": "Asante",
+      "ipa_toned": "[ɔ̀.k(ʰ)ɔ́.tʰɹ̩̀.ɛ̀]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H",
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɔkɔ",
+      "page_title": "ɔkɔ",
+      "dialect": "Akan",
+      "ipa_toned": "[ɔ̀kɔ́]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɔkɔ",
+      "page_title": "ɔkɔ",
+      "dialect": "Akan",
+      "ipa_toned": "[ɔ̀kɔ̂]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɔkɔm",
+      "page_title": "ɔkɔm",
+      "dialect": "Asante",
+      "ipa_toned": "/ò̙.kó̙.ḿ̩/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɔkɔtɔ",
+      "page_title": "ɔkɔtɔ",
+      "dialect": "Akan",
+      "ipa_toned": "[ɔ̀kɔ̀tɔ́]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɔkɔtɔ",
+      "page_title": "ɔkɔtɔ",
+      "dialect": "Akan",
+      "ipa_toned": "[ɔ̀kɔ́tɔ̀]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɔmampam",
+      "page_title": "ɔmampam",
+      "dialect": "Asante",
+      "ipa_toned": "[ɔ̀.má.ḿ̩.pʰà.m̩̀]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H",
+        "H",
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɔman",
+      "page_title": "ɔman",
+      "dialect": "Asante",
+      "ipa_toned": "/ò̙.mã̙́.ɲ̩́/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɔsa",
+      "page_title": "ɔsa",
+      "dialect": "Akan",
+      "ipa_toned": "[ɔ̀sá]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɔsa",
+      "page_title": "ɔsa",
+      "dialect": "Akan",
+      "ipa_toned": "[ɔ̀sâ]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɔtwe",
+      "page_title": "ɔtwe",
+      "dialect": "Akan",
+      "ipa_toned": "/ò̙.t͡ɕᶣí̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɔwɔ",
+      "page_title": "ɔwɔ",
+      "dialect": "Asante",
+      "ipa_toned": "/ò̙.wò̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɔwɔ",
+      "page_title": "ɔwɔ",
+      "dialect": "Asante",
+      "ipa_toned": "[ɔ̀.wɔ́]",
+      "ipa_phonemic": "/ò̙.wó̙/",
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɔyaresafoɔ",
+      "page_title": "ɔyaresafoɔ",
+      "dialect": "Asante",
+      "ipa_toned": "/ò̙.jà̙.ɹì̙.sá̙.fū̙.ò̙/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "L",
+        "H",
+        "!H",
+        "L"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɔyere",
+      "page_title": "ɔyere",
+      "dialect": "Asante",
+      "ipa_toned": "[ɔ̀.jɪ́.ɹɪ́]",
+      "ipa_phonemic": "/ò̙.jí̙.ɹì̙/",
+      "tone_sequence": [
+        "L",
+        "H",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɛbɛ",
+      "page_title": "ɛbɛ",
+      "dialect": "Akan",
+      "ipa_toned": "[ɛ̀.bɛ́]",
+      "ipa_phonemic": "/è̙.bé̙/",
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɛdan",
+      "page_title": "ɛdan",
+      "dialect": "Akan",
+      "ipa_toned": "/è̙.dã̙́.ɲ̩́/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɛhe",
+      "page_title": "ɛhe",
+      "dialect": "Asante",
+      "ipa_toned": "[ɛ̀.hɪ̃́]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɛkwan",
+      "page_title": "ɛkwan",
+      "dialect": "Akan",
+      "ipa_toned": "/è̙.kʷã̙́.ɲ̩́/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɛmmɔre",
+      "page_title": "ɛmmɔre",
+      "dialect": "Asante",
+      "ipa_toned": "[ɛ̀.mɔ̀.ɹé]",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    },
+    {
+      "orthography": "ɛmo",
+      "page_title": "ɛmo",
+      "dialect": "Akan",
+      "ipa_toned": "/ɛ̀.mʊ̃́/",
+      "ipa_phonemic": null,
+      "tone_sequence": [
+        "L",
+        "H"
+      ],
+      "qualifier": null
+    }
+  ]
+}
