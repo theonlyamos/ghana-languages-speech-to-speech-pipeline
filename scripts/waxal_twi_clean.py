@@ -979,6 +979,26 @@ def format_lang_tag_prefix(lang_tag: str | None) -> str:
     return f"<|lang:{tag}|> "
 
 
+_LEADING_LANG_TAG_RE = re.compile(r"^(?:<\|[^|>]+\|>\s*)+")
+
+
+def _normalize_extra_excluded_ids(
+    extra_excluded_ids: set[str] | frozenset[str] | list[str] | tuple[str, ...] | None,
+) -> list[str]:
+    """Normalize optional extra clip ID exclusions (supports repeatable/comma-separated items)."""
+    if not extra_excluded_ids:
+        return []
+    out: set[str] = set()
+    for item in extra_excluded_ids:
+        if item is None:
+            continue
+        for piece in str(item).split(","):
+            val = piece.strip()
+            if val and val not in EXCLUDED_WAXAL_TWI_IDS:
+                out.add(val)
+    return sorted(out)
+
+
 def compute_clean_dataset_fingerprint(
     *,
     target_sr: int = 16000,
@@ -994,9 +1014,10 @@ def compute_clean_dataset_fingerprint(
     peak_limit_dbfs: float = -1.0,
     drop_fante: bool = False,
     limit: int = 0,
+    extra_excluded_ids: set[str] | frozenset[str] | list[str] | tuple[str, ...] | None = None,
 ) -> str:
     """Deterministic SHA-256 fingerprint for validating Drive-cached clean dataset tars."""
-    payload = {
+    payload: dict[str, Any] = {
         "schema_version": CLEAN_DATASET_SCHEMA_VERSION,
         "source": WAXAL_TWI_REPO,
         "parquet_files": list(WAXAL_TWI_PARQUET_FILES),
@@ -1015,6 +1036,9 @@ def compute_clean_dataset_fingerprint(
         "drop_fante": bool(drop_fante),
         "limit": int(limit),
     }
+    extra_ids = _normalize_extra_excluded_ids(extra_excluded_ids)
+    if extra_ids:
+        payload["extra_excluded_ids"] = extra_ids
     raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()[:24]
 
@@ -1376,6 +1400,7 @@ def export_clean_waxal_dataset(
     drop_fante: bool = False,
     limit: int = 0,
     cache_tar: Path | str | None = None,
+    extra_excluded_ids: set[str] | frozenset[str] | list[str] | tuple[str, ...] | None = None,
 ) -> dict[str, Any]:
     """Clean, CTC-align, chunk, split (`orig_id`-grouped, speaker-stratified), and export
     `google/WaxalNLP` `twi_tts` to `wavs/`, `manifest_full.jsonl`, `train.jsonl`, `val.jsonl`,
@@ -1394,6 +1419,9 @@ def export_clean_waxal_dataset(
     if sr_out <= 0:
         raise ValueError(f"target_sr must be > 0; got {target_sr!r}")
 
+    extra_ids = _normalize_extra_excluded_ids(extra_excluded_ids)
+    effective_excluded_ids = EXCLUDED_WAXAL_TWI_IDS | frozenset(extra_ids)
+
     out_path = Path(out_dir).resolve()
     fingerprint = compute_clean_dataset_fingerprint(
         target_sr=sr_out,
@@ -1409,6 +1437,7 @@ def export_clean_waxal_dataset(
         peak_limit_dbfs=peak_limit_dbfs,
         drop_fante=drop_fante,
         limit=limit,
+        extra_excluded_ids=extra_ids or None,
     )
 
     if cache_tar is not None:
@@ -1456,7 +1485,7 @@ def export_clean_waxal_dataset(
         stats["rows_seen"] += 1
         clips_seen += 1
 
-        if clip_id in EXCLUDED_WAXAL_TWI_IDS:
+        if clip_id in effective_excluded_ids:
             excluded_ids_hit.append(clip_id)
             stats["dropped_source_filter"] += 1
             continue
@@ -1630,6 +1659,8 @@ def export_clean_waxal_dataset(
         "filter_stats": T._finalize_source_stats(stats),
         "exclusion_sources": excl.source_counts if excl is not None else {},
     }
+    if extra_ids:
+        prep_stats["extra_excluded_ids"] = extra_ids
     T.write_json_atomic(out_path / "prep_stats.json", prep_stats)
 
     if cache_tar is not None:
@@ -1637,6 +1668,113 @@ def export_clean_waxal_dataset(
         prep_stats["cache_tar"] = str(cache_tar)
 
     return prep_stats
+
+
+# Backwards-compatible alias for Stage 3 Wave 1 callers
+prepare_clean_waxal_twi = export_clean_waxal_dataset
+
+
+def export_omnivoice_jsonl(
+    dataset_dir: Path | str,
+    out_dir: Path | str,
+    language_id: str = "twi-asante",
+) -> dict[str, Any]:
+    """Export `train.jsonl` and `dev.jsonl` in OmniVoice's input JSONL schema from
+    `manifest_full.jsonl`: `{"id", "audio_path", "text", "language_id"}`.
+
+    Uses pure native Twi orthography (`clean_text`, stripping any VoxCPM tag prefix if
+    falling back to `text`), verifies every audio file exists on disk, and asserts zero
+    `orig_id` overlap between `train` and `dev`.
+    """
+    ds_dir = Path(dataset_dir).resolve()
+    full_path = ds_dir / "manifest_full.jsonl"
+    if not full_path.is_file():
+        raise FileNotFoundError(f"manifest_full.jsonl not found in {ds_dir}")
+
+    lang = str(language_id or "").strip()
+    if not lang:
+        raise ValueError("language_id must be a non-empty string")
+
+    out_path = Path(out_dir).resolve()
+    out_path.mkdir(parents=True, exist_ok=True)
+
+    train_rows: list[dict[str, str]] = []
+    dev_rows: list[dict[str, str]] = []
+    train_orig_ids: set[str] = set()
+    dev_orig_ids: set[str] = set()
+    seen_ids: set[str] = set()
+
+    raw_lines = [ln for ln in full_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    if not raw_lines:
+        raise ValueError(f"manifest_full.jsonl is empty: {full_path}")
+
+    for idx, ln in enumerate(raw_lines):
+        rec = json.loads(ln)
+        chunk_id = str(rec.get("chunk_id") or rec.get("id") or "").strip()
+        if not chunk_id:
+            raise ValueError(f"Row {idx} in {full_path} missing chunk_id/id")
+        if chunk_id in seen_ids:
+            raise ValueError(f"Duplicate chunk_id {chunk_id!r} in {full_path}")
+        seen_ids.add(chunk_id)
+
+        orig_id = str(rec.get("orig_id") or chunk_id).strip()
+
+        raw_audio = str(rec.get("audio") or rec.get("audio_path") or "").strip()
+        audio_path = Path(raw_audio) if raw_audio else None
+        if audio_path is None or not audio_path.is_file():
+            rel_audio = str(rec.get("rel_audio") or "").strip()
+            if rel_audio:
+                rel_cand = (ds_dir / rel_audio).resolve()
+                if rel_cand.is_file():
+                    audio_path = rel_cand
+        if audio_path is None or not audio_path.is_file():
+            raise FileNotFoundError(
+                f"Audio file missing for chunk {chunk_id!r}: {raw_audio or rec.get('rel_audio')!r}"
+            )
+
+        text_val = str(rec.get("clean_text") or "").strip()
+        if not text_val:
+            text_val = _LEADING_LANG_TAG_RE.sub("", str(rec.get("text") or "")).strip()
+        if not text_val:
+            raise ValueError(f"Empty transcript for chunk {chunk_id!r} in {full_path}")
+
+        row = {
+            "id": chunk_id,
+            "audio_path": audio_path.resolve().as_posix(),
+            "text": text_val,
+            "language_id": lang,
+        }
+
+        split = str(rec.get("split") or "train").strip().lower()
+        if split in ("val", "dev"):
+            dev_rows.append(row)
+            dev_orig_ids.add(orig_id)
+        elif split == "train":
+            train_rows.append(row)
+            train_orig_ids.add(orig_id)
+        else:
+            raise ValueError(f"Unsupported split {split!r} for chunk {chunk_id!r} in {full_path}")
+
+    overlap = train_orig_ids & dev_orig_ids
+    if overlap:
+        raise AssertionError(
+            f"orig_id overlap between OmniVoice train and dev splits ({len(overlap)}): {sorted(overlap)[:10]}"
+        )
+
+    train_out = _write_jsonl_atomic(out_path / "train.jsonl", train_rows)
+    dev_out = _write_jsonl_atomic(out_path / "dev.jsonl", dev_rows)
+    return {
+        "dataset_dir": str(ds_dir),
+        "out_dir": str(out_path),
+        "language_id": lang,
+        "train_jsonl": str(train_out),
+        "dev_jsonl": str(dev_out),
+        "train_count": len(train_rows),
+        "dev_count": len(dev_rows),
+        "train_orig_ids_count": len(train_orig_ids),
+        "dev_orig_ids_count": len(dev_orig_ids),
+        "orig_id_overlap_count": 0,
+    }
 
 
 def build_cli_parser() -> argparse.ArgumentParser:
@@ -1657,6 +1795,12 @@ def build_cli_parser() -> argparse.ArgumentParser:
     ap.add_argument("--exclude-eval-30", default=None)
     ap.add_argument("--exclude-eval-220", default=None)
     ap.add_argument("--exclude-file", action="append", default=[])
+    ap.add_argument(
+        "--extra-exclude",
+        action="append",
+        default=[],
+        help="Additional waxal_twi clip IDs to exclude (repeatable or comma-separated, e.g. --extra-exclude twi_968)",
+    )
     ap.add_argument("--no-exclude-waxal-test", action="store_true")
     ap.add_argument("--no-leakage-check", action="store_true")
     ap.add_argument("--drop-fante", action="store_true")
@@ -1667,6 +1811,7 @@ def build_cli_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_cli_parser().parse_args(argv)
+    extra_excluded = _normalize_extra_excluded_ids(args.extra_exclude) or None
     stats = export_clean_waxal_dataset(
         out_dir=args.out,
         target_sr=args.target_sr,
@@ -1689,6 +1834,7 @@ def main(argv: list[str] | None = None) -> int:
         drop_fante=args.drop_fante,
         limit=args.limit,
         cache_tar=args.cache_tar,
+        extra_excluded_ids=extra_excluded,
     )
     print(json.dumps(stats, ensure_ascii=False, indent=2), flush=True)
     return 0
