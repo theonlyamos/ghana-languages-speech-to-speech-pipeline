@@ -685,9 +685,24 @@ def _patch_torchaudio_soundfile() -> None:
         import torch
         import torchaudio
 
-        def _sf_load(path, *args, **kwargs):
-            data, sr = sf.read(str(path), dtype="float32", always_2d=True)
-            return torch.from_numpy(data.T.copy()), int(sr)
+        def _sf_load(
+            path,
+            frame_offset: int = 0,
+            num_frames: int = -1,
+            normalize: bool = True,
+            channels_first: bool = True,
+            format=None,
+            buffer_size: int = 4096,
+            backend=None,
+            *args,
+            **kwargs,
+        ):
+            _ = (normalize, format, buffer_size, backend, args, kwargs)
+            start = max(0, int(frame_offset or 0))
+            stop = (start + int(num_frames)) if (num_frames is not None and int(num_frames) > 0) else None
+            data, sr = sf.read(str(path), start=start, stop=stop, dtype="float32", always_2d=True)
+            arr = data.T.copy() if channels_first else data.copy()
+            return torch.from_numpy(arr), int(sr)
 
         torchaudio.load = _sf_load
     except Exception:
@@ -948,66 +963,126 @@ def _voxcpm_accepts_seed(model: Any) -> bool:
     return "seed" in params
 
 
-def synthesize_voxcpm(
-    cond: ConditionSpec,
-    sentences: list[dict],
-    out_wav_dir: Path,
-    *,
-    device: str,
-    cu_per_hour: float,
-    seed: int,
-) -> dict[str, Any]:
-    """Synthesize all eval clips with `ghananlpcommunity/ghana-tts-72k` (VoxCPM v1)."""
-    os.environ.setdefault("TORCHDYNAMO_DISABLE", "1")
-    _patch_torchaudio_soundfile()
-
+def _resolve_voxcpm_model_dir(model_id: str) -> str:
+    if Path(model_id).is_dir():
+        return str(model_id)
     from huggingface_hub import snapshot_download
-    from voxcpm import VoxCPM
 
-    t_load = time.perf_counter()
-    if Path(cond.model_id).is_dir():
-        model_dir = str(cond.model_id)
+    return snapshot_download(
+        model_id,
+        ignore_patterns=list(VOXCPM_IGNORE_PATTERNS),
+    )
+
+
+def _load_voxcpm_lora_config(
+    lora_weights_path: str | Path | None,
+    lora_config: Any = None,
+    model_dir: str | Path | None = None,
+) -> tuple[Any, dict[str, Any] | None]:
+    """Resolve a VoxCPM `LoRAConfig` object (or dict for mocks) + raw dict.
+
+    When `lora_config` is None and `lora_weights_path` is a directory containing
+    `lora_config.json`, automatically loads the saved config so `r`/`alpha` match.
+    """
+    raw_cfg: dict[str, Any] | None = None
+    if lora_config is not None:
+        if isinstance(lora_config, dict):
+            raw_cfg = dict(lora_config)
+        else:
+            raw_dict = getattr(lora_config, "__dict__", None)
+            return lora_config, (dict(raw_dict) if isinstance(raw_dict, dict) else None)
+    elif lora_weights_path is not None:
+        lp = Path(lora_weights_path)
+        cfg_file = lp / "lora_config.json" if lp.is_dir() else lp.parent / "lora_config.json"
+        if cfg_file.is_file():
+            loaded = json.loads(cfg_file.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                inner = loaded.get("lora_config", loaded)
+                if isinstance(inner, dict) and inner:
+                    raw_cfg = dict(inner)
+
+    if raw_cfg is None:
+        return None, None
+
+    arch = "voxcpm"
+    if model_dir is not None:
+        cpath = Path(model_dir) / "config.json"
+        if cpath.is_file():
+            try:
+                arch = str(json.loads(cpath.read_text(encoding="utf-8")).get("architecture", "voxcpm")).lower()
+            except Exception:
+                arch = "voxcpm"
+
+    try:
+        if arch == "voxcpm2":
+            from voxcpm.model.voxcpm2 import LoRAConfig as _LoRAConfig
+        else:
+            from voxcpm.model.voxcpm import LoRAConfig as _LoRAConfig
+        return _LoRAConfig(**raw_cfg), raw_cfg
+    except Exception:
+        return dict(raw_cfg), raw_cfg
+
+
+def _callable_accepts_param(target: Any, name: str) -> bool:
+    try:
+        params = inspect.signature(target).parameters
+    except (TypeError, ValueError):
+        return False
+    if name in params:
+        return True
+    return any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+
+
+def _format_voxcpm_prompt_and_target(
+    target_text: str,
+    *,
+    lang_tag: str,
+    use_lang_tag: bool,
+    ref_name: str,
+    ref_wav: str | None,
+    ref_text: str | None,
+) -> tuple[str, str | None, str | None]:
+    """Return `(tgt_text, prompt_wav_path, prompt_text)` honoring `use_lang_tag` and `ref_name=='none'`."""
+    has_prompt = (str(ref_name) != "none") and (ref_wav is not None)
+    if has_prompt:
+        if not ref_text or not str(ref_text).strip():
+            raise ValueError(f"VoxCPM prompt transcript required when ref_name={ref_name!r}")
+        if use_lang_tag:
+            tgt, ptxt = format_voxcpm_inputs(target_text, lang_tag=lang_tag, prompt_text=ref_text)
+        else:
+            tgt = _clean_text(target_text)
+            ptxt = f"{_clean_text(ref_text)} "
+        return tgt, str(ref_wav), ptxt
+
+    if use_lang_tag:
+        tgt, _ = format_voxcpm_inputs(target_text, lang_tag=lang_tag, prompt_text=None)
     else:
-        model_dir = snapshot_download(
-            cond.model_id,
-            ignore_patterns=list(VOXCPM_IGNORE_PATTERNS),
-        )
-    model = VoxCPM(
-        voxcpm_model_path=model_dir,
-        enable_denoiser=False,
-        optimize=False,
-        device=device,
-    )
-    sr = int(getattr(model.tts_model, "sample_rate", 16000))
-    load_secs = time.perf_counter() - t_load
+        tgt = _clean_text(target_text)
+    return tgt, None, None
 
-    params = dict(cond.params)
-    lang_tag = str(params.get("lang_tag", VOXCPM_LANG_TAG))
-    cfg_value = float(params.get("cfg_value", VOXCPM_CFG))
-    steps = int(params.get("inference_timesteps", VOXCPM_STEPS))
-    normalize = bool(params.get("normalize", False))
 
-    if cond.ref_name != "none":
-        if not cond.ref_wav or not Path(cond.ref_wav).exists():
-            raise FileNotFoundError(
-                f"VoxCPM prompt WAV missing for {cond.name} (ref={cond.ref_name}): {cond.ref_wav!r}"
-            )
-        if not cond.ref_text:
-            raise ValueError(f"VoxCPM prompt transcript required for {cond.name} (ref={cond.ref_name})")
-
-    accepts_seed = _voxcpm_accepts_seed(model)
-    print(
-        f"[voxcpm] loaded {cond.model_id} on {device} in {load_secs:.1f}s | "
-        f"sr={sr} lang_tag={lang_tag!r} cfg={cfg_value} steps={steps} prompt={cond.ref_name} "
-        f"accepts_seed={accepts_seed}",
-        flush=True,
-    )
-
+def _make_voxcpm_synth_one(
+    model: Any,
+    sr: int,
+    *,
+    ref_name: str,
+    ref_wav: str | None,
+    ref_text: str | None,
+    lang_tag: str,
+    use_lang_tag: bool,
+    cfg_value: float,
+    steps: int,
+    normalize: bool,
+    accepts_seed: bool,
+) -> Callable[[dict, int, int], tuple[np.ndarray, int]]:
     def _synth_one(sent: dict, _idx: int, base_seed: int) -> tuple[np.ndarray, int]:
-        tgt_text, prompt_text = format_voxcpm_inputs(
+        tgt_text, prompt_wav_path, prompt_text = _format_voxcpm_prompt_and_target(
             sent["text"],
             lang_tag=lang_tag,
-            prompt_text=cond.ref_text if cond.ref_wav else None,
+            use_lang_tag=use_lang_tag,
+            ref_name=ref_name,
+            ref_wav=ref_wav,
+            ref_text=ref_text,
         )
         kw: dict[str, Any] = dict(
             text=tgt_text,
@@ -1018,23 +1093,190 @@ def synthesize_voxcpm(
         if accepts_seed:
             kw["seed"] = base_seed
         else:
-            import torch
+            try:
+                import torch
 
-            torch.manual_seed(int(base_seed))
-            if torch.cuda.is_available():
-                torch.cuda.manual_seed_all(int(base_seed))
-        if cond.ref_wav is not None:
-            kw["prompt_wav_path"] = str(cond.ref_wav)
+                torch.manual_seed(int(base_seed))
+                if torch.cuda.is_available():
+                    torch.cuda.manual_seed_all(int(base_seed))
+            except ImportError:
+                pass
+        if prompt_wav_path is not None:
+            kw["prompt_wav_path"] = prompt_wav_path
             kw["prompt_text"] = prompt_text
         wav = model.generate(**kw)
         if hasattr(wav, "detach"):
             wav = wav.detach().cpu().numpy()
         return np.asarray(wav, dtype=np.float32).reshape(-1), sr
 
+    return _synth_one
+
+
+def _instantiate_voxcpm_with_fallback(
+    voxcpm_cls: Any,
+    model_dir: str,
+    *,
+    device: str,
+    optimize: bool = False,
+    lora_config: Any = None,
+    lora_weights_path: str | None = None,
+    warmup_fn: Callable[[Any], None] | None = None,
+) -> tuple[Any, bool, str, float]:
+    """Instantiate `VoxCPM` with optional `optimize=True` (popping `TORCHDYNAMO_DISABLE`),
+    1-clip warmup validation, and automatic fallback to `optimize=False` on error."""
+    init_target = voxcpm_cls.__init__ if isinstance(voxcpm_cls, type) else voxcpm_cls
+    init_kw: dict[str, Any] = dict(
+        voxcpm_model_path=model_dir,
+        enable_denoiser=False,
+        device=device,
+    )
+    if lora_config is not None:
+        if _callable_accepts_param(init_target, "lora_config"):
+            init_kw["lora_config"] = lora_config
+        else:
+            raise RuntimeError(
+                "Installed VoxCPM does not accept `lora_config`; install OpenBMB/VoxCPM@300e4260b5."
+            )
+    if lora_weights_path is not None:
+        if _callable_accepts_param(init_target, "lora_weights_path"):
+            init_kw["lora_weights_path"] = str(lora_weights_path)
+        else:
+            raise RuntimeError(
+                "Installed VoxCPM does not accept `lora_weights_path`; install OpenBMB/VoxCPM@300e4260b5."
+            )
+
+    optimize_requested = bool(optimize)
+    optimize_used = False
+    optimize_fallback_error = ""
+    t_load = time.perf_counter()
+
+    if optimize_requested:
+        os.environ.pop("TORCHDYNAMO_DISABLE", None)
+        model = None
+        try:
+            model = voxcpm_cls(**init_kw, optimize=True)
+            if warmup_fn is not None:
+                warmup_fn(model)
+            optimize_used = True
+        except Exception as exc:  # noqa: BLE001 - auto-fallback to eager mode
+            optimize_fallback_error = repr(exc)[:500]
+            print(
+                f"[voxcpm] optimize=True failed ({optimize_fallback_error}); falling back to optimize=False",
+                flush=True,
+            )
+            if model is not None:
+                del model
+                model = None
+            _free_cuda()
+            os.environ["TORCHDYNAMO_DISABLE"] = "1"
+            model = voxcpm_cls(**init_kw, optimize=False)
+            optimize_used = False
+    else:
+        os.environ["TORCHDYNAMO_DISABLE"] = "1"
+        model = voxcpm_cls(**init_kw, optimize=False)
+        optimize_used = False
+
+    load_secs = time.perf_counter() - t_load
+    return model, optimize_used, optimize_fallback_error, load_secs
+
+
+def synthesize_voxcpm(
+    cond: ConditionSpec,
+    sentences: list[dict],
+    out_wav_dir: Path,
+    *,
+    device: str,
+    cu_per_hour: float,
+    seed: int,
+) -> dict[str, Any]:
+    """Synthesize all eval clips with VoxCPM (`ghananlpcommunity/ghana-tts-72k` or LoRA/SFT)."""
+    _patch_torchaudio_soundfile()
+
+    from voxcpm import VoxCPM
+
+    params = dict(cond.params)
+    lang_tag = str(params.get("lang_tag", VOXCPM_LANG_TAG))
+    use_lang_tag = bool(params.get("use_lang_tag", True))
+    cfg_value = float(params.get("cfg_value", VOXCPM_CFG))
+    steps = int(params.get("inference_timesteps", VOXCPM_STEPS))
+    normalize = bool(params.get("normalize", False))
+    optimize_requested = bool(params.get("optimize", False))
+    lora_weights_path = params.get("lora_weights_path")
+    lora_config_param = params.get("lora_config")
+
+    if cond.ref_name != "none":
+        if not cond.ref_wav or not Path(cond.ref_wav).exists():
+            raise FileNotFoundError(
+                f"VoxCPM prompt WAV missing for {cond.name} (ref={cond.ref_name}): {cond.ref_wav!r}"
+            )
+        if not cond.ref_text:
+            raise ValueError(f"VoxCPM prompt transcript required for {cond.name} (ref={cond.ref_name})")
+
+    model_dir = _resolve_voxcpm_model_dir(cond.model_id)
+    lora_cfg_obj, lora_cfg_raw = _load_voxcpm_lora_config(
+        lora_weights_path=lora_weights_path,
+        lora_config=lora_config_param,
+        model_dir=model_dir,
+    )
+
+    def _opt_warmup(m: Any) -> None:
+        if not sentences:
+            return
+        m_sr = int(getattr(getattr(m, "tts_model", m), "sample_rate", 16000) or 16000)
+        fn = _make_voxcpm_synth_one(
+            m,
+            m_sr,
+            ref_name=cond.ref_name,
+            ref_wav=cond.ref_wav,
+            ref_text=cond.ref_text,
+            lang_tag=lang_tag,
+            use_lang_tag=use_lang_tag,
+            cfg_value=cfg_value,
+            steps=steps,
+            normalize=normalize,
+            accepts_seed=_voxcpm_accepts_seed(m),
+        )
+        wav, _ = fn(sentences[0], -1, seed)
+        if len(np.asarray(wav).reshape(-1)) == 0:
+            raise RuntimeError("VoxCPM optimize=True warmup returned empty waveform")
+
+    model, optimize_used, optimize_fallback_error, load_secs = _instantiate_voxcpm_with_fallback(
+        VoxCPM,
+        model_dir,
+        device=device,
+        optimize=optimize_requested,
+        lora_config=lora_cfg_obj,
+        lora_weights_path=str(lora_weights_path) if lora_weights_path else None,
+        warmup_fn=_opt_warmup if optimize_requested else None,
+    )
+    sr = int(getattr(getattr(model, "tts_model", model), "sample_rate", 16000) or 16000)
+    accepts_seed = _voxcpm_accepts_seed(model)
+    print(
+        f"[voxcpm] loaded {cond.model_id} on {device} in {load_secs:.1f}s | "
+        f"sr={sr} lang_tag={lang_tag!r} use_lang_tag={use_lang_tag} cfg={cfg_value} steps={steps} "
+        f"prompt={cond.ref_name} optimize={optimize_used} (req={optimize_requested}) "
+        f"lora={lora_weights_path or 'none'} accepts_seed={accepts_seed}",
+        flush=True,
+    )
+
+    synth_one = _make_voxcpm_synth_one(
+        model,
+        sr,
+        ref_name=cond.ref_name,
+        ref_wav=cond.ref_wav,
+        ref_text=cond.ref_text,
+        lang_tag=lang_tag,
+        use_lang_tag=use_lang_tag,
+        cfg_value=cfg_value,
+        steps=steps,
+        normalize=normalize,
+        accepts_seed=accepts_seed,
+    )
+
     try:
         return run_timed_synthesis(
             sentences=sentences,
-            synth_one_fn=_synth_one,
+            synth_one_fn=synth_one,
             out_wav_dir=out_wav_dir,
             device=device,
             cu_per_hour=cu_per_hour,
@@ -1044,15 +1286,248 @@ def synthesize_voxcpm(
                 "backend": "voxcpm",
                 "model_id": cond.model_id,
                 "lang_tag": lang_tag,
+                "use_lang_tag": use_lang_tag,
                 "cfg_value": cfg_value,
                 "inference_timesteps": steps,
                 "ref_name": cond.ref_name,
                 "ref_wav": cond.ref_wav,
+                "lora_weights_path": str(lora_weights_path) if lora_weights_path else None,
+                "lora_config": lora_cfg_raw,
+                "optimize": optimize_used,
+                "optimize_requested": optimize_requested,
+                "optimize_used": optimize_used,
+                "optimize_fallback_error": optimize_fallback_error,
             },
         )
     finally:
         del model
         _free_cuda()
+
+
+def synthesize_voxcpm_batch(
+    batch_spec: dict[str, Any],
+    *,
+    voxcpm_cls: Any = None,
+) -> dict[str, Any]:
+    """Load base VoxCPM once, hot-swap LoRA checkpoints via `model.load_lora()`
+    (asserting `len(skipped) == 0 and len(loaded) > 0`), synthesize across all requested
+    `(ckpt, ref)` runs, and write per-run outputs + `batch_results.json`."""
+    _patch_torchaudio_soundfile()
+    if voxcpm_cls is None:
+        from voxcpm import VoxCPM as _VoxCPM
+
+        voxcpm_cls = _VoxCPM
+
+    runs = list(batch_spec.get("runs") or [])
+    if not runs:
+        raise ValueError("batch_spec['runs'] is empty")
+
+    sentences_path = Path(batch_spec["sentences_path"])
+    sentences = load_sentences(sentences_path)
+    base_model_id = str(batch_spec.get("base_model_id") or VOXCPM_MODEL_ID)
+    device = str(batch_spec.get("device") or "cuda")
+    cu_per_hour = float(batch_spec.get("cu_per_hour", DEFAULT_CU_PER_HOUR))
+    seed = int(batch_spec.get("seed", 0))
+    optimize_requested = bool(batch_spec.get("optimize", False))
+    default_lang_tag = str(batch_spec.get("lang_tag", VOXCPM_LANG_TAG))
+    default_use_lang_tag = bool(batch_spec.get("use_lang_tag", True))
+    default_cfg = float(batch_spec.get("cfg_value", VOXCPM_CFG))
+    default_steps = int(batch_spec.get("inference_timesteps", VOXCPM_STEPS))
+    default_normalize = bool(batch_spec.get("normalize", False))
+
+    # Validate ref files upfront before loading weights
+    for run in runs:
+        ref_name = str(run.get("ref_name", "none"))
+        ref_wav = run.get("ref_wav")
+        ref_text = run.get("ref_text")
+        if ref_name != "none":
+            if not ref_wav or not Path(ref_wav).exists():
+                raise FileNotFoundError(f"Batch run {run.get('run_id')} missing ref_wav: {ref_wav!r}")
+            if not ref_text or not str(ref_text).strip():
+                raise ValueError(f"Batch run {run.get('run_id')} missing ref_text for ref={ref_name!r}")
+
+    # Split runs into LoRA-compatible runs (sharing base_model_id) vs distinct full-SFT model dirs
+    lora_group: list[dict[str, Any]] = []
+    full_groups: dict[str, list[dict[str, Any]]] = {}
+    has_any_lora = any(r.get("lora_weights_path") for r in runs)
+    for run in runs:
+        run_model_id = str(run.get("model_id") or base_model_id)
+        if run.get("lora_weights_path") or (has_any_lora and run_model_id == base_model_id):
+            lora_group.append(run)
+        else:
+            full_groups.setdefault(run_model_id, []).append(run)
+
+    run_metas_by_id: dict[str, dict[str, Any]] = {}
+    ordered_metas: list[dict[str, Any]] = []
+    n_model_loads = 0
+    n_lora_swaps = 0
+    last_opt_used = False
+    last_opt_err = ""
+
+    def _run_group(group_runs: list[dict[str, Any]], group_model_id: str, is_lora_group: bool) -> None:
+        nonlocal n_model_loads, n_lora_swaps, last_opt_used, last_opt_err
+        model_dir = _resolve_voxcpm_model_dir(group_model_id)
+        first_lora_run = next((r for r in group_runs if r.get("lora_weights_path")), None) if is_lora_group else None
+        first_lora_path = str(first_lora_run["lora_weights_path"]) if first_lora_run else None
+        first_lora_cfg_param = first_lora_run.get("lora_config") if first_lora_run else None
+        lora_cfg_obj, lora_cfg_raw = (
+            _load_voxcpm_lora_config(first_lora_path, first_lora_cfg_param, model_dir=model_dir)
+            if is_lora_group
+            else (None, None)
+        )
+
+        # Warmup on first run's ref/sentence when optimize=True
+        first_r = group_runs[0]
+        first_params = dict(first_r.get("params") or {})
+
+        def _opt_warmup(m: Any) -> None:
+            if not sentences:
+                return
+            m_sr = int(getattr(getattr(m, "tts_model", m), "sample_rate", 16000) or 16000)
+            fn = _make_voxcpm_synth_one(
+                m,
+                m_sr,
+                ref_name=str(first_r.get("ref_name", "none")),
+                ref_wav=first_r.get("ref_wav"),
+                ref_text=first_r.get("ref_text"),
+                lang_tag=str(first_params.get("lang_tag", default_lang_tag)),
+                use_lang_tag=bool(first_params.get("use_lang_tag", default_use_lang_tag)),
+                cfg_value=float(first_params.get("cfg_value", default_cfg)),
+                steps=int(first_params.get("inference_timesteps", default_steps)),
+                normalize=bool(first_params.get("normalize", default_normalize)),
+                accepts_seed=_voxcpm_accepts_seed(m),
+            )
+            wav, _ = fn(sentences[0], -1, seed)
+            if len(np.asarray(wav).reshape(-1)) == 0:
+                raise RuntimeError("VoxCPM batch optimize=True warmup returned empty waveform")
+
+        init_lora_weights = None if lora_cfg_obj is not None else first_lora_path
+        model, opt_used, opt_err, load_secs = _instantiate_voxcpm_with_fallback(
+            voxcpm_cls,
+            model_dir,
+            device=device,
+            optimize=optimize_requested,
+            lora_config=lora_cfg_obj,
+            lora_weights_path=init_lora_weights,
+            warmup_fn=_opt_warmup if optimize_requested else None,
+        )
+        n_model_loads += 1
+        last_opt_used = opt_used
+        last_opt_err = opt_err
+        sr = int(getattr(getattr(model, "tts_model", model), "sample_rate", 16000) or 16000)
+        accepts_seed = _voxcpm_accepts_seed(model)
+        # Always verify every LoRA checkpoint through model.load_lora() (asserting skipped==0, loaded>0)
+        current_lora_path: str | None = None
+
+        try:
+            for idx, run in enumerate(group_runs):
+                run_id = str(run["run_id"])
+                out_wav_dir = Path(run["out_wav_dir"])
+                r_params = dict(run.get("params") or {})
+                lang_tag = str(r_params.get("lang_tag", default_lang_tag))
+                use_lang_tag = bool(r_params.get("use_lang_tag", default_use_lang_tag))
+                cfg_value = float(r_params.get("cfg_value", default_cfg))
+                steps = int(r_params.get("inference_timesteps", default_steps))
+                normalize = bool(r_params.get("normalize", default_normalize))
+                ref_name = str(run.get("ref_name", "none"))
+                ref_wav = run.get("ref_wav")
+                ref_text = run.get("ref_text")
+
+                target_lora = str(run["lora_weights_path"]) if run.get("lora_weights_path") else None
+                swapped = False
+                lora_loaded_count: int | None = None
+                if is_lora_group:
+                    if target_lora is None:
+                        if hasattr(model, "set_lora_enabled"):
+                            model.set_lora_enabled(False)
+                        current_lora_path = None
+                    else:
+                        if target_lora != current_lora_path:
+                            loaded_keys, skipped_keys = model.load_lora(target_lora)
+                            if len(skipped_keys) != 0 or len(loaded_keys) <= 0:
+                                raise RuntimeError(
+                                    f"model.load_lora({target_lora!r}) contract violation: "
+                                    f"loaded={len(loaded_keys)}, skipped={len(skipped_keys)} "
+                                    f"({list(skipped_keys)[:5]})"
+                                )
+                            current_lora_path = target_lora
+                            swapped = True
+                            n_lora_swaps += 1
+                            lora_loaded_count = len(loaded_keys)
+                        if hasattr(model, "set_lora_enabled"):
+                            model.set_lora_enabled(True)
+
+                synth_one = _make_voxcpm_synth_one(
+                    model,
+                    sr,
+                    ref_name=ref_name,
+                    ref_wav=ref_wav,
+                    ref_text=ref_text,
+                    lang_tag=lang_tag,
+                    use_lang_tag=use_lang_tag,
+                    cfg_value=cfg_value,
+                    steps=steps,
+                    normalize=normalize,
+                    accepts_seed=accepts_seed,
+                )
+                meta = run_timed_synthesis(
+                    sentences=sentences,
+                    synth_one_fn=synth_one,
+                    out_wav_dir=out_wav_dir,
+                    device=device,
+                    cu_per_hour=cu_per_hour,
+                    seed=seed,
+                    model_load_secs=load_secs if idx == 0 else 0.0,
+                    extra_meta={
+                        "run_id": run_id,
+                        "ckpt_tag": run.get("ckpt_tag"),
+                        "backend": "voxcpm",
+                        "model_id": group_model_id,
+                        "lang_tag": lang_tag,
+                        "use_lang_tag": use_lang_tag,
+                        "cfg_value": cfg_value,
+                        "inference_timesteps": steps,
+                        "ref_name": ref_name,
+                        "ref_wav": ref_wav,
+                        "lora_weights_path": target_lora,
+                        "lora_config": lora_cfg_raw if target_lora else None,
+                        "lora_hot_swapped": swapped,
+                        "lora_loaded_keys": lora_loaded_count,
+                        "optimize": opt_used,
+                        "optimize_requested": optimize_requested,
+                        "optimize_used": opt_used,
+                        "optimize_fallback_error": opt_err,
+                    },
+                )
+                run_metas_by_id[run_id] = meta
+                ordered_metas.append(meta)
+        finally:
+            del model
+            _free_cuda()
+
+    if lora_group:
+        _run_group(lora_group, base_model_id, is_lora_group=True)
+    for m_id, grp in full_groups.items():
+        _run_group(grp, m_id, is_lora_group=False)
+
+    batch_out = {
+        "base_model_id": base_model_id,
+        "sentences_path": str(sentences_path),
+        "device": device,
+        "seed": seed,
+        "optimize_requested": optimize_requested,
+        "optimize_used": last_opt_used,
+        "optimize_fallback_error": last_opt_err,
+        "n_runs": len(ordered_metas),
+        "n_model_loads": n_model_loads,
+        "n_lora_swaps": n_lora_swaps,
+        "runs": run_metas_by_id,
+        "results": ordered_metas,
+    }
+    out_results_json = batch_spec.get("out_results_json")
+    if out_results_json:
+        write_json_atomic(Path(out_results_json), batch_out)
+    return batch_out
 
 
 def synthesize_f5(
@@ -1965,6 +2440,14 @@ def build_parser() -> argparse.ArgumentParser:
     w.add_argument("--cu-per-hour", type=float, default=DEFAULT_CU_PER_HOUR)
     w.add_argument("--seed", type=int, default=0)
 
+    # 1b. Batch VoxCPM LoRA hot-swap synthesis worker
+    wb = sub.add_parser(
+        "synth-worker-batch",
+        help="Load base VoxCPM once, hot-swap LoRA checkpoints, and synthesize all (ckpt, ref) runs",
+    )
+    wb.add_argument("--batch-spec-json", required=True, help="Path to batch_spec.json")
+    wb.add_argument("--out-results-json", default=None, help="Optional override output path for batch_results.json")
+
     # 2. Reference preparation helper
     p = sub.add_parser("prepare-refs", help="Extract fallback WAXAL Twi ref and/or fetch VoxCPM native Asante prompt")
     p.add_argument("--out-dir", required=True, help="Local reference directory")
@@ -2023,6 +2506,16 @@ def main(argv: list[str] | None = None) -> int:
             cu_per_hour=args.cu_per_hour,
             seed=args.seed,
         )
+        return 0
+
+    if args.cmd == "synth-worker-batch":
+        spec_path = Path(args.batch_spec_json)
+        batch_spec = json.loads(spec_path.read_text(encoding="utf-8"))
+        if args.out_results_json:
+            batch_spec["out_results_json"] = str(args.out_results_json)
+        elif not batch_spec.get("out_results_json"):
+            batch_spec["out_results_json"] = str(spec_path.parent / "batch_results.json")
+        synthesize_voxcpm_batch(batch_spec)
         return 0
 
     if args.cmd == "prepare-refs":

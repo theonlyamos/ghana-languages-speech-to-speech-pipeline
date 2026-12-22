@@ -16,9 +16,18 @@ Recovers ~9.72 h of clean studio Asante Twi across all 4 speakers by:
 """
 from __future__ import annotations
 
+import argparse
+import hashlib
+import json
 import math
+import os
+import random
 import re
+import shutil
+import sys
+import tarfile
 import unicodedata
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -949,3 +958,741 @@ def chunk_and_clean_waxal_clip(
     clip_stats["n_chunks_kept"] = len(chunks)
     clip_stats["kept_dur"] = round(sum(c["dur"] for c in chunks), 4)
     return chunks, clip_stats
+
+
+# ---------------------------------------------------------------------------
+# Generic clean dataset exporter (16/24/44.1 kHz WAV/FLAC, VoxCPM JSONL, tar cache)
+# ---------------------------------------------------------------------------
+DEFAULT_VOXCPM_LANG_TAG = "<|lang:twi-asante|>"
+CLEAN_DATASET_SCHEMA_VERSION = 1
+
+
+def format_lang_tag_prefix(lang_tag: str | None) -> str:
+    """Format an optional VoxCPM language tag prefix (e.g. `'<|lang:twi-asante|> '`)."""
+    if not lang_tag:
+        return ""
+    tag = str(lang_tag).strip()
+    if not tag:
+        return ""
+    if tag.startswith("<|") and tag.endswith("|>"):
+        return f"{tag} "
+    return f"<|lang:{tag}|> "
+
+
+def compute_clean_dataset_fingerprint(
+    *,
+    target_sr: int = 16000,
+    audio_format: str = "wav",
+    lang_tag: str | None = DEFAULT_VOXCPM_LANG_TAG,
+    val_per_speaker: int = 30,
+    split_seed: int = 42,
+    max_chunk_sec: float = 20.0,
+    min_chunk_sec: float = 1.0,
+    pad_sec: float = 0.12,
+    max_ctc_cer: float = 0.45,
+    target_rms_dbfs: float = -24.0,
+    peak_limit_dbfs: float = -1.0,
+    drop_fante: bool = False,
+    limit: int = 0,
+) -> str:
+    """Deterministic SHA-256 fingerprint for validating Drive-cached clean dataset tars."""
+    payload = {
+        "schema_version": CLEAN_DATASET_SCHEMA_VERSION,
+        "source": WAXAL_TWI_REPO,
+        "parquet_files": list(WAXAL_TWI_PARQUET_FILES),
+        "excluded_ids": sorted(EXCLUDED_WAXAL_TWI_IDS),
+        "target_sr": int(target_sr),
+        "audio_format": str(audio_format).strip().lower(),
+        "lang_tag": str(lang_tag or "").strip(),
+        "val_per_speaker": int(val_per_speaker),
+        "split_seed": int(split_seed),
+        "max_chunk_sec": round(float(max_chunk_sec), 4),
+        "min_chunk_sec": round(float(min_chunk_sec), 4),
+        "pad_sec": round(float(pad_sec), 4),
+        "max_ctc_cer": round(float(max_ctc_cer), 4),
+        "target_rms_dbfs": round(float(target_rms_dbfs), 4),
+        "peak_limit_dbfs": round(float(peak_limit_dbfs), 4),
+        "drop_fante": bool(drop_fante),
+        "limit": int(limit),
+    }
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()[:24]
+
+
+def _write_text_atomic(path: Path, text: str) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+    return path
+
+
+def _write_jsonl_atomic(path: Path, rows: list[dict[str, Any]]) -> Path:
+    lines = [json.dumps(r, ensure_ascii=False) for r in rows]
+    content = ("\n".join(lines) + "\n") if lines else ""
+    return _write_text_atomic(path, content)
+
+
+def _voxcpm_manifest_row(record: dict[str, Any], abs_audio_path: str) -> dict[str, Any]:
+    """Emit strict VoxCPM v1 JSONL row: omits `ref_audio`, always sets `dataset_id: 0`."""
+    return {
+        "audio": str(abs_audio_path),
+        "text": str(record["text"]),
+        "duration": round(float(record["duration"]), 4),
+        "dataset_id": 0,
+    }
+
+
+def split_chunks_by_speaker_and_orig_id(
+    records: list[dict[str, Any]],
+    *,
+    val_per_speaker: int = 30,
+    split_seed: int = 42,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Speaker-stratified train/val split grouped strictly by `orig_id` (zero parent-clip leakage).
+
+    Every chunk sharing an `orig_id` is assigned to the same split. Always preserves at least
+    one `orig_id` group per speaker in train when a speaker has >= 1 group.
+    """
+    if not records:
+        return [], []
+    if int(val_per_speaker) <= 0:
+        for r in records:
+            r["split"] = "train"
+        return list(records), []
+
+    # Group chunks by orig_id first (preserving deterministic order)
+    by_orig: dict[str, list[dict[str, Any]]] = {}
+    orig_speaker: dict[str, str] = {}
+    for rec in records:
+        oid = str(rec["orig_id"])
+        spk = str(rec.get("speaker_id", "unknown"))
+        by_orig.setdefault(oid, []).append(rec)
+        orig_speaker.setdefault(oid, spk)
+
+    # Group orig_ids by speaker
+    spk_to_origs: dict[str, list[str]] = {}
+    for oid, spk in orig_speaker.items():
+        spk_to_origs.setdefault(spk, []).append(oid)
+
+    rng = random.Random(int(split_seed))
+    val_orig_ids: set[str] = set()
+
+    for spk in sorted(spk_to_origs):
+        origs = sorted(spk_to_origs[spk])
+        if len(origs) <= 1:
+            # Never starve train of a speaker's sole parent clip
+            continue
+        rng.shuffle(origs)
+        total_spk_chunks = sum(len(by_orig[oid]) for oid in origs)
+        # Keep healthy train share even on small synthetic test fixtures
+        if int(val_per_speaker) >= total_spk_chunks * 0.5:
+            target_val = max(1, int(round(total_spk_chunks * 0.25)))
+        else:
+            target_val = int(val_per_speaker)
+
+        val_count = 0
+        for idx, oid in enumerate(origs):
+            remaining_after = len(origs) - (idx + 1)
+            if remaining_after < 1:
+                break  # keep at least 1 orig_id in train
+            g_size = len(by_orig[oid])
+            if val_count == 0:
+                val_orig_ids.add(oid)
+                val_count += g_size
+                if val_count >= target_val:
+                    break
+            elif val_count + g_size <= target_val:
+                val_orig_ids.add(oid)
+                val_count += g_size
+                if val_count >= target_val:
+                    break
+            else:
+                # Pick this group only if it gets strictly closer to target_val without taking all train
+                if (val_count + g_size - target_val) < (target_val - val_count):
+                    val_orig_ids.add(oid)
+                    val_count += g_size
+                break
+
+    train_recs: list[dict[str, Any]] = []
+    val_recs: list[dict[str, Any]] = []
+    for rec in records:
+        if str(rec["orig_id"]) in val_orig_ids:
+            rec["split"] = "val"
+            val_recs.append(rec)
+        else:
+            rec["split"] = "train"
+            train_recs.append(rec)
+
+    train_oids = {str(r["orig_id"]) for r in train_recs}
+    val_oids = {str(r["orig_id"]) for r in val_recs}
+    if not train_oids.isdisjoint(val_oids):
+        raise AssertionError(f"orig_id leakage between train and val: {train_oids & val_oids}")
+    return train_recs, val_recs
+
+
+def _validate_tar_member(member: tarfile.TarInfo, out_dir_resolved: Path) -> Path:
+    """Reject path traversal, absolute paths, and non-regular/non-dir tar members."""
+    if not (member.isfile() or member.isdir()):
+        raise ValueError(f"Disallowed tar member type (symlink/link/special): {member.name!r}")
+    name = member.name
+    if not name or name.startswith("/") or name.startswith("\\"):
+        raise ValueError(f"Absolute path in tar archive: {name!r}")
+    norm_parts = Path(name.replace("\\", "/")).parts
+    if any(part == ".." for part in norm_parts):
+        raise ValueError(f"Path traversal in tar archive: {name!r}")
+    dest = (out_dir_resolved / Path(*norm_parts)).resolve()
+    try:
+        dest.relative_to(out_dir_resolved)
+    except ValueError as exc:
+        raise ValueError(f"Tar member escapes output directory: {name!r}") from exc
+    return dest
+
+
+def save_clean_dataset_tar(dataset_dir: Path | str, tar_path: Path | str) -> Path:
+    """Atomically archive a prepared clean dataset (`wavs/`, JSONLs, `prep_stats.json`) to a single `.tar`."""
+    dataset_dir = Path(dataset_dir)
+    tar_path = Path(tar_path)
+    tar_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_tar = tar_path.with_name(tar_path.name + ".tmp")
+
+    required_files = ("prep_stats.json", "manifest_full.jsonl", "train.jsonl", "val.jsonl")
+    for req in required_files:
+        if not (dataset_dir / req).is_file():
+            raise FileNotFoundError(f"Cannot archive clean dataset; missing {dataset_dir / req}")
+
+    try:
+        with tarfile.open(tmp_tar, "w") as tf:
+            for fname in (*required_files, "sources.json"):
+                fp = dataset_dir / fname
+                if fp.is_file():
+                    tf.add(fp, arcname=fname, recursive=False)
+            wav_dir = dataset_dir / "wavs"
+            if wav_dir.is_dir():
+                for w in sorted(wav_dir.iterdir()):
+                    if w.is_file() and not w.name.endswith(".tmp") and ".tmp." not in w.name:
+                        tf.add(w, arcname=f"wavs/{w.name}", recursive=False)
+        os.replace(tmp_tar, tar_path)
+    except Exception:
+        tmp_tar.unlink(missing_ok=True)
+        raise
+    return tar_path
+
+
+def _regenerate_local_manifests(out_dir: Path) -> tuple[int, int]:
+    """Rewrite `manifest_full.jsonl`, `train.jsonl`, and `val.jsonl` with resolved local absolute paths."""
+    out_resolved = out_dir.resolve()
+    full_path = out_resolved / "manifest_full.jsonl"
+    raw_lines = [ln for ln in full_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    updated_full: list[dict[str, Any]] = []
+    train_rows: list[dict[str, Any]] = []
+    val_rows: list[dict[str, Any]] = []
+
+    for ln in raw_lines:
+        rec = json.loads(ln)
+        rel_audio = rec.get("rel_audio")
+        if not rel_audio:
+            rel_audio = f"wavs/{Path(rec['audio']).name}"
+            rec["rel_audio"] = rel_audio
+        abs_path = (out_resolved / rel_audio).resolve()
+        if not abs_path.is_file():
+            raise FileNotFoundError(f"Restored tar missing audio file referenced by manifest: {abs_path}")
+        abs_posix = abs_path.as_posix()
+        rec["audio"] = abs_posix
+        rec["dataset_id"] = 0
+        rec.pop("ref_audio", None)
+        updated_full.append(rec)
+
+        row = _voxcpm_manifest_row(rec, abs_posix)
+        if rec.get("split") == "val":
+            val_rows.append(row)
+        else:
+            train_rows.append(row)
+
+    _write_jsonl_atomic(out_resolved / "manifest_full.jsonl", updated_full)
+    _write_jsonl_atomic(out_resolved / "train.jsonl", train_rows)
+    _write_jsonl_atomic(out_resolved / "val.jsonl", val_rows)
+    return len(train_rows), len(val_rows)
+
+
+def restore_clean_dataset_tar(
+    tar_path: Path | str,
+    out_dir: Path | str,
+    *,
+    expected_fingerprint: str | None = None,
+) -> dict[str, Any] | None:
+    """Validate fingerprint & path safety of a cached clean dataset tar, extract to `out_dir`,
+    and regenerate local absolute-path JSONLs.
+
+    Returns `prep_stats` dict on cache hit, or `None` on missing/corrupt/fingerprint-mismatch tar.
+    Raises `ValueError` immediately if any tar member attempts path traversal or uses symlinks.
+    """
+    tar_path = Path(tar_path)
+    out_dir = Path(out_dir)
+    if not tar_path.is_file():
+        return None
+
+    out_resolved = out_dir.resolve()
+    try:
+        with tarfile.open(tar_path, "r:*") as tf:
+            members = tf.getmembers()
+            # 1. Path traversal & member-type check BEFORE reading/extracting anything
+            for m in members:
+                _validate_tar_member(m, out_resolved)
+
+            by_name = {m.name.lstrip("./"): m for m in members if m.isfile()}
+            if "prep_stats.json" not in by_name or "manifest_full.jsonl" not in by_name:
+                return None
+
+            f_stats = tf.extractfile(by_name["prep_stats.json"])
+            if f_stats is None:
+                return None
+            stats = json.loads(f_stats.read().decode("utf-8"))
+            if not isinstance(stats, dict):
+                return None
+            if expected_fingerprint is not None and stats.get("cache_fingerprint") != expected_fingerprint:
+                return None
+
+            # 2. Extract validated regular files into out_dir
+            out_resolved.mkdir(parents=True, exist_ok=True)
+            for m in members:
+                dest = _validate_tar_member(m, out_resolved)
+                if m.isdir():
+                    dest.mkdir(parents=True, exist_ok=True)
+                elif m.isfile():
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    src_f = tf.extractfile(m)
+                    if src_f is None:
+                        continue
+                    tmp = dest.with_name(dest.name + ".tmp")
+                    with open(tmp, "wb") as dst_f:
+                        shutil.copyfileobj(src_f, dst_f)
+                    os.replace(tmp, dest)
+    except ValueError:
+        raise
+    except (tarfile.TarError, OSError, EOFError, UnicodeDecodeError):
+        return None
+
+    # 3. Regenerate local absolute-path JSONLs
+    try:
+        n_train, n_val = _regenerate_local_manifests(out_resolved)
+    except (FileNotFoundError, ValueError, KeyError):
+        return None
+
+    stats["restored_from_cache"] = True
+    stats["cache_tar"] = str(tar_path)
+    stats["train_clips"] = int(n_train)
+    stats["val_clips"] = int(n_val)
+    _write_text_atomic(
+        out_resolved / "prep_stats.json",
+        json.dumps(stats, ensure_ascii=False, indent=2, default=str),
+    )
+    return stats
+
+
+def _iter_waxal_source_rows(
+    parquet_files: list[str | Path] | tuple[str | Path, ...] | None,
+    rows_override: list[dict[str, Any]] | None,
+):
+    """Yield `(clip_id, speaker_id, raw_text, audio_obj)` from `rows_override` or WaxalNLP parquets."""
+    if rows_override is not None:
+        for idx, row in enumerate(rows_override):
+            raw_id = row.get("id", row.get("clip_id", f"twi_ov_{idx:05d}"))
+            clip_id = str(raw_id) if raw_id is not None else f"twi_ov_{idx:05d}"
+            raw_spk = row.get("speaker_id", "unknown")
+            spk_id = str(raw_spk) if raw_spk is not None else "unknown"
+            raw_text = str(row.get("text") if row.get("text") is not None else (row.get("transcription") or ""))
+            yield clip_id, spk_id, raw_text, row.get("audio")
+        return
+
+    import pyarrow.parquet as pq
+
+    if parquet_files:
+        files_list = list(parquet_files)
+    else:
+        from huggingface_hub import hf_hub_download
+
+        files_list = [hf_hub_download(WAXAL_TWI_REPO, f, repo_type="dataset") for f in WAXAL_TWI_PARQUET_FILES]
+
+    for shard_idx, fpath in enumerate(files_list):
+        pf = pq.ParquetFile(str(fpath))
+        schema_cols = set(pf.schema_arrow.names)
+        text_col = next((c for c in ("text", "transcription", "sentence") if c in schema_cols), None)
+        if text_col is None or "audio" not in schema_cols:
+            raise ValueError(f"{fpath}: expected text & audio columns, found {pf.schema_arrow.names}")
+        cols = [c for c in ("id", "speaker_id", text_col, "audio") if c in schema_cols]
+        row_idx = 0
+        for rg in range(pf.num_row_groups):
+            batch = pf.read_row_group(rg, columns=cols).to_pydict()
+            n = len(batch[text_col])
+            for k in range(n):
+                cur_row = row_idx
+                row_idx += 1
+                raw_id = batch["id"][k] if "id" in batch else f"twi_s{shard_idx}_{cur_row:05d}"
+                clip_id = str(raw_id) if raw_id is not None else f"twi_s{shard_idx}_{cur_row:05d}"
+                raw_spk = batch["speaker_id"][k] if "speaker_id" in batch else "unknown"
+                spk_id = str(raw_spk) if raw_spk is not None else "unknown"
+                raw_text = str(batch[text_col][k] or "")
+                yield clip_id, spk_id, raw_text, batch["audio"][k]
+
+
+def _decode_row_audio(audio_obj: Any, decode_native_fn) -> tuple[np.ndarray, int]:
+    """Decode audio from either `(wav_np, sr)` tuple or HF parquet audio dict/bytes/path."""
+    if isinstance(audio_obj, tuple) and len(audio_obj) == 2:
+        wav, sr = audio_obj
+        arr = np.asarray(wav, dtype=np.float32)
+        if arr.ndim > 1:
+            arr = arr.mean(axis=1).astype(np.float32)
+        return np.ascontiguousarray(arr, dtype=np.float32), int(sr)
+    return decode_native_fn(audio_obj)
+
+
+def export_clean_waxal_dataset(
+    out_dir: Path | str,
+    *,
+    target_sr: int = 16000,
+    audio_format: str = "wav",
+    lang_tag: str | None = DEFAULT_VOXCPM_LANG_TAG,
+    val_per_speaker: int = 30,
+    split_seed: int = 42,
+    max_chunk_sec: float = 20.0,
+    min_chunk_sec: float = 1.0,
+    pad_sec: float = 0.12,
+    max_ctc_cer: float = 0.45,
+    target_rms_dbfs: float = -24.0,
+    peak_limit_dbfs: float = -1.0,
+    align_device: str = "auto",
+    parquet_files: list[str | Path] | tuple[str | Path, ...] | None = None,
+    rows_override: list[dict[str, Any]] | None = None,
+    aligner_override: Any = None,
+    excl: Any = None,
+    waxal_aka_test_file: str | Path | None = None,
+    exclude_eval_30: str | Path | None = None,
+    exclude_eval_220: str | Path | None = None,
+    extra_exclude_files: list[str | Path] | tuple[str | Path, ...] = (),
+    load_waxal_test: bool = True,
+    no_leakage_check: bool = False,
+    drop_fante: bool = False,
+    limit: int = 0,
+    cache_tar: Path | str | None = None,
+) -> dict[str, Any]:
+    """Clean, CTC-align, chunk, split (`orig_id`-grouped, speaker-stratified), and export
+    `google/WaxalNLP` `twi_tts` to `wavs/`, `manifest_full.jsonl`, `train.jsonl`, `val.jsonl`,
+    and `prep_stats.json` (with optional single-tar Drive cache). No `f5_tts` or `torch` imports."""
+    import soundfile as sf
+
+    scripts_dir = str(Path(__file__).resolve().parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import train_tts_f5 as T
+
+    fmt = str(audio_format).strip().lower()
+    if fmt not in ("wav", "flac"):
+        raise ValueError(f"Unsupported audio_format {audio_format!r}; expected 'wav' or 'flac'")
+    sr_out = int(target_sr)
+    if sr_out <= 0:
+        raise ValueError(f"target_sr must be > 0; got {target_sr!r}")
+
+    out_path = Path(out_dir).resolve()
+    fingerprint = compute_clean_dataset_fingerprint(
+        target_sr=sr_out,
+        audio_format=fmt,
+        lang_tag=lang_tag,
+        val_per_speaker=val_per_speaker,
+        split_seed=split_seed,
+        max_chunk_sec=max_chunk_sec,
+        min_chunk_sec=min_chunk_sec,
+        pad_sec=pad_sec,
+        max_ctc_cer=max_ctc_cer,
+        target_rms_dbfs=target_rms_dbfs,
+        peak_limit_dbfs=peak_limit_dbfs,
+        drop_fante=drop_fante,
+        limit=limit,
+    )
+
+    if cache_tar is not None:
+        restored = restore_clean_dataset_tar(cache_tar, out_path, expected_fingerprint=fingerprint)
+        if restored is not None:
+            print(
+                f"[waxal_clean] Restored clean {sr_out} Hz {fmt} dataset from cache {cache_tar} "
+                f"({restored.get('train_clips')} train / {restored.get('val_clips')} val)",
+                flush=True,
+            )
+            return restored
+
+    if excl is None and not no_leakage_check:
+        excl = T.build_stage3_exclusions(
+            waxal_test_file=waxal_aka_test_file,
+            eval_30_path=exclude_eval_30 if exclude_eval_30 is not None else T.DEFAULT_EVAL_30_PATH,
+            eval_220_path=exclude_eval_220 if exclude_eval_220 is not None else T.DEFAULT_EVAL_220_PATH,
+            extra_files=extra_exclude_files,
+            load_waxal_test=load_waxal_test,
+        )
+
+    aligner = aligner_override if aligner_override is not None else MMSForcedAligner(device=align_device, lazy=False)
+    tag_prefix = format_lang_tag_prefix(lang_tag)
+
+    wav_dir = out_path / "wavs"
+    wav_dir.mkdir(parents=True, exist_ok=True)
+
+    stats = T._new_source_stats()
+    clips_seen = 0
+    excluded_ids_hit: list[str] = []
+    chunks_written = 0
+    chunks_dropped_cer = 0
+    chunks_dropped_dur = 0
+    align_failed = 0
+    raw_secs_total = 0.0
+    kept_secs_total = 0.0
+    chunk_durs: list[float] = []
+    chunk_cers: list[float] = []
+    per_speaker_secs: dict[str, float] = {}
+    records: list[dict[str, Any]] = []
+
+    for clip_id, spk_id, raw_text, audio_obj in _iter_waxal_source_rows(parquet_files, rows_override):
+        if limit and chunks_written >= int(limit):
+            break
+        stats["rows_seen"] += 1
+        clips_seen += 1
+
+        if clip_id in EXCLUDED_WAXAL_TWI_IDS:
+            excluded_ids_hit.append(clip_id)
+            stats["dropped_source_filter"] += 1
+            continue
+
+        cleaned_full = clean_waxal_text(raw_text, keep_newlines=False)
+        if excl is not None:
+            hit = excl.check(raw_text) or excl.check(cleaned_full)
+            if hit is not None:
+                stats["dropped_leakage"] += 1
+                stats["leakage_by_match_type"][hit["match_type"]] += 1
+                for sname in hit["sources"]:
+                    stats["leakage_by_source"][sname] += 1
+                continue
+
+        if not cleaned_full or not T.is_latin_text(cleaned_full):
+            stats["dropped_empty_or_non_latin"] += 1
+            continue
+
+        if drop_fante:
+            markers = T.fante_markers_in(cleaned_full)
+            if markers:
+                stats["dropped_fante"] += 1
+                for m in set(markers):
+                    stats["fante_marker_counts"][m] += 1
+                continue
+
+        if audio_obj is None:
+            stats["dropped_undecodable"] += 1
+            stats["first_decode_error"] = stats["first_decode_error"] or "empty audio column"
+            continue
+
+        try:
+            wav_native, sr_native = _decode_row_audio(audio_obj, T._decode_audio_native)
+        except Exception as exc:  # noqa: BLE001
+            stats["dropped_undecodable"] += 1
+            stats["first_decode_error"] = stats["first_decode_error"] or repr(exc)[:200]
+            continue
+
+        raw_secs_total += float(len(wav_native) / sr_native)
+        chunks, cstats = chunk_and_clean_waxal_clip(
+            wav_native,
+            sr_native,
+            raw_text,
+            clip_id,
+            aligner,
+            target_sr=sr_out,
+            max_chunk_sec=max_chunk_sec,
+            min_chunk_sec=min_chunk_sec,
+            pad_sec=pad_sec,
+            max_ctc_cer=max_ctc_cer,
+            target_rms_dbfs=target_rms_dbfs,
+            peak_limit_dbfs=peak_limit_dbfs,
+        )
+        chunks_dropped_cer += int(cstats.get("n_dropped_cer", 0))
+        chunks_dropped_dur += int(cstats.get("n_dropped_dur", 0))
+        stats["dropped_duration"] += int(cstats.get("n_dropped_dur", 0))
+        if cstats.get("align_failed"):
+            align_failed += 1
+            continue
+
+        for ch in chunks:
+            if limit and chunks_written >= int(limit):
+                break
+            ch_text = str(ch["text"])
+            if not T._check_text_filters(ch_text, excl, drop_fante, stats):
+                continue
+
+            fname = f"{ch['chunk_id']}.{fmt}"
+            rel_audio = f"wavs/{fname}"
+            dst_audio = wav_dir / fname
+            tmp_audio = wav_dir / f"{ch['chunk_id']}.tmp.{fmt}"
+            if fmt == "wav":
+                sf.write(str(tmp_audio), ch["wav"], sr_out, format="WAV", subtype="PCM_16")
+            else:
+                sf.write(str(tmp_audio), ch["wav"], sr_out, format="FLAC")
+            os.replace(tmp_audio, dst_audio)
+
+            dur = float(ch["dur"])
+            chunks_written += 1
+            stats["kept"] += 1
+            kept_secs_total += dur
+            chunk_durs.append(dur)
+            chunk_cers.append(float(ch["ctc_cer"]))
+            per_speaker_secs[spk_id] = per_speaker_secs.get(spk_id, 0.0) + dur
+
+            abs_posix = dst_audio.resolve().as_posix()
+            records.append(
+                {
+                    "chunk_id": str(ch["chunk_id"]),
+                    "orig_id": str(ch["orig_id"]),
+                    "speaker_id": spk_id,
+                    "rel_audio": rel_audio,
+                    "audio": abs_posix,
+                    "text": f"{tag_prefix}{ch_text}",
+                    "clean_text": ch_text,
+                    "duration": round(dur, 4),
+                    "dur": round(dur, 4),
+                    "ctc_cer": round(float(ch["ctc_cer"]), 4),
+                    "margin_ms": round(float(ch["margin_ms"]), 1),
+                    "dataset_id": 0,
+                }
+            )
+
+    if not records:
+        raise RuntimeError("export_clean_waxal_dataset produced 0 usable chunks")
+
+    train_recs, val_recs = split_chunks_by_speaker_and_orig_id(
+        records,
+        val_per_speaker=val_per_speaker,
+        split_seed=split_seed,
+    )
+
+    train_jsonl_rows = [_voxcpm_manifest_row(r, r["audio"]) for r in train_recs]
+    val_jsonl_rows = [_voxcpm_manifest_row(r, r["audio"]) for r in val_recs]
+
+    _write_jsonl_atomic(out_path / "manifest_full.jsonl", records)
+    _write_jsonl_atomic(out_path / "train.jsonl", train_jsonl_rows)
+    _write_jsonl_atomic(out_path / "val.jsonl", val_jsonl_rows)
+
+    per_speaker_clips: dict[str, dict[str, int]] = {}
+    for r in records:
+        spk = str(r["speaker_id"])
+        entry = per_speaker_clips.setdefault(spk, {"total": 0, "train": 0, "val": 0})
+        entry["total"] += 1
+        entry["val" if r["split"] == "val" else "train"] += 1
+
+    train_oids = {str(r["orig_id"]) for r in train_recs}
+    val_oids = {str(r["orig_id"]) for r in val_recs}
+    train_hours = round(sum(float(r["duration"]) for r in train_recs) / 3600.0, 4)
+    val_hours = round(sum(float(r["duration"]) for r in val_recs) / 3600.0, 4)
+    per_spk_hours = {str(spk): round(sec / 3600.0, 4) for spk, sec in sorted(per_speaker_secs.items())}
+
+    chunking_info = {
+        "clips_seen": int(clips_seen),
+        "excluded_ids": sorted(excluded_ids_hit),
+        "chunks_written": int(chunks_written),
+        "chunks_dropped_cer": int(chunks_dropped_cer),
+        "chunks_dropped_dur": int(chunks_dropped_dur),
+        "align_failed": int(align_failed),
+        "hours_raw": round(raw_secs_total / 3600.0, 4),
+        "hours_kept": round(kept_secs_total / 3600.0, 4),
+        "median_chunk_sec": round(float(np.median(chunk_durs)), 3) if chunk_durs else None,
+        "max_chunk_sec": round(float(np.max(chunk_durs)), 3) if chunk_durs else None,
+        "mean_ctc_cer": round(float(np.mean(chunk_cers)), 4) if chunk_cers else None,
+        "per_speaker_hours": per_spk_hours,
+    }
+
+    prep_stats: dict[str, Any] = {
+        "schema_version": CLEAN_DATASET_SCHEMA_VERSION,
+        "cache_fingerprint": fingerprint,
+        "restored_from_cache": False,
+        "source": WAXAL_TWI_REPO,
+        "license": "CC-BY-4.0",
+        "target_sr": sr_out,
+        "audio_format": fmt,
+        "lang_tag": str(lang_tag or ""),
+        "val_per_speaker": int(val_per_speaker),
+        "split_seed": int(split_seed),
+        "total_clips": len(records),
+        "total_hours": round(kept_secs_total / 3600.0, 4),
+        "train_clips": len(train_recs),
+        "train_hours": train_hours,
+        "val_clips": len(val_recs),
+        "val_hours": val_hours,
+        "train_orig_ids_count": len(train_oids),
+        "val_orig_ids_count": len(val_oids),
+        "orig_id_overlap_count": len(train_oids & val_oids),
+        "per_speaker_clips": dict(sorted(per_speaker_clips.items())),
+        "per_speaker_hours": per_spk_hours,
+        "chunking": chunking_info,
+        "filter_stats": T._finalize_source_stats(stats),
+        "exclusion_sources": excl.source_counts if excl is not None else {},
+    }
+    T.write_json_atomic(out_path / "prep_stats.json", prep_stats)
+
+    if cache_tar is not None:
+        save_clean_dataset_tar(out_path, cache_tar)
+        prep_stats["cache_tar"] = str(cache_tar)
+
+    return prep_stats
+
+
+def build_cli_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--out", required=True, help="Output directory for wavs/, JSONLs, prep_stats.json")
+    ap.add_argument("--target-sr", type=int, default=16000, help="Output sample rate (16000, 24000, 44100)")
+    ap.add_argument("--audio-format", choices=("wav", "flac"), default="wav", help="Output audio format")
+    ap.add_argument("--lang-tag", default=DEFAULT_VOXCPM_LANG_TAG, help="Plain-text language tag prefix ('' to disable)")
+    ap.add_argument("--val-per-speaker", type=int, default=30, help="Target validation clips per speaker (0 = no val)")
+    ap.add_argument("--split-seed", type=int, default=42, help="RNG seed for orig_id-grouped speaker-stratified split")
+    ap.add_argument("--max-chunk-sec", type=float, default=20.0)
+    ap.add_argument("--min-chunk-sec", type=float, default=1.0)
+    ap.add_argument("--max-ctc-cer", type=float, default=0.45)
+    ap.add_argument("--target-rms-dbfs", type=float, default=-24.0)
+    ap.add_argument("--align-device", default="auto")
+    ap.add_argument("--waxal-twi-files", nargs="*", default=None)
+    ap.add_argument("--waxal-aka-test-file", default=None)
+    ap.add_argument("--exclude-eval-30", default=None)
+    ap.add_argument("--exclude-eval-220", default=None)
+    ap.add_argument("--exclude-file", action="append", default=[])
+    ap.add_argument("--no-exclude-waxal-test", action="store_true")
+    ap.add_argument("--no-leakage-check", action="store_true")
+    ap.add_argument("--drop-fante", action="store_true")
+    ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--cache-tar", default=None, help="Optional Drive .tar cache to restore from / save to")
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_cli_parser().parse_args(argv)
+    stats = export_clean_waxal_dataset(
+        out_dir=args.out,
+        target_sr=args.target_sr,
+        audio_format=args.audio_format,
+        lang_tag=args.lang_tag,
+        val_per_speaker=args.val_per_speaker,
+        split_seed=args.split_seed,
+        max_chunk_sec=args.max_chunk_sec,
+        min_chunk_sec=args.min_chunk_sec,
+        max_ctc_cer=args.max_ctc_cer,
+        target_rms_dbfs=args.target_rms_dbfs,
+        align_device=args.align_device,
+        parquet_files=args.waxal_twi_files,
+        waxal_aka_test_file=args.waxal_aka_test_file,
+        exclude_eval_30=args.exclude_eval_30,
+        exclude_eval_220=args.exclude_eval_220,
+        extra_exclude_files=args.exclude_file,
+        load_waxal_test=not args.no_exclude_waxal_test,
+        no_leakage_check=args.no_leakage_check,
+        drop_fante=args.drop_fante,
+        limit=args.limit,
+        cache_tar=args.cache_tar,
+    )
+    print(json.dumps(stats, ensure_ascii=False, indent=2), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
