@@ -1,0 +1,3744 @@
+#!/usr/bin/env python3
+"""Stage 3 Wave 2 Step 2.3 — 100%-Toned Twi TTS Adaptation & Counterfactual Tone-Swap Evaluator.
+
+Consumes Step 2.1's 100%-toned JSONL training manifest and Step 2.2's ByT5 diacritized
+inference prompts to adapt and evaluate two TTS backbones under the strict 100%-consistency law:
+
+  1. `omnivoice` (`ghananlpcommunity/omnivoice-ghana` checkpoint-45000 / `k2-fsa/OmniVoice`):
+     Carries forward all Stage 3 Wave 1 verified fixes:
+       - `mixed_precision="bf16"`, `allow_tf32=True`, `attn_implementation="sdpa"`
+       - Py3.13 `torchaudio.load -> soundfile` `.pth` + `sitecustomize.py` hook
+       - Primary ref `waxal_s4_twi_968` (`-20 dBFS`), `denoise=False`, `clean_trim=True`,
+         `postprocess_output=False`, dynamic `LANG_IDS.add("twi-asante")`, and
+         `torch.inference_mode()` around both `create_voice_clone_prompt()` and `generate()`.
+       - LoRA (`r=16`, `alpha=32`, 1,500 steps) or Full SFT (`lr=1e-5`, 1,000 steps).
+  2. `voxcpm2` (`ghananlpcommunity/VoxCPM2-Ghana` / `openbmb/VoxCPM2`):
+     - Direct toned orthography (or ASCII-tag fallback) with `normalize=False` and strict
+       prohibition against tone-stripping `africa-g2p` / `ghana-g2p`.
+     - `-16.0 dBFS` matched loudness on reference & training audio.
+     - LoRA (`r=64`, `alpha=128`, `enable_lm=True`, `enable_dit=True`, `enable_proj=True`)
+       or Full SFT (`num_iters == max_steps`, `max_grad_norm=1.0`, `TORCHDYNAMO_DISABLE=1`).
+
+Enforces:
+  - **100%-Consistency Law:** Every training transcript, every inference prompt, and every
+    cloning reference transcript must carry surface tone marks (`á/à/ɛ́/ɛ̀/ɔ́/ɔ̀/ꜜ` + syllabic
+    nasals `ḿ/m̀/ń/ǹ`, or explicit ASCII tags `a:H/a:L/a:!H`). Fails fast on untoned text or
+    tone-stripping G2P pipelines (`africa-g2p` / `ghana-g2p`).
+  - **Tokenizer Tone-Coverage Gate:** Audits the backbone tokenizer for zero `<unk>` drops,
+    zero silent accent-stripping, and distinct token IDs across Twi tonal minimal pairs;
+    automatically falls back to lossless ASCII-tag notation (`a:H`, `a:L`, `a:!H`) if needed.
+  - **Kill-Gate 2.3 (Counterfactual Tone-Swap Test + Eval v2 Combined Gate):**
+    For each item in `results/stage3_eval_v2/minimal_pairs_40.json`, synthesizes the original
+    toned sentence AND a counterfactual sentence with `H<->L` flipped on `target_word`,
+    measures signed `ΔF0` (semitones) on the target word window (with carrier localization
+    check), and combines with Eval v2 (`unit_r`, 2-class H/L `tone_bacc`, Tier-4 voice-quality
+    guardrail, and Griot CER guardrail).
+
+CLI subcommands:
+  install-py313-patch          Install Py3.13 torchaudio.load -> soundfile hook into a venv
+  validate-data                Enforce 100%-consistency law on Step 2.1 JSONL / Step 2.2 prompts
+  check-tokenizer              Audit backbone tokenizer coverage of toned Twi characters
+  prepare-data                 Validate & export toned training manifests for omnivoice / voxcpm2
+  build-train-config           Emit validated OmniVoice JSON or VoxCPM2 YAML training config
+  train                        Resume-safe training with 30-min Drive backups & CU watchdog
+  build-counterfactual-prompts Build H<->L counterfactual tone-swap pairs from minimal_pairs_40.json
+  eval-kill-gate               Run Kill-Gate 2.3 (`--phase {synth,score,all}`) & write report
+
+All heavy ML imports (`torch`, `torchaudio`, `transformers`, `accelerate`, `peft`, `omnivoice`,
+`voxcpm`, `huggingface_hub`) are strictly lazy so CPU unit tests run without GPU packages.
+"""
+from __future__ import annotations
+
+import argparse
+from contextlib import nullcontext
+import csv
+import gc
+import hashlib
+import inspect
+import json
+import math
+import os
+import random
+import re
+import select
+import shutil
+import signal
+import subprocess
+import sys
+import tarfile
+import threading
+import time
+import unicodedata
+import uuid
+from pathlib import Path
+from typing import Any, Callable, Mapping, Sequence
+
+import numpy as np
+import soundfile as sf
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS_DIR = REPO_ROOT / "scripts"
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+# Optional sibling modules from Wave 0 / Wave 1 branches (graceful fallback when absent)
+try:
+    import twi_tone_bootstrap as _TB  # type: ignore[import-not-found]
+except ImportError:
+    _TB = None
+
+try:
+    import stage3_eval_v2 as _EV2  # type: ignore[import-not-found]
+except ImportError:
+    _EV2 = None
+
+try:
+    import train_tts_omnivoice as _OV_TRAIN  # type: ignore[import-not-found]
+except ImportError:
+    _OV_TRAIN = None
+
+try:
+    import stage3_wave1_omnivoice_eval as _OV_EVAL  # type: ignore[import-not-found]
+except ImportError:
+    _OV_EVAL = None
+
+
+# ---------------------------------------------------------------------------
+# Constants: Tone Inventory, Backbones, Guardrails & Wave 1/2 Contracts
+# ---------------------------------------------------------------------------
+SUPPORTED_BACKBONES: tuple[str, str] = ("omnivoice", "voxcpm2")
+SUPPORTED_MODES: tuple[str, str] = ("lora", "full_sft")
+SUPPORTED_TONE_STYLES: tuple[str, str] = ("unicode", "ascii")
+
+# Default model IDs & upstream pins
+OMNIVOICE_GHANA_REPO = "ghananlpcommunity/omnivoice-ghana"
+OMNIVOICE_GHANA_SUBFOLDER = "checkpoint-45000"
+OMNIVOICE_BASE_REPO = "k2-fsa/OmniVoice"
+OMNIVOICE_UPSTREAM_PIN = "omnivoice[lora] @ git+https://github.com/k2-fsa/OmniVoice.git@e3c7218c3b"
+HIGGS_TOKENIZER_PATH = "bosonai/higgs-audio-v2-tokenizer"
+OMNIVOICE_LANG_ID = "twi-asante"
+OMNIVOICE_PRIMARY_REF = "waxal_s4_twi_968"
+OMNIVOICE_REF_TARGET_DBFS = -20.0
+OMNIVOICE_SR = 24000
+
+VOXCPM2_GHANA_REPO = "ghananlpcommunity/VoxCPM2-Ghana"
+VOXCPM2_BASE_REPO = "openbmb/VoxCPM2"
+VOXCPM2_TARGET_DBFS = -16.0
+VOXCPM2_SR = 48000
+VOXCPM2_LORA_R = 64
+VOXCPM2_LORA_ALPHA = 128
+
+DEFAULT_EXCLUDED_SPEAKER_UTT_IDS: tuple[str, ...] = ("twi_898", "twi_50", "twi_968")
+DEFAULT_MINIMAL_PAIRS = REPO_ROOT / "results" / "stage3_eval_v2" / "minimal_pairs_40.json"
+DEFAULT_EVAL_SENTENCES = REPO_ROOT / "results" / "stage3_voice_round1" / "eval_sentences_30.json"
+DEFAULT_DRIVE_SUBDIR = "ghana_sts/tts_stage3/wave2_tone/tts"
+
+DEFAULT_CU_CAP = 45.0        # Step 2.3 budget band: 30-55 CU on A100
+CU_CAP_MIN_RECOMMENDED = 30.0
+CU_CAP_MAX_RECOMMENDED = 55.0
+DEFAULT_CU_PER_HOUR = 9.6    # Colab A100-40GB rate
+DEFAULT_BACKUP_INTERVAL_MINUTES = 30.0
+
+# Forbidden tone-stripping G2P / phonemizer identifiers
+FORBIDDEN_G2P_NAMES: tuple[str, ...] = (
+    "africa-g2p",
+    "africa_g2p",
+    "africag2p",
+    "ghana-g2p",
+    "ghana_g2p",
+    "ghanag2p",
+)
+
+# Akan Tone Notation Constants (aligned 1-to-1 with scripts/twi_tone_bootstrap.py)
+COMBINING_GRAVE = "\u0300"
+COMBINING_ACUTE = "\u0301"
+COMBINING_CIRCUMFLEX = "\u0302"
+COMBINING_MACRON = "\u0304"
+COMBINING_DOUBLE_ACUTE = "\u030B"
+COMBINING_CARON = "\u030C"
+COMBINING_DOUBLE_GRAVE = "\u030F"
+DOWNSTEP_SIGN = "\uA71C"  # ꜜ MODIFIER LETTER RAISED DOWN ARROW
+
+TONE_COMBINING_MARKS: frozenset[str] = frozenset(
+    {
+        COMBINING_GRAVE,
+        COMBINING_ACUTE,
+        COMBINING_CIRCUMFLEX,
+        COMBINING_MACRON,
+        COMBINING_DOUBLE_ACUTE,
+        COMBINING_CARON,
+        COMBINING_DOUBLE_GRAVE,
+    }
+)
+VALID_TONE_LABELS: frozenset[str] = frozenset({"H", "L", "!H"})
+AKAN_VOWELS: frozenset[str] = frozenset("aAeEɛƐiIoOɔƆuU")
+AKAN_NASALS: frozenset[str] = frozenset("mMnN")
+AKAN_TBU_CHARS: frozenset[str] = AKAN_VOWELS | AKAN_NASALS
+
+# Required toned Twi grapheme inventory for tokenizer coverage audit
+REQUIRED_TONED_UNICODE_GRAPHEMES: tuple[str, ...] = (
+    "á",
+    "à",
+    "é",
+    "è",
+    "ɛ\u0301",
+    "ɛ\u0300",
+    "í",
+    "ì",
+    "ó",
+    "ò",
+    "ɔ\u0301",
+    "ɔ\u0300",
+    "ú",
+    "ù",
+    "ḿ",
+    "m\u0300",
+    "ń",
+    "ǹ",
+    DOWNSTEP_SIGN,
+    "á" + DOWNSTEP_SIGN,
+    "ɛ\u0301" + DOWNSTEP_SIGN,
+    "ɔ\u0301" + DOWNSTEP_SIGN,
+)
+
+# Minimal-pair distinction probes for tokenizer audit
+TOKENIZER_MINIMAL_PAIR_PROBES_UNICODE: tuple[tuple[str, str], ...] = (
+    ("pápá", "pàpà"),
+    ("pàpá", "pápá"),
+    ("tɔ\u0301", "tɔ\u0300"),
+    ("hyɛ\u0301", "hyɛ\u0300"),
+    ("dá", "dà"),
+    ("dán", "dá" + DOWNSTEP_SIGN + "n"),
+    ("ɔ\u0300ǹkɔ\u0301", "ɔ\u0300ńkɔ\u0300"),
+)
+
+TOKENIZER_MINIMAL_PAIR_PROBES_ASCII: tuple[tuple[str, str], ...] = (
+    ("pa:Hpa:H", "pa:Lpa:L"),
+    ("pa:Lpa:H", "pa:Hpa:H"),
+    ("tɔ:H", "tɔ:L"),
+    ("hyɛ:H", "hyɛ:L"),
+    ("da:H", "da:L"),
+    ("da:Hn", "da:!Hn"),
+    ("ɔ:Ln:Lkɔ:H", "ɔ:Ln:Hkɔ:L"),
+)
+
+# Kill-Gate 2.3 Default Thresholds
+KILL_GATE_DEFAULTS: dict[str, Any] = {
+    "min_signed_delta_f0_st": 1.5,       # Target word counterfactual signed ΔF0 >= +1.5 st
+    "min_flip_accuracy": 0.75,           # >= 75% of pairs flip F0 in the commanded direction
+    "max_p_value": 0.05,                 # One-sided Wilcoxon/sign test p < 0.05
+    "max_abs_carrier_delta_st": 1.5,     # Localization sanity: carrier outside target stays stable
+    "min_eval_v2_unit_r": 0.45,          # Clear improvement over Wave 1 untoned OmniVoice (0.4004)
+    "min_eval_v2_tone_bacc_2class": 0.72,  # Clear improvement over Wave 1 untoned OmniVoice (0.6818)
+    "max_cer_pct": 15.0,                 # Locked Griot CER intelligibility guardrail
+    "min_tier4_hnr_db": 13.0,            # Tier-4 voice quality HNR floor
+    "max_tier4_pitch_glitch_rate": 0.004,  # Tier-4 pitch glitch ceiling
+    "min_tier4_on_means_pass": 4,        # At least 4/6 Tier-4 on-means axes in target corridor
+}
+
+# Tier-4 targets (mirrored from stage3_eval_v2.py)
+TIER4_TARGETS: dict[str, Any] = (
+    dict(_EV2.TIER4_TARGETS)
+    if _EV2 is not None and hasattr(_EV2, "TIER4_TARGETS")
+    else {
+        "artic_rate_nuclei_s": (4.3, 5.5),
+        "rf_range_st": (11.0, 15.0),
+        "rf_resid_sd": (3.2, 4.3),
+        "hnr_db_min": 13.0,
+        "pitch_glitch_rate_max": 0.004,
+        "spectral_slope_db_khz": (-7.5, -5.0),
+    }
+)
+
+# Common field aliases accepted from Step 2.1 / Step 2.2 manifests
+TONED_TEXT_KEYS: tuple[str, ...] = (
+    "toned_text",
+    "toned_unicode",
+    "toned_ascii",
+    "text_toned",
+    "diacritized_text",
+    "twi_text_toned",
+    "text",
+)
+AUDIO_PATH_KEYS: tuple[str, ...] = (
+    "audio_path",
+    "audio",
+    "wav_path",
+    "path",
+)
+UNTONED_TEXT_KEYS: tuple[str, ...] = (
+    "untoned_text",
+    "text_untoned",
+    "raw_text",
+    "twi_text",
+)
+
+_ASCII_TONE_TAG_RE = re.compile(r"(?<=[AaEeƐɛIiOoƆɔUuMmNn]):(?:!H|H|L)")
+_ASCII_TONE_TOKEN_RE = re.compile(r"([AaEeƐɛIiOoƆɔUuMmNn]):(!H|H|L)")
+_WORD_CHAR_RE = re.compile(r"[A-Za-zƐɛƆɔ]")
+_CKPT_STEP_RE = re.compile(r"(?:checkpoint[-_]|step[-_])(\d+)$")
+
+# Wave 1 OmniVoice training defaults (carried forward verbatim)
+OMNIVOICE_COMMON_TRAIN_CONFIG: dict[str, Any] = {
+    "llm_name_or_path": "Qwen/Qwen3-0.6B",
+    "audio_vocab_size": 1025,
+    "audio_mask_id": 1024,
+    "num_audio_codebook": 8,
+    "audio_codebook_weights": [8, 8, 6, 6, 4, 4, 2, 2],
+    "drop_cond_ratio": 0.1,
+    "prompt_ratio_range": [0.0, 0.3],
+    "mask_ratio_range": [0.0, 1.0],
+    "language_ratio": 0.8,
+    "use_pinyin_ratio": 0.0,
+    "instruct_ratio": 0.0,
+    "only_instruct_ratio": 0.0,
+    "resume_from_checkpoint": None,
+    "weight_decay": 0.01,
+    "max_grad_norm": 1.0,
+    "lr_scheduler_type": "cosine",
+    "warmup_type": "ratio",
+    "warmup_ratio": 0.05,
+    "batch_tokens": 8192,
+    "gradient_accumulation_steps": 1,
+    "num_workers": 4,
+    "mixed_precision": "bf16",
+    "allow_tf32": True,
+    "use_deepspeed": False,
+    "deepspeed_config": None,
+    "attn_implementation": "sdpa",
+    "min_sample_tokens": 35,
+    "max_sample_tokens": 2000,
+    "max_batch_size": 64,
+    "logging_steps": 25,
+    "seed": 42,
+}
+
+OMNIVOICE_MODE_DEFAULTS: dict[str, dict[str, Any]] = {
+    "lora": {
+        "use_lora": True,
+        "learning_rate": 5e-5,
+        "steps": 1500,
+        "eval_steps": 250,
+        "save_steps": 250,
+        "keep_last_n_checkpoints": 2,
+        "lora_r": 16,
+        "lora_alpha": 32,
+        "lora_dropout": 0.05,
+        "lora_target_modules": [
+            "q_proj",
+            "k_proj",
+            "v_proj",
+            "o_proj",
+            "gate_proj",
+            "up_proj",
+            "down_proj",
+        ],
+        "lora_modules_to_save": ["audio_embeddings", "audio_heads"],
+    },
+    "full_sft": {
+        "use_lora": False,
+        "learning_rate": 1e-5,
+        "steps": 1000,
+        "eval_steps": 200,
+        "save_steps": 200,
+        "keep_last_n_checkpoints": 1,
+    },
+}
+
+# VoxCPM2 Step 2.3 defaults (-16 dBFS, r=64, enable_proj=True, NO africa-g2p)
+VOXCPM2_MODE_DEFAULTS: dict[str, dict[str, Any]] = {
+    "lora": {
+        "batch_size": 8,
+        "grad_accum_steps": 2,
+        "max_steps": 1500,
+        "learning_rate": 1e-4,
+        "weight_decay": 0.01,
+        "warmup_steps": 100,
+        "log_interval": 25,
+        "valid_interval": 100,
+        "save_interval": 250,
+        "max_grad_norm": 1.0,
+        "max_batch_tokens": 8192,
+        "sample_rate": VOXCPM2_SR,
+        "out_sample_rate": VOXCPM2_SR,
+        "num_workers": 2,
+        "preprocessing_num_workers": 4,
+        "lora": {
+            "enable_lm": True,
+            "enable_dit": True,
+            "enable_proj": True,
+            "r": VOXCPM2_LORA_R,
+            "alpha": VOXCPM2_LORA_ALPHA,
+            "dropout": 0.05,
+        },
+        "distribute": True,
+    },
+    "full_sft": {
+        "batch_size": 8,
+        "grad_accum_steps": 2,
+        "max_steps": 800,
+        "learning_rate": 1e-5,
+        "weight_decay": 0.01,
+        "warmup_steps": 50,
+        "log_interval": 25,
+        "valid_interval": 100,
+        "save_interval": 200,
+        "max_grad_norm": 1.0,
+        "max_batch_tokens": 8192,
+        "sample_rate": VOXCPM2_SR,
+        "out_sample_rate": VOXCPM2_SR,
+        "num_workers": 2,
+        "preprocessing_num_workers": 4,
+        "lora": None,
+        "distribute": False,
+    },
+}
+
+# Py3.13 torchaudio.load -> soundfile startup hook (carried forward from Wave 1)
+PY313_PATCH_MARKER_START = "# >>> WAVE2_PY313_TORCHAUDIO_SOUNDFILE_PATCH >>>"
+PY313_PATCH_MARKER_END = "# <<< WAVE2_PY313_TORCHAUDIO_SOUNDFILE_PATCH <<<"
+PY313_PATCH_MODULE_NAME = "_wave2_py313_torchaudio_patch"
+PY313_PATCH_PTH_LINE = f"import {PY313_PATCH_MODULE_NAME}\n"
+PY313_SITECUSTOMIZE_BLOCK = f"""{PY313_PATCH_MARKER_START}
+def _wave2_install_torchaudio_soundfile_patch():
+    import os
+    import sys
+    import types
+
+    def _patch_torchaudio_module(ta_mod):
+        if ta_mod is None:
+            return
+        if not getattr(getattr(ta_mod, "load", None), "_wave2_sf_patched", False):
+            def _sf_torchaudio_load(
+                uri,
+                frame_offset=0,
+                num_frames=-1,
+                normalize=True,
+                channels_first=True,
+                format=None,
+                buffer_size=4096,
+                backend=None,
+                *args,
+                **kwargs,
+            ):
+                import numpy as np
+                import soundfile as sf
+                import torch
+
+                start = max(0, int(frame_offset or 0))
+                stop = (
+                    (start + int(num_frames))
+                    if (num_frames is not None and int(num_frames) > 0)
+                    else None
+                )
+                src = os.fspath(uri) if isinstance(uri, (str, os.PathLike)) else uri
+                data, sr = sf.read(
+                    src, start=start, stop=stop, dtype="float32", always_2d=True
+                )
+                tensor = torch.from_numpy(data.T.copy() if channels_first else data.copy())
+                return tensor, int(sr)
+
+            _sf_torchaudio_load._wave2_sf_patched = True
+            ta_mod.load = _sf_torchaudio_load
+
+        if not getattr(getattr(ta_mod, "save", None), "_wave2_sf_patched", False):
+            def _sf_torchaudio_save(
+                uri,
+                src,
+                sample_rate,
+                channels_first=True,
+                format=None,
+                encoding=None,
+                bits_per_sample=None,
+                buffer_size=4096,
+                backend=None,
+                compression=None,
+                *args,
+                **kwargs,
+            ):
+                import numpy as np
+                import soundfile as sf
+
+                arr = src.detach().cpu().numpy() if hasattr(src, "detach") else np.asarray(src)
+                arr = np.asarray(arr, dtype=np.float32)
+                if channels_first and arr.ndim == 2:
+                    arr = arr.T
+                dst = os.fspath(uri) if isinstance(uri, (str, os.PathLike)) else uri
+                sf_kwargs = {{}}
+                if format is not None:
+                    sf_kwargs["format"] = format
+                sf.write(dst, arr, int(sample_rate), **sf_kwargs)
+
+            _sf_torchaudio_save._wave2_sf_patched = True
+            ta_mod.save = _sf_torchaudio_save
+
+        if not hasattr(ta_mod, "info"):
+            def _sf_torchaudio_info(uri, format=None, buffer_size=4096, backend=None):
+                import soundfile as sf
+
+                src = os.fspath(uri) if isinstance(uri, (str, os.PathLike)) else uri
+                info = sf.info(src)
+                return types.SimpleNamespace(
+                    sample_rate=int(info.samplerate),
+                    num_frames=int(info.frames),
+                    num_channels=int(info.channels),
+                    bits_per_sample=0,
+                    encoding=str(getattr(info, "subtype", "")),
+                )
+
+            _sf_torchaudio_info._wave2_sf_patched = True
+            ta_mod.info = _sf_torchaudio_info
+
+    existing = sys.modules.get("torchaudio")
+    if existing is not None:
+        _patch_torchaudio_module(existing)
+
+    if any(getattr(f, "_wave2_ta_finder", False) for f in sys.meta_path):
+        return
+
+    class _Wave2TorchaudioLoader:
+        def __init__(self, orig_loader):
+            self._orig = orig_loader
+
+        def create_module(self, spec):
+            if hasattr(self._orig, "create_module"):
+                return self._orig.create_module(spec)
+            return None
+
+        def exec_module(self, module):
+            self._orig.exec_module(module)
+            _patch_torchaudio_module(module)
+
+        def load_module(self, fullname):
+            mod = self._orig.load_module(fullname)
+            _patch_torchaudio_module(mod)
+            return mod
+
+        def __getattr__(self, name):
+            return getattr(self._orig, name)
+
+    class _Wave2TorchaudioFinder:
+        _wave2_ta_finder = True
+
+        def __init__(self):
+            self._in_find = False
+
+        def find_spec(self, fullname, path, target=None):
+            if fullname != "torchaudio" or self._in_find:
+                return None
+            self._in_find = True
+            try:
+                for finder in list(sys.meta_path):
+                    if finder is self or getattr(finder, "_wave2_ta_finder", False):
+                        continue
+                    find_spec = getattr(finder, "find_spec", None)
+                    if find_spec is None:
+                        continue
+                    spec = find_spec(fullname, path, target)
+                    if spec is not None and spec.loader is not None:
+                        spec.loader = _Wave2TorchaudioLoader(spec.loader)
+                        return spec
+            finally:
+                self._in_find = False
+            return None
+
+    sys.meta_path.insert(0, _Wave2TorchaudioFinder())
+
+
+_wave2_install_torchaudio_soundfile_patch()
+{PY313_PATCH_MARKER_END}
+"""
+
+
+# ---------------------------------------------------------------------------
+# Exceptions
+# ---------------------------------------------------------------------------
+class ToneConsistencyError(ValueError):
+    """Raised when the 100%-consistency law is violated (untoned text or tone-stripping G2P)."""
+
+
+class TokenizerToneCoverageError(RuntimeError):
+    """Raised when a tokenizer drops toned Twi characters to <unk> or strips tone contrasts."""
+
+
+# ---------------------------------------------------------------------------
+# Atomic I/O & JSON/JSONL Helpers
+# ---------------------------------------------------------------------------
+def _utc_now() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _json_safe(obj: Any) -> Any:
+    if isinstance(obj, dict):
+        return {str(k): _json_safe(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_json_safe(v) for v in obj]
+    if isinstance(obj, np.ndarray):
+        return _json_safe(obj.tolist())
+    if isinstance(obj, (bool, np.bool_)):
+        return bool(obj)
+    if isinstance(obj, (float, np.floating)):
+        v = float(obj)
+        return v if math.isfinite(v) else None
+    if isinstance(obj, np.integer):
+        return int(obj)
+    if isinstance(obj, Path):
+        return str(obj)
+    return obj
+
+
+def write_text_atomic(path: Path | str, text: str) -> Path:
+    dst = Path(path)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dst.with_name(f"{dst.name}.tmp.{os.getpid()}")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, dst)
+    return dst
+
+
+def write_json_atomic(path: Path | str, obj: Any) -> Path:
+    text = json.dumps(_json_safe(obj), ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+    return write_text_atomic(path, text)
+
+
+def write_jsonl_atomic(path: Path | str, rows: Sequence[Mapping[str, Any]]) -> Path:
+    lines = [
+        json.dumps(_json_safe(dict(r)), ensure_ascii=False, allow_nan=False)
+        for r in rows
+    ]
+    return write_text_atomic(path, "\n".join(lines) + ("\n" if lines else ""))
+
+
+def copy_file_atomic(src: Path | str, dst: Path | str) -> Path:
+    src_p, dst_p = Path(src), Path(dst)
+    dst_p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dst_p.with_name(f"{dst_p.name}.tmp.{os.getpid()}")
+    shutil.copy2(src_p, tmp)
+    try:
+        os.replace(tmp, dst_p)
+    except OSError:
+        dst_p.unlink(missing_ok=True)
+        os.replace(tmp, dst_p)
+    return dst_p
+
+
+def load_jsonl(path: Path | str) -> list[dict[str, Any]]:
+    p = Path(path)
+    rows: list[dict[str, Any]] = []
+    for lineno, raw in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+        line = raw.strip()
+        if not line:
+            continue
+        obj = json.loads(line)
+        if not isinstance(obj, dict):
+            raise ValueError(f"Expected JSON object on line {lineno} of {p}, got {type(obj).__name__}")
+        rows.append(obj)
+    return rows
+
+
+def load_prompts_file(path: Path | str) -> list[dict[str, Any]]:
+    """Load inference prompts from either JSONL or JSON (list or dict with 'prompts'/'sentences')."""
+    p = Path(path)
+    raw = p.read_text(encoding="utf-8").strip()
+    if not raw:
+        return []
+    if p.suffix.lower() == ".jsonl":
+        return load_jsonl(p)
+    data = json.loads(raw)
+    if isinstance(data, list):
+        return [dict(item) if isinstance(item, Mapping) else {"text": str(item)} for item in data]
+    if isinstance(data, dict):
+        for key in ("prompts", "sentences", "items", "records"):
+            if isinstance(data.get(key), list):
+                return [
+                    dict(item) if isinstance(item, Mapping) else {"text": str(item)}
+                    for item in data[key]
+                ]
+        # id -> text mapping
+        return [{"id": str(k), "toned_text": str(v)} for k, v in data.items()]
+    raise ValueError(f"Unsupported prompt file structure in {p}")
+
+
+# ---------------------------------------------------------------------------
+# 1. Akan TBU Detection, Tone Extraction, Conversion & Round-Trip Safety
+# ---------------------------------------------------------------------------
+def find_akan_tbu_positions(text: str) -> list[int]:
+    """Return character indices of Akan tone-bearing units (TBUs) in untoned `text`.
+
+    Mirrors `twi_tone_bootstrap.find_akan_tbu_positions`: all Akan vowels (`a,e,ɛ,i,o,ɔ,u`)
+    plus syllabic nasals (`m,n` not preceding a vowel and not part of onset `ny`/`nw` + vowel).
+    """
+    if _TB is not None and hasattr(_TB, "find_akan_tbu_positions"):
+        return list(_TB.find_akan_tbu_positions(text))
+
+    positions: list[int] = []
+    n = len(text)
+    for i, ch in enumerate(text):
+        if ch in AKAN_VOWELS:
+            positions.append(i)
+            continue
+        if ch in AKAN_NASALS:
+            next_ch = text[i + 1] if i + 1 < n else ""
+            if next_ch in AKAN_VOWELS:
+                continue
+            if (
+                ch in ("n", "N")
+                and next_ch in ("y", "Y", "w", "W")
+                and i + 2 < n
+                and text[i + 2] in AKAN_VOWELS
+            ):
+                continue
+            positions.append(i)
+    return positions
+
+
+def strip_surface_tones(toned_text: str, *, style: str = "auto") -> str:
+    """Deterministically strip Unicode and/or ASCII Akan surface tone marks."""
+    if _TB is not None and hasattr(_TB, "strip_surface_tones"):
+        return str(_TB.strip_surface_tones(toned_text, style=style))
+
+    if style not in ("auto", "unicode", "ascii"):
+        raise ValueError(f"Unsupported strip style: {style!r}")
+    text = toned_text
+    if style in ("auto", "ascii"):
+        text = _ASCII_TONE_TAG_RE.sub("", text)
+    if style in ("auto", "unicode"):
+        text = text.replace(DOWNSTEP_SIGN, "")
+        nfd = unicodedata.normalize("NFD", text)
+        stripped = "".join(ch for ch in nfd if ch not in TONE_COMBINING_MARKS)
+        text = unicodedata.normalize("NFC", stripped)
+    return text
+
+
+def apply_surface_tones(
+    text: str,
+    tones: Sequence[str | None],
+    *,
+    style: str = "unicode",
+    strict: bool = False,
+) -> str:
+    """Apply surface tone labels (`H`, `L`, `!H`) to Akan TBUs in `text`."""
+    if _TB is not None and hasattr(_TB, "apply_surface_tones"):
+        return str(_TB.apply_surface_tones(text, tones, style=style, strict=strict))
+
+    if style not in SUPPORTED_TONE_STYLES:
+        raise ValueError(f"Unsupported tone style: {style!r}")
+    tbu_positions = find_akan_tbu_positions(text)
+    if strict and len(tones) != len(tbu_positions):
+        raise ValueError(
+            f"Tone count ({len(tones)}) != Akan TBU count ({len(tbu_positions)}) in {text!r}"
+        )
+    pos_to_tone: dict[int, str] = {}
+    for pos, tone in zip(tbu_positions, tones):
+        if tone is None:
+            continue
+        if tone not in VALID_TONE_LABELS:
+            raise ValueError(f"Invalid Akan tone label {tone!r}")
+        pos_to_tone[pos] = tone
+
+    out: list[str] = []
+    for idx, ch in enumerate(text):
+        tone = pos_to_tone.get(idx)
+        if tone is None:
+            out.append(ch)
+            continue
+        if style == "ascii":
+            out.append(f"{ch}:{tone}")
+        elif tone == "H":
+            out.append(unicodedata.normalize("NFC", ch + COMBINING_ACUTE))
+        elif tone == "L":
+            out.append(unicodedata.normalize("NFC", ch + COMBINING_GRAVE))
+        else:  # "!H"
+            out.append(unicodedata.normalize("NFC", ch + COMBINING_ACUTE) + DOWNSTEP_SIGN)
+    return "".join(out)
+
+
+def _split_nfd_clusters(nfd_text: str) -> list[tuple[str, list[str]]]:
+    clusters: list[tuple[str, list[str]]] = []
+    for ch in nfd_text:
+        if unicodedata.category(ch).startswith("M"):
+            if clusters:
+                clusters[-1][1].append(ch)
+        else:
+            clusters.append((ch, []))
+    return clusters
+
+
+def extract_surface_tones(toned_text: str) -> dict[str, Any]:
+    """Parse a toned Akan string (Unicode or ASCII) into base text, detected style, and TBU tones.
+
+    Returns:
+      {
+        "base_text": str,
+        "detected_style": "unicode" | "ascii" | "mixed" | "none",
+        "tbu_positions": list[int],
+        "tbu_tones": list[str | None],      # aligned 1-to-1 with tbu_positions
+        "marked_tbu_count": int,
+        "total_tbu_count": int,
+        "tbu_coverage": float,              # 1.0 if all TBUs toned (or 0 TBUs)
+        "unicode_mark_count": int,
+        "ascii_tag_count": int,
+      }
+    """
+    ascii_matches = list(_ASCII_TONE_TOKEN_RE.finditer(toned_text))
+    ascii_count = len(ascii_matches)
+
+    nfd = unicodedata.normalize("NFD", toned_text)
+    unicode_count = sum(1 for ch in nfd if ch in TONE_COMBINING_MARKS) + toned_text.count(DOWNSTEP_SIGN)
+
+    if ascii_count > 0 and unicode_count > 0:
+        detected_style = "mixed"
+    elif ascii_count > 0:
+        detected_style = "ascii"
+    elif unicode_count > 0:
+        detected_style = "unicode"
+    else:
+        detected_style = "none"
+
+    # Build character-level (base_char, tone_label | None) stream so every base character index
+    # maps deterministically to its attached tone mark.
+    base_chars: list[str] = []
+    char_tones: list[str | None] = []
+
+    i = 0
+    n = len(toned_text)
+    pending_pre_downstep = False
+    while i < n:
+        ch = toned_text[i]
+        # Check for pre-posed downstep sign `ꜜ` before a toned vowel
+        if ch == DOWNSTEP_SIGN:
+            # Post-posed downstep immediately following an already-emitted H vowel (`áꜜ`)
+            if char_tones and char_tones[-1] == "H":
+                char_tones[-1] = "!H"
+            else:
+                pending_pre_downstep = True
+            i += 1
+            continue
+
+        # Check for ASCII tag `x:H`, `x:L`, `x:!H`
+        if ch in AKAN_TBU_CHARS and i + 1 < n and toned_text[i + 1] == ":":
+            if toned_text.startswith(":!H", i + 1):
+                base_chars.append(ch)
+                char_tones.append("!H")
+                pending_pre_downstep = False
+                i += 4
+                continue
+            if toned_text.startswith(":H", i + 1):
+                base_chars.append(ch)
+                char_tones.append("!H" if pending_pre_downstep else "H")
+                pending_pre_downstep = False
+                i += 3
+                continue
+            if toned_text.startswith(":L", i + 1):
+                base_chars.append(ch)
+                char_tones.append("L")
+                pending_pre_downstep = False
+                i += 3
+                continue
+
+        # Collect one base char + any following combining marks
+        j = i + 1
+        while j < n and unicodedata.category(toned_text[j]).startswith("M"):
+            j += 1
+        seg = toned_text[i:j]
+        seg_nfd = unicodedata.normalize("NFD", seg)
+        seg_clusters = _split_nfd_clusters(seg_nfd)
+        for base, marks in seg_clusters:
+            tone_lbl: str | None = None
+            non_tone_marks: list[str] = []
+            for m in marks:
+                if m in (COMBINING_ACUTE, COMBINING_DOUBLE_ACUTE):
+                    tone_lbl = "!H" if pending_pre_downstep else "H"
+                    pending_pre_downstep = False
+                elif m in (COMBINING_GRAVE, COMBINING_DOUBLE_GRAVE):
+                    tone_lbl = "L"
+                    pending_pre_downstep = False
+                elif m == COMBINING_MACRON:
+                    tone_lbl = "!H"
+                    pending_pre_downstep = False
+                elif m in TONE_COMBINING_MARKS:
+                    tone_lbl = "H"
+                    pending_pre_downstep = False
+                else:
+                    non_tone_marks.append(m)
+            recomposed = unicodedata.normalize("NFC", base + "".join(non_tone_marks))
+            base_chars.append(recomposed)
+            char_tones.append(tone_lbl)
+        i = j
+
+    base_text = "".join(base_chars)
+    tbu_positions = find_akan_tbu_positions(base_text)
+    tbu_tones = [char_tones[pos] for pos in tbu_positions]
+    marked_tbu = sum(1 for t in tbu_tones if t is not None)
+    total_tbu = len(tbu_positions)
+    coverage = (marked_tbu / total_tbu) if total_tbu > 0 else 1.0
+
+    return {
+        "base_text": base_text,
+        "detected_style": detected_style,
+        "tbu_positions": tbu_positions,
+        "tbu_tones": tbu_tones,
+        "marked_tbu_count": marked_tbu,
+        "total_tbu_count": total_tbu,
+        "tbu_coverage": float(coverage),
+        "unicode_mark_count": int(unicode_count),
+        "ascii_tag_count": int(ascii_count),
+    }
+
+
+def convert_tone_notation(toned_text: str, target_style: str) -> str:
+    """Losslessly convert a toned Akan string between `'unicode'` and `'ascii'` notation."""
+    if target_style not in SUPPORTED_TONE_STYLES:
+        raise ValueError(f"Unsupported target_style {target_style!r}; expected 'unicode' or 'ascii'")
+    parsed = extract_surface_tones(toned_text)
+    return apply_surface_tones(parsed["base_text"], parsed["tbu_tones"], style=target_style)
+
+
+# ---------------------------------------------------------------------------
+# 2. 100%-Consistency Law Validator & Tone-Stripping G2P Guard
+# ---------------------------------------------------------------------------
+def assert_no_tone_stripping_g2p(
+    *,
+    use_g2p: bool = False,
+    g2p_backend: str | None = None,
+    text_preprocessor: Callable[[str], str] | None = None,
+) -> None:
+    """Fail fast if a config or preprocessor routes toned Twi through `africa-g2p`/`ghana-g2p`
+    or strips surface tone diacritics."""
+    if use_g2p:
+        raise ToneConsistencyError(
+            "100%-consistency violation: tone-stripping G2P (`use_g2p=True`) is forbidden in "
+            "Wave 2 Step 2.3. Feed toned Twi orthography (or ASCII-tag notation) directly."
+        )
+    if g2p_backend:
+        norm = str(g2p_backend).strip().lower()
+        if any(bad in norm for bad in FORBIDDEN_G2P_NAMES) or norm not in ("none", "off", "false", ""):
+            raise ToneConsistencyError(
+                f"100%-consistency violation: G2P backend {g2p_backend!r} strips Akan surface tones "
+                f"(forbidden backends: {', '.join(FORBIDDEN_G2P_NAMES)})."
+            )
+    if text_preprocessor is not None:
+        probe_a = "pápá tɔ\u0301 hyɛ\u0301"
+        probe_b = "pàpà tɔ\u0300 hyɛ\u0300"
+        out_a = str(text_preprocessor(probe_a))
+        out_b = str(text_preprocessor(probe_b))
+        info_a = extract_surface_tones(out_a)
+        info_b = extract_surface_tones(out_b)
+        if out_a == out_b or info_a["marked_tbu_count"] == 0 or info_b["marked_tbu_count"] == 0:
+            raise ToneConsistencyError(
+                "100%-consistency violation: text_preprocessor stripped surface tone diacritics "
+                f"(probe {probe_a!r} -> {out_a!r}, {probe_b!r} -> {out_b!r})."
+            )
+
+
+def _extract_record_toned_text(
+    record: Mapping[str, Any],
+    *,
+    preferred_style: str = "auto",
+) -> tuple[str, str]:
+    keys: tuple[str, ...]
+    if preferred_style == "ascii":
+        keys = ("toned_ascii", *TONED_TEXT_KEYS)
+    elif preferred_style == "unicode":
+        keys = ("toned_unicode", *TONED_TEXT_KEYS)
+    else:
+        keys = TONED_TEXT_KEYS
+    for key in keys:
+        val = record.get(key)
+        if val is not None and str(val).strip():
+            return str(val).strip(), key
+    return "", ""
+
+
+def _extract_record_audio_path(record: Mapping[str, Any]) -> str:
+    for key in AUDIO_PATH_KEYS:
+        val = record.get(key)
+        if val is not None and str(val).strip():
+            return str(val).strip()
+    return ""
+
+
+def validate_toned_text(
+    text: str,
+    *,
+    expected_style: str = "auto",
+    min_tbu_coverage: float = 0.85,
+    require_all_tbus: bool = False,
+    label: str = "text",
+) -> dict[str, Any]:
+    """Validate that a single transcript or prompt obeys the 100%-consistency tone law.
+
+    - Raises `ToneConsistencyError` if `text` is empty, completely untoned, uses mixed
+      Unicode+ASCII notation, mismatches `expected_style`, or falls below `min_tbu_coverage`.
+    - Note: `min_tbu_coverage` defaults to 0.85 per utterance to allow rare non-Twi loanwords
+      or unvoiced syllabic-nasal edge cases while strictly rejecting untoned utterances (`0.0`);
+      set `require_all_tbus=True` (or `min_tbu_coverage=1.0`) for strict 100% TBU marking.
+    """
+    if expected_style not in ("auto", "unicode", "ascii"):
+        raise ValueError(f"Unsupported expected_style: {expected_style!r}")
+
+    cleaned = str(text or "").strip()
+    if not cleaned:
+        raise ToneConsistencyError(f"{label}: empty text violates 100%-consistency law")
+
+    parsed = extract_surface_tones(cleaned)
+    total_tbu = parsed["total_tbu_count"]
+    marked_tbu = parsed["marked_tbu_count"]
+    style = parsed["detected_style"]
+    cov = parsed["tbu_coverage"]
+
+    if total_tbu == 0:
+        raise ToneConsistencyError(f"{label}: contains no Akan TBUs ({cleaned!r})")
+    if style == "none" or marked_tbu == 0:
+        raise ToneConsistencyError(
+            f"{label}: untoned text violates 100%-consistency law ({cleaned!r})"
+        )
+    if style == "mixed":
+        raise ToneConsistencyError(
+            f"{label}: mixes Unicode diacritics and ASCII tone tags ({cleaned!r})"
+        )
+    if expected_style != "auto" and style != expected_style:
+        raise ToneConsistencyError(
+            f"{label}: detected tone style {style!r} does not match expected {expected_style!r} ({cleaned!r})"
+        )
+
+    eff_min = 1.0 if require_all_tbus else float(min_tbu_coverage)
+    if cov + 1e-9 < eff_min:
+        raise ToneConsistencyError(
+            f"{label}: partial tone marking ({marked_tbu}/{total_tbu} TBUs = {cov:.1%} < {eff_min:.1%}) "
+            f"violates 100%-consistency law ({cleaned!r})"
+        )
+    return parsed
+
+
+def validate_toned_records(
+    records: Sequence[Mapping[str, Any]],
+    *,
+    kind: str = "manifest",
+    expected_style: str = "auto",
+    min_tbu_coverage: float = 0.85,
+    require_all_tbus: bool = False,
+    require_consistent_style: bool = True,
+    use_g2p: bool = False,
+    g2p_backend: str | None = None,
+    text_preprocessor: Callable[[str], str] | None = None,
+) -> dict[str, Any]:
+    """Enforce the 100%-consistency law across 100% of training records or inference prompts.
+
+    Fails fast on ANY untoned record, mixed notation, or tone-stripping G2P setting.
+    """
+    assert_no_tone_stripping_g2p(
+        use_g2p=use_g2p,
+        g2p_backend=g2p_backend,
+        text_preprocessor=text_preprocessor,
+    )
+    if not records:
+        raise ToneConsistencyError(f"{kind}: empty record set violates 100%-consistency law")
+
+    styles_seen: set[str] = set()
+    coverages: list[float] = []
+    total_tbus = 0
+    marked_tbus = 0
+    violations: list[dict[str, Any]] = []
+
+    for idx, rec in enumerate(records):
+        rec_id = str(rec.get("id") or rec.get("k") or f"row_{idx}")
+        text, field_used = _extract_record_toned_text(rec, preferred_style=expected_style)
+        if not text:
+            violations.append({"index": idx, "id": rec_id, "reason": "missing_text"})
+            continue
+        try:
+            info = validate_toned_text(
+                text,
+                expected_style=expected_style,
+                min_tbu_coverage=min_tbu_coverage,
+                require_all_tbus=require_all_tbus,
+                label=f"{kind}[{idx}:{rec_id}]",
+            )
+        except ToneConsistencyError as exc:
+            violations.append(
+                {
+                    "index": idx,
+                    "id": rec_id,
+                    "field": field_used,
+                    "reason": str(exc),
+                }
+            )
+            continue
+        styles_seen.add(info["detected_style"])
+        coverages.append(info["tbu_coverage"])
+        total_tbus += info["total_tbu_count"]
+        marked_tbus += info["marked_tbu_count"]
+
+    if violations:
+        preview = "; ".join(v["reason"] for v in violations[:3])
+        raise ToneConsistencyError(
+            f"100%-consistency law FAILED for {kind}: {len(violations)}/{len(records)} records "
+            f"untoned or invalid. First errors: {preview}"
+        )
+
+    if require_consistent_style and len(styles_seen) > 1:
+        raise ToneConsistencyError(
+            f"100%-consistency law FAILED for {kind}: mixed tone notations across records "
+            f"({sorted(styles_seen)}). Normalize entire set to one style ('unicode' or 'ascii')."
+        )
+
+    detected = next(iter(styles_seen)) if len(styles_seen) == 1 else "mixed"
+    return {
+        "ok": True,
+        "kind": kind,
+        "n_records": len(records),
+        "n_toned_records": len(records),
+        "toned_record_fraction": 1.0,
+        "detected_style": detected,
+        "mean_tbu_coverage": float(np.mean(coverages)) if coverages else 1.0,
+        "min_tbu_coverage": float(np.min(coverages)) if coverages else 1.0,
+        "total_tbus": int(total_tbus),
+        "marked_tbus": int(marked_tbus),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 3. Tokenizer Coverage Audit & Auto ASCII-Tag Fallback
+# ---------------------------------------------------------------------------
+def _encode_with_tokenizer(tokenizer: Any, text: str) -> list[int]:
+    if hasattr(tokenizer, "encode"):
+        try:
+            out = tokenizer.encode(text, add_special_tokens=False)
+        except TypeError:
+            out = tokenizer.encode(text)
+        if hasattr(out, "ids"):
+            return [int(x) for x in out.ids]
+        return [int(x) for x in out]
+    if callable(tokenizer):
+        out = tokenizer(text, add_special_tokens=False)
+        if isinstance(out, Mapping) and "input_ids" in out:
+            ids = out["input_ids"]
+            if ids and isinstance(ids[0], list):
+                ids = ids[0]
+            return [int(x) for x in ids]
+        return [int(x) for x in out]
+    raise TypeError(f"Unsupported tokenizer object: {type(tokenizer).__name__}")
+
+
+def _decode_with_tokenizer(tokenizer: Any, ids: Sequence[int]) -> str | None:
+    if hasattr(tokenizer, "decode"):
+        try:
+            return str(tokenizer.decode(list(ids), skip_special_tokens=True))
+        except TypeError:
+            return str(tokenizer.decode(list(ids)))
+    return None
+
+
+def _get_unk_token_id(tokenizer: Any) -> int | None:
+    unk_id = getattr(tokenizer, "unk_token_id", None)
+    if unk_id is not None:
+        return int(unk_id)
+    unk_tok = getattr(tokenizer, "unk_token", None)
+    if unk_tok and hasattr(tokenizer, "convert_tokens_to_ids"):
+        try:
+            val = tokenizer.convert_tokens_to_ids(unk_tok)
+            if val is not None:
+                return int(val)
+        except Exception:
+            pass
+    if hasattr(tokenizer, "token_to_id"):
+        for cand in ("<unk>", "[UNK]", "<|unk|>"):
+            val = tokenizer.token_to_id(cand)
+            if val is not None:
+                return int(val)
+    return None
+
+
+def check_tokenizer_tone_coverage(
+    tokenizer: Any,
+    *,
+    style: str = "unicode",
+    required_graphemes: Sequence[str] | None = None,
+) -> dict[str, Any]:
+    """Audit whether `tokenizer` preserves toned Twi characters with zero `<unk>` drops
+    and zero tone-stripping collisions across minimal pairs."""
+    if style not in SUPPORTED_TONE_STYLES:
+        raise ValueError(f"Unsupported style {style!r}; expected 'unicode' or 'ascii'")
+
+    unk_id = _get_unk_token_id(tokenizer)
+    if required_graphemes is None:
+        if style == "unicode":
+            graphemes = list(REQUIRED_TONED_UNICODE_GRAPHEMES)
+        else:
+            graphemes = [
+                f"{base}:{tone}"
+                for base in ("a", "e", "ɛ", "i", "o", "ɔ", "u", "m", "n")
+                for tone in ("H", "L", "!H")
+            ]
+    else:
+        graphemes = list(required_graphemes)
+
+    unk_dropped: list[str] = []
+    empty_encoded: list[str] = []
+    roundtrip_stripped: list[dict[str, str]] = []
+
+    for g in graphemes:
+        ids = _encode_with_tokenizer(tokenizer, g)
+        if not ids:
+            empty_encoded.append(g)
+            continue
+        if unk_id is not None and unk_id in ids:
+            unk_dropped.append(g)
+            continue
+        dec = _decode_with_tokenizer(tokenizer, ids)
+        if dec is not None:
+            norm_in = unicodedata.normalize("NFC", g)
+            norm_out = unicodedata.normalize("NFC", dec.strip())
+            if norm_out != norm_in:
+                # Check if tone marks specifically vanished during encode->decode
+                in_info = extract_surface_tones(norm_in)
+                out_info = extract_surface_tones(norm_out)
+                if (
+                    in_info["tbu_tones"] != out_info["tbu_tones"]
+                    or (DOWNSTEP_SIGN in norm_in and DOWNSTEP_SIGN not in norm_out)
+                ):
+                    roundtrip_stripped.append({"input": g, "decoded": dec})
+
+    probes = (
+        TOKENIZER_MINIMAL_PAIR_PROBES_UNICODE
+        if style == "unicode"
+        else TOKENIZER_MINIMAL_PAIR_PROBES_ASCII
+    )
+    pair_collisions: list[dict[str, Any]] = []
+    for a, b in probes:
+        ids_a = _encode_with_tokenizer(tokenizer, a)
+        ids_b = _encode_with_tokenizer(tokenizer, b)
+        if ids_a == ids_b:
+            pair_collisions.append({"a": a, "b": b, "ids": ids_a})
+        if unk_id is not None and (unk_id in ids_a or unk_id in ids_b):
+            if a not in unk_dropped and unk_id in ids_a:
+                unk_dropped.append(a)
+            if b not in unk_dropped and unk_id in ids_b:
+                unk_dropped.append(b)
+
+    ok = (
+        len(unk_dropped) == 0
+        and len(empty_encoded) == 0
+        and len(roundtrip_stripped) == 0
+        and len(pair_collisions) == 0
+    )
+    return {
+        "ok": ok,
+        "style": style,
+        "unk_token_id": unk_id,
+        "n_graphemes_checked": len(graphemes),
+        "n_minimal_pairs_checked": len(probes),
+        "unk_dropped": unk_dropped,
+        "empty_encoded": empty_encoded,
+        "roundtrip_stripped": roundtrip_stripped,
+        "minimal_pair_collisions": pair_collisions,
+    }
+
+
+def resolve_tone_notation_mode(
+    tokenizer: Any,
+    *,
+    preferred_style: str = "auto",
+) -> dict[str, Any]:
+    """Select `'unicode'` or `'ascii'` fallback mode guaranteed free of `<unk>` and tone stripping.
+
+    - `preferred_style="auto"`: prefers `'unicode'`; automatically falls back to `'ascii'` if
+      Unicode diacritics hit `<unk>` or tone-stripping collisions; raises
+      `TokenizerToneCoverageError` if neither passes.
+    - `preferred_style="unicode" | "ascii"`: requires that exact style to pass.
+    """
+    if preferred_style not in ("auto", "unicode", "ascii"):
+        raise ValueError(f"Unsupported preferred_style: {preferred_style!r}")
+
+    if preferred_style in ("unicode", "ascii"):
+        rep = check_tokenizer_tone_coverage(tokenizer, style=preferred_style)
+        if not rep["ok"]:
+            raise TokenizerToneCoverageError(
+                f"Tokenizer failed {preferred_style!r} tone coverage check: "
+                f"unk={rep['unk_dropped']}, stripped={rep['roundtrip_stripped']}, "
+                f"collisions={rep['minimal_pair_collisions']}"
+            )
+        return {
+            "selected_style": preferred_style,
+            "used_fallback": False,
+            "checks": {preferred_style: rep},
+        }
+
+    uni = check_tokenizer_tone_coverage(tokenizer, style="unicode")
+    if uni["ok"]:
+        return {
+            "selected_style": "unicode",
+            "used_fallback": False,
+            "checks": {"unicode": uni},
+        }
+
+    asc = check_tokenizer_tone_coverage(tokenizer, style="ascii")
+    if asc["ok"]:
+        return {
+            "selected_style": "ascii",
+            "used_fallback": True,
+            "fallback_reason": (
+                f"unicode failed (unk={len(uni['unk_dropped'])}, "
+                f"stripped={len(uni['roundtrip_stripped'])}, "
+                f"collisions={len(uni['minimal_pair_collisions'])})"
+            ),
+            "checks": {"unicode": uni, "ascii": asc},
+        }
+
+    raise TokenizerToneCoverageError(
+        "Tokenizer failed BOTH unicode and ascii tone coverage checks: "
+        f"unicode={uni}; ascii={asc}"
+    )
+
+
+def load_hf_tokenizer(model_or_path: str | Path, *, subfolder: str | None = None) -> Any:
+    """Lazy-load a HuggingFace tokenizer for coverage auditing."""
+    from transformers import AutoTokenizer
+
+    kw: dict[str, Any] = {"trust_remote_code": True}
+    if subfolder:
+        kw["subfolder"] = str(subfolder)
+    return AutoTokenizer.from_pretrained(str(model_or_path), **kw)
+
+
+# ---------------------------------------------------------------------------
+# 4. Audio Utilities: Active-RMS Loudness Matching (-16 / -20 dBFS),
+#    Wave 1 Float32 Silence Trimmer, & Py3.13 Patch Installer
+# ---------------------------------------------------------------------------
+def active_rms_dbfs(wav: np.ndarray, sr: int, *, top_db: float = 25.0) -> float:
+    """Compute active (non-pause) RMS loudness in dBFS (10 ms frame grid)."""
+    y = np.asarray(wav, dtype=np.float64).reshape(-1)
+    if len(y) == 0:
+        return -120.0
+    frame_len = max(1, int(round(sr * 0.025)))
+    hop = max(1, int(round(sr * 0.010)))
+    if len(y) < frame_len:
+        rms = float(np.sqrt(np.mean(y * y)))
+        return float(20.0 * math.log10(max(rms, 1e-12)))
+    n_frames = 1 + (len(y) - frame_len) // hop
+    sq = np.empty(n_frames, dtype=np.float64)
+    for idx in range(n_frames):
+        seg = y[idx * hop : idx * hop + frame_len]
+        sq[idx] = float(np.mean(seg * seg))
+    rms_frames = np.sqrt(np.maximum(sq, 1e-24))
+    db_frames = 20.0 * np.log10(np.maximum(rms_frames, 1e-12))
+    peak_db = float(np.max(db_frames))
+    active = db_frames >= (peak_db - float(top_db))
+    if np.any(active):
+        act_rms = float(np.sqrt(np.mean(sq[active])))
+    else:
+        act_rms = float(np.sqrt(np.mean(y * y)))
+    return float(20.0 * math.log10(max(act_rms, 1e-12)))
+
+
+def match_loudness_dbfs(
+    wav: np.ndarray,
+    sr: int,
+    *,
+    target_rms_dbfs: float = VOXCPM2_TARGET_DBFS,
+    peak_ceiling: float = 0.98,
+) -> tuple[np.ndarray, dict[str, float]]:
+    """Scale mono float32 waveform so active RMS matches `target_rms_dbfs` without clipping."""
+    y = np.asarray(wav, dtype=np.float32)
+    if y.ndim > 1:
+        y = y.mean(axis=1) if y.shape[0] >= y.shape[1] else y.mean(axis=0)
+    y = np.ascontiguousarray(y.reshape(-1), dtype=np.float32)
+    before_db = active_rms_dbfs(y, sr)
+    if len(y) == 0 or before_db <= -100.0:
+        return y.copy(), {
+            "before_dbfs": before_db,
+            "after_dbfs": before_db,
+            "gain_db": 0.0,
+            "clipped_limited": False,
+        }
+    gain_db = float(target_rms_dbfs) - before_db
+    gain_lin = 10.0 ** (gain_db / 20.0)
+    scaled = y * np.float32(gain_lin)
+    peak = float(np.max(np.abs(scaled)))
+    clipped_limited = False
+    if peak > float(peak_ceiling) and peak > 0.0:
+        scaled = scaled * np.float32(float(peak_ceiling) / peak)
+        clipped_limited = True
+    after_db = active_rms_dbfs(scaled, sr)
+    return np.ascontiguousarray(scaled, dtype=np.float32), {
+        "before_dbfs": round(before_db, 3),
+        "after_dbfs": round(after_db, 3),
+        "target_dbfs": float(target_rms_dbfs),
+        "gain_db": round(after_db - before_db, 3),
+        "clipped_limited": clipped_limited,
+    }
+
+
+def write_loudness_matched_wav(
+    src_wav: Path | str,
+    dst_wav: Path | str,
+    *,
+    target_rms_dbfs: float = VOXCPM2_TARGET_DBFS,
+    target_sr: int | None = None,
+) -> dict[str, Any]:
+    """Read `src_wav`, optionally resample to `target_sr`, match active RMS to `target_rms_dbfs`,
+    and write atomically to `dst_wav`."""
+    data, sr = sf.read(str(src_wav), dtype="float32")
+    y = np.asarray(data, dtype=np.float32)
+    if y.ndim > 1:
+        y = y.mean(axis=1)
+    if target_sr is not None and int(target_sr) != int(sr):
+        y = _resample_linear_or_scipy(y, int(sr), int(target_sr))
+        sr = int(target_sr)
+    matched, info = match_loudness_dbfs(y, int(sr), target_rms_dbfs=target_rms_dbfs)
+    dst_p = Path(dst_wav)
+    dst_p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dst_p.with_name(f"{dst_p.stem}.tmp.{os.getpid()}{dst_p.suffix}")
+    sf.write(str(tmp), matched, int(sr), subtype="PCM_16")
+    os.replace(tmp, dst_p)
+    return {
+        **info,
+        "src_wav": str(src_wav),
+        "dst_wav": str(dst_p),
+        "sr": int(sr),
+        "duration_s": round(len(matched) / float(sr), 4) if sr > 0 else 0.0,
+    }
+
+
+def _resample_linear_or_scipy(y: np.ndarray, orig_sr: int, target_sr: int) -> np.ndarray:
+    if orig_sr == target_sr or len(y) == 0:
+        return np.asarray(y, dtype=np.float32)
+    try:
+        from scipy.signal import resample_poly
+
+        g = math.gcd(int(orig_sr), int(target_sr))
+        up = int(target_sr) // g
+        down = int(orig_sr) // g
+        return np.asarray(resample_poly(y.astype(np.float64), up, down), dtype=np.float32)
+    except Exception:
+        n_out = max(1, int(round(len(y) * float(target_sr) / float(orig_sr))))
+        x_old = np.linspace(0.0, 1.0, len(y), endpoint=False)
+        x_new = np.linspace(0.0, 1.0, n_out, endpoint=False)
+        return np.interp(x_new, x_old, y).astype(np.float32)
+
+
+def trim_generated_audio_f32(
+    wav: np.ndarray,
+    sr: int,
+    *,
+    edge_thresh_db: float = -40.0,
+    lead_pad_ms: float = 40.0,
+    trail_pad_ms: float = 60.0,
+    max_internal_pause_ms: float = 280.0,
+    target_internal_pause_ms: float = 200.0,
+    frame_ms: float = 10.0,
+) -> np.ndarray:
+    """Wave 1 pure-float32 RMS-frame silence trimmer & internal pause compressor."""
+    if _OV_EVAL is not None and hasattr(_OV_EVAL, "trim_generated_audio_f32"):
+        return _OV_EVAL.trim_generated_audio_f32(
+            wav,
+            sr,
+            edge_thresh_db=edge_thresh_db,
+            lead_pad_ms=lead_pad_ms,
+            trail_pad_ms=trail_pad_ms,
+            max_internal_pause_ms=max_internal_pause_ms,
+            target_internal_pause_ms=target_internal_pause_ms,
+            frame_ms=frame_ms,
+        )
+
+    y = np.asarray(wav, dtype=np.float32)
+    if y.ndim > 1:
+        y = y.mean(axis=1) if y.shape[0] >= y.shape[1] else y.mean(axis=0)
+    y = np.ascontiguousarray(y.reshape(-1), dtype=np.float32)
+    n_samples = len(y)
+    if n_samples == 0 or int(sr) <= 0:
+        return y.copy()
+    if not np.isfinite(y).all():
+        y = np.nan_to_num(y, nan=0.0, posinf=0.0, neginf=0.0).astype(np.float32)
+
+    sr_f = float(sr)
+    frame_len = max(1, int(round(sr_f * float(frame_ms) / 1000.0)))
+    n_full = n_samples // frame_len
+    rem = n_samples - n_full * frame_len
+    n_frames = n_full + (1 if rem > 0 else 0)
+
+    frame_rms = np.empty(n_frames, dtype=np.float64)
+    if n_full > 0:
+        blocks = y[: n_full * frame_len].reshape(n_full, frame_len).astype(np.float64)
+        frame_rms[:n_full] = np.sqrt(np.mean(blocks * blocks, axis=1))
+    if rem > 0:
+        tail = y[n_full * frame_len :].astype(np.float64)
+        frame_rms[n_full] = float(np.sqrt(np.mean(tail * tail)))
+
+    frame_db = 20.0 * np.log10(np.maximum(frame_rms, 1e-12))
+    active = frame_db >= float(edge_thresh_db)
+    active_idx = np.flatnonzero(active)
+    if len(active_idx) == 0:
+        return y.copy()
+
+    first_frame = int(active_idx[0])
+    last_frame = int(active_idx[-1])
+    speech_start = first_frame * frame_len
+    speech_end = min(n_samples, (last_frame + 1) * frame_len)
+    lead_pad = max(0, int(round(sr_f * float(lead_pad_ms) / 1000.0)))
+    trail_pad = max(0, int(round(sr_f * float(trail_pad_ms) / 1000.0)))
+    trim_start = max(0, speech_start - lead_pad)
+    trim_end = min(n_samples, speech_end + trail_pad)
+
+    max_pause_samps = max(0, int(round(sr_f * float(max_internal_pause_ms) / 1000.0)))
+    target_pause_samps = max(0, int(round(sr_f * float(target_internal_pause_ms) / 1000.0)))
+    default_xfade = max(0, int(round(sr_f * 0.010)))
+
+    pieces: list[np.ndarray] = []
+    if speech_start > trim_start:
+        pieces.append(y[trim_start:speech_start])
+
+    inner_active = active[first_frame : last_frame + 1]
+    n_inner = len(inner_active)
+    idx = 0
+    while idx < n_inner:
+        is_act = bool(inner_active[idx])
+        j = idx + 1
+        while j < n_inner and bool(inner_active[j]) == is_act:
+            j += 1
+        seg_start = (first_frame + idx) * frame_len
+        seg_end = min(speech_end, (first_frame + j) * frame_len)
+        seg = y[seg_start:seg_end]
+        if is_act or len(seg) <= max_pause_samps or target_pause_samps >= len(seg):
+            pieces.append(seg)
+        elif target_pause_samps > 0:
+            L = len(seg)
+            tgt = target_pause_samps
+            half_a = tgt // 2
+            half_b = tgt - half_a
+            xfade = min(default_xfade, half_a, half_b, L - tgt)
+            if xfade >= 2:
+                x1 = xfade // 2
+                x2 = xfade - x1
+                a = seg[: half_a + x1]
+                b = seg[L - (half_b + x2) :]
+                phase = np.linspace(0.0, np.pi, xfade, dtype=np.float32)
+                mid = a[-xfade:] * (0.5 * (1.0 + np.cos(phase))) + b[:xfade] * (0.5 * (1.0 - np.cos(phase)))
+                pieces.append(np.concatenate([a[:-xfade], mid, b[xfade:]]))
+            else:
+                pieces.append(np.concatenate([seg[:half_a], seg[L - half_b :]]))
+        idx = j
+
+    if trim_end > speech_end:
+        pieces.append(y[speech_end:trim_end])
+
+    out = np.concatenate(pieces).astype(np.float32) if pieces else y[trim_start:trim_end].copy()
+    fade_n = min(int(round(sr_f * 0.010)), len(out) // 2)
+    if fade_n >= 2:
+        ramp = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, fade_n, dtype=np.float32)))
+        out[:fade_n] *= ramp
+        out[-fade_n:] *= ramp[::-1]
+    return np.ascontiguousarray(out, dtype=np.float32)
+
+
+def install_py313_patch(
+    venv_python: Path | str | None = None,
+    *,
+    site_packages_dir: Path | str | None = None,
+) -> dict[str, Any]:
+    """Idempotently install the Py3.13 `torchaudio.load -> soundfile` `.pth` + `sitecustomize.py` hook."""
+    if _OV_TRAIN is not None and hasattr(_OV_TRAIN, "install_py313_patch"):
+        return _OV_TRAIN.install_py313_patch(
+            venv_python=venv_python,
+            site_packages_dir=site_packages_dir,
+        )
+
+    if site_packages_dir is not None:
+        sp = Path(site_packages_dir).resolve()
+        sp.mkdir(parents=True, exist_ok=True)
+    elif venv_python is not None:
+        code = (
+            "import site, sysconfig; "
+            "p = sysconfig.get_paths().get('purelib') or (site.getsitepackages()[0] if site.getsitepackages() else ''); "
+            "print(p)"
+        )
+        proc = subprocess.run([str(venv_python), "-c", code], capture_output=True, text=True, check=True)
+        sp = Path(proc.stdout.strip().splitlines()[-1].strip()).resolve()
+    else:
+        raise ValueError("Either venv_python or site_packages_dir must be provided")
+
+    sc_path = sp / "sitecustomize.py"
+    mod_path = sp / f"{PY313_PATCH_MODULE_NAME}.py"
+    pth_path = sp / f"{PY313_PATCH_MODULE_NAME}.pth"
+
+    existing = sc_path.read_text(encoding="utf-8") if sc_path.is_file() else ""
+    had_any = (
+        (PY313_PATCH_MARKER_START in existing and PY313_PATCH_MARKER_END in existing)
+        or mod_path.is_file()
+        or pth_path.is_file()
+    )
+    changed = False
+
+    if PY313_PATCH_MARKER_START in existing and PY313_PATCH_MARKER_END in existing:
+        pattern = re.compile(
+            re.escape(PY313_PATCH_MARKER_START) + r".*?" + re.escape(PY313_PATCH_MARKER_END) + r"\n?",
+            flags=re.DOTALL,
+        )
+        new_sc = pattern.sub(PY313_SITECUSTOMIZE_BLOCK, existing, count=1)
+        if new_sc != existing:
+            write_text_atomic(sc_path, new_sc)
+            changed = True
+    elif existing:
+        sep = "\n\n" if not existing.endswith("\n") else ("\n" if not existing.endswith("\n\n") else "")
+        write_text_atomic(sc_path, existing + sep + PY313_SITECUSTOMIZE_BLOCK)
+        changed = True
+    else:
+        write_text_atomic(sc_path, PY313_SITECUSTOMIZE_BLOCK)
+        changed = True
+
+    if (not mod_path.is_file()) or (mod_path.read_text(encoding="utf-8") != PY313_SITECUSTOMIZE_BLOCK):
+        write_text_atomic(mod_path, PY313_SITECUSTOMIZE_BLOCK)
+        changed = True
+
+    if (not pth_path.is_file()) or (pth_path.read_text(encoding="utf-8") != PY313_PATCH_PTH_LINE):
+        write_text_atomic(pth_path, PY313_PATCH_PTH_LINE)
+        changed = True
+
+    status = "already_installed" if not changed else ("updated" if had_any else "installed")
+    return {
+        "status": status,
+        "venv_python": str(venv_python) if venv_python is not None else None,
+        "site_packages": str(sp),
+        "sitecustomize_path": str(sc_path),
+        "module_path": str(mod_path),
+        "pth_path": str(pth_path),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 5. Backbone Config Builders & 100%-Toned Manifest Prep (OmniVoice & VoxCPM2)
+# ---------------------------------------------------------------------------
+def build_omnivoice_train_config(
+    *,
+    init_from_checkpoint: str | Path,
+    mode: str = "lora",
+    tone_style: str = "unicode",
+    steps: int | None = None,
+    learning_rate: float | None = None,
+    eval_steps: int | None = None,
+    save_steps: int | None = None,
+    batch_tokens: int | None = None,
+    grad_accum: int | None = None,
+    lora_r: int | None = None,
+    lora_alpha: int | None = None,
+    lora_dropout: float | None = None,
+    seed: int = 42,
+    resume_from_checkpoint: str | Path | None = None,
+) -> dict[str, Any]:
+    """Build Wave 2 Step 2.3 OmniVoice training config carrying forward all Wave 1 fixes."""
+    mode_norm = str(mode).strip().lower()
+    if mode_norm not in OMNIVOICE_MODE_DEFAULTS:
+        raise ValueError(f"Unsupported OmniVoice mode {mode!r}; expected {SUPPORTED_MODES}")
+    if tone_style not in SUPPORTED_TONE_STYLES:
+        raise ValueError(f"Unsupported tone_style {tone_style!r}")
+
+    cfg = dict(OMNIVOICE_COMMON_TRAIN_CONFIG)
+    cfg.update(OMNIVOICE_MODE_DEFAULTS[mode_norm])
+    cfg["init_from_checkpoint"] = str(init_from_checkpoint)
+    cfg["seed"] = int(seed)
+    cfg["resume_from_checkpoint"] = str(resume_from_checkpoint) if resume_from_checkpoint else None
+
+    if steps is not None:
+        cfg["steps"] = int(steps)
+    if learning_rate is not None:
+        cfg["learning_rate"] = float(learning_rate)
+    if eval_steps is not None:
+        cfg["eval_steps"] = int(eval_steps)
+    if save_steps is not None:
+        cfg["save_steps"] = int(save_steps)
+    if batch_tokens is not None:
+        cfg["batch_tokens"] = int(batch_tokens)
+    if grad_accum is not None:
+        cfg["gradient_accumulation_steps"] = int(grad_accum)
+    if mode_norm == "lora":
+        if lora_r is not None:
+            cfg["lora_r"] = int(lora_r)
+        if lora_alpha is not None:
+            cfg["lora_alpha"] = int(lora_alpha)
+        if lora_dropout is not None:
+            cfg["lora_dropout"] = float(lora_dropout)
+
+    # Wave 2 Step 2.3 metadata & invariants
+    cfg["wave2_metadata"] = {
+        "backbone": "omnivoice",
+        "mode": mode_norm,
+        "language_id": OMNIVOICE_LANG_ID,
+        "tone_style": tone_style,
+        "require_100pct_toned": True,
+        "use_g2p": False,
+        "primary_eval_ref": OMNIVOICE_PRIMARY_REF,
+        "eval_ref_target_dbfs": OMNIVOICE_REF_TARGET_DBFS,
+        "eval_denoise": False,
+        "eval_clean_trim": True,
+    }
+    assert cfg["mixed_precision"] == "bf16"
+    assert cfg["attn_implementation"] == "sdpa"
+    return cfg
+
+
+def build_voxcpm2_train_config(
+    *,
+    pretrained_path: str | Path,
+    train_manifest: str | Path,
+    save_path: str | Path,
+    val_manifest: str | Path | None = None,
+    tensorboard: str | Path | None = None,
+    mode: str = "lora",
+    hf_model_id: str = VOXCPM2_GHANA_REPO,
+    tone_style: str = "unicode",
+    max_steps: int | None = None,
+    learning_rate: float | None = None,
+    batch_size: int | None = None,
+    grad_accum_steps: int | None = None,
+    sample_rate: int = VOXCPM2_SR,
+    lora_r: int = VOXCPM2_LORA_R,
+    lora_alpha: int | None = None,
+    lora_dropout: float = 0.05,
+    lora_enable_proj: bool = True,
+    target_rms_dbfs: float = VOXCPM2_TARGET_DBFS,
+    use_g2p: bool = False,
+    g2p_backend: str | None = None,
+) -> dict[str, Any]:
+    """Build validated VoxCPM2 (`VoxCPM2-Ghana` / `openbmb/VoxCPM2`) Step 2.3 training config.
+
+    Enforces:
+      - NO tone-stripping `africa-g2p` / `ghana-g2p` (`use_g2p=False`, `normalize=False`).
+      - `-16.0 dBFS` matched loudness contract.
+      - `r=64, enable_proj=True` LoRA defaults (or Full SFT omitting `lora`).
+      - Upstream `num_iters == max_steps`, `max_grad_norm: 1.0`, `lambdas: {loss/diff, loss/stop}`.
+    """
+    assert_no_tone_stripping_g2p(use_g2p=use_g2p, g2p_backend=g2p_backend)
+    mode_norm = str(mode).strip().lower()
+    if mode_norm not in VOXCPM2_MODE_DEFAULTS:
+        raise ValueError(f"Unsupported VoxCPM2 mode {mode!r}; expected {SUPPORTED_MODES}")
+    if tone_style not in SUPPORTED_TONE_STYLES:
+        raise ValueError(f"Unsupported tone_style {tone_style!r}")
+
+    defaults = VOXCPM2_MODE_DEFAULTS[mode_norm]
+    steps_val = int(max_steps if max_steps is not None else defaults["max_steps"])
+    if steps_val <= 0:
+        raise ValueError(f"max_steps must be > 0, got {steps_val}")
+
+    tb_path = Path(tensorboard) if tensorboard else (Path(save_path) / "tensorboard")
+    val_str = str(Path(val_manifest).resolve()) if (val_manifest and str(val_manifest).strip()) else ""
+
+    cfg: dict[str, Any] = {
+        "pretrained_path": (
+            str(Path(pretrained_path).resolve())
+            if Path(pretrained_path).exists()
+            else str(pretrained_path)
+        ),
+        "train_manifest": str(Path(train_manifest).resolve()),
+        "val_manifest": val_str,
+        "sample_rate": int(sample_rate),
+        "out_sample_rate": int(sample_rate),
+        "batch_size": int(batch_size if batch_size is not None else defaults["batch_size"]),
+        "grad_accum_steps": int(
+            grad_accum_steps if grad_accum_steps is not None else defaults["grad_accum_steps"]
+        ),
+        "num_workers": int(defaults["num_workers"]),
+        "preprocessing_num_workers": int(defaults["preprocessing_num_workers"]),
+        "num_iters": steps_val,
+        "max_steps": steps_val,
+        "learning_rate": float(learning_rate if learning_rate is not None else defaults["learning_rate"]),
+        "weight_decay": float(defaults["weight_decay"]),
+        "warmup_steps": int(defaults["warmup_steps"]),
+        "max_grad_norm": float(defaults["max_grad_norm"]),
+        "max_batch_tokens": int(defaults["max_batch_tokens"]),
+        "log_interval": int(defaults["log_interval"]),
+        "valid_interval": int(defaults["valid_interval"]),
+        "save_interval": int(defaults["save_interval"]),
+        "save_path": str(Path(save_path).resolve()),
+        "tensorboard": str(tb_path.resolve()),
+        "lambdas": {"loss/diff": 1.0, "loss/stop": 1.0},
+        "normalize": False,
+        "use_g2p": False,
+        "target_rms_dbfs": float(target_rms_dbfs),
+        "tone_style": tone_style,
+        "require_100pct_toned": True,
+    }
+
+    if mode_norm == "lora":
+        alpha_val = int(lora_alpha if lora_alpha is not None else (2 * int(lora_r)))
+        cfg["lora"] = {
+            "enable_lm": True,
+            "enable_dit": True,
+            "enable_proj": bool(lora_enable_proj),
+            "r": int(lora_r),
+            "alpha": alpha_val,
+            "dropout": float(lora_dropout),
+        }
+        cfg["hf_model_id"] = str(hf_model_id)
+        cfg["distribute"] = True
+
+    assert cfg["num_iters"] == cfg["max_steps"]
+    assert cfg["use_g2p"] is False
+    assert cfg["normalize"] is False
+    return cfg
+
+
+def prepare_toned_training_manifests(
+    *,
+    train_jsonl: Path | str,
+    out_dir: Path | str,
+    backbone: str,
+    val_jsonl: Path | str | None = None,
+    target_tone_style: str = "unicode",
+    min_tbu_coverage: float = 0.85,
+    require_all_tbus: bool = False,
+    excluded_ids: Sequence[str] = DEFAULT_EXCLUDED_SPEAKER_UTT_IDS,
+    val_fraction: float = 0.05,
+    seed: int = 42,
+    normalize_audio_loudness: bool = False,
+    target_sr: int | None = None,
+    target_rms_dbfs: float | None = None,
+    use_g2p: bool = False,
+    g2p_backend: str | None = None,
+) -> dict[str, Any]:
+    """Consume Step 2.1's 100%-toned JSONL, enforce 100%-consistency law, exclude held-out
+    reference utterances (`twi_898`, `twi_50`, `twi_968`), normalize notation/loudness, and
+    export backbone-native `train.jsonl` + `val.jsonl` (+ `prep_manifest_stats.json`)."""
+    if backbone not in SUPPORTED_BACKBONES:
+        raise ValueError(f"Unsupported backbone {backbone!r}; expected {SUPPORTED_BACKBONES}")
+    if target_tone_style not in SUPPORTED_TONE_STYLES:
+        raise ValueError(f"Unsupported target_tone_style {target_tone_style!r}")
+
+    assert_no_tone_stripping_g2p(use_g2p=use_g2p, g2p_backend=g2p_backend)
+
+    out_root = Path(out_dir).resolve()
+    out_root.mkdir(parents=True, exist_ok=True)
+    excl_set = {str(x).strip() for x in excluded_ids if str(x).strip()}
+
+    raw_train = load_jsonl(train_jsonl)
+    raw_val = load_jsonl(val_jsonl) if val_jsonl else []
+
+    # Validate 100% tone consistency BEFORE any filtering or export
+    train_val_report = validate_toned_records(
+        raw_train,
+        kind="step21_train_jsonl",
+        expected_style="auto",
+        min_tbu_coverage=min_tbu_coverage,
+        require_all_tbus=require_all_tbus,
+    )
+    val_val_report = (
+        validate_toned_records(
+            raw_val,
+            kind="step21_val_jsonl",
+            expected_style="auto",
+            min_tbu_coverage=min_tbu_coverage,
+            require_all_tbus=require_all_tbus,
+        )
+        if raw_val
+        else None
+    )
+
+    eff_sr = int(target_sr) if target_sr is not None else (OMNIVOICE_SR if backbone == "omnivoice" else VOXCPM2_SR)
+    eff_dbfs = (
+        float(target_rms_dbfs)
+        if target_rms_dbfs is not None
+        else (VOXCPM2_TARGET_DBFS if backbone == "voxcpm2" else OMNIVOICE_REF_TARGET_DBFS)
+    )
+    audio_norm_dir = out_root / f"audio_norm_{eff_sr}hz"
+
+    def _transform_records(rows: list[dict[str, Any]], split_name: str) -> tuple[list[dict[str, Any]], int]:
+        exported: list[dict[str, Any]] = []
+        skipped_excl = 0
+        for idx, rec in enumerate(rows):
+            rec_id = str(rec.get("id") or rec.get("utt_id") or f"{split_name}_{idx:06d}")
+            orig_id = str(rec.get("orig_id") or "")
+            if rec_id in excl_set or orig_id in excl_set or any(rec_id.startswith(f"{e}_") for e in excl_set):
+                skipped_excl += 1
+                continue
+
+            audio_path = _extract_record_audio_path(rec)
+            if not audio_path:
+                raise ValueError(f"{split_name}[{idx}:{rec_id}] missing audio path (expected one of {AUDIO_PATH_KEYS})")
+
+            raw_toned, _ = _extract_record_toned_text(rec, preferred_style=target_tone_style)
+            parsed = extract_surface_tones(raw_toned)
+            if parsed["detected_style"] != target_tone_style:
+                toned_out = convert_tone_notation(raw_toned, target_tone_style)
+            else:
+                toned_out = raw_toned
+
+            # Re-verify converted text maintains 100%-consistency
+            validate_toned_text(
+                toned_out,
+                expected_style=target_tone_style,
+                min_tbu_coverage=min_tbu_coverage,
+                require_all_tbus=require_all_tbus,
+                label=f"{split_name}_out[{rec_id}]",
+            )
+
+            out_audio = audio_path
+            duration = rec.get("duration")
+            if normalize_audio_loudness:
+                src_p = Path(audio_path)
+                if not src_p.is_file():
+                    raise FileNotFoundError(f"Audio file missing during loudness prep: {src_p}")
+                dst_p = audio_norm_dir / f"{rec_id}.wav"
+                norm_info = write_loudness_matched_wav(
+                    src_p,
+                    dst_p,
+                    target_rms_dbfs=eff_dbfs,
+                    target_sr=eff_sr,
+                )
+                out_audio = str(dst_p)
+                duration = norm_info["duration_s"]
+
+            if backbone == "omnivoice":
+                item: dict[str, Any] = {
+                    "id": rec_id,
+                    "audio_path": out_audio,
+                    "text": toned_out,
+                    "language_id": str(rec.get("language_id") or OMNIVOICE_LANG_ID),
+                    "tone_style": target_tone_style,
+                }
+            else:  # voxcpm2
+                item = {
+                    "id": rec_id,
+                    "audio": out_audio,
+                    "text": toned_out,
+                    "tone_style": target_tone_style,
+                }
+            if duration is not None:
+                item["duration"] = float(duration)
+            if rec.get("speaker") is not None:
+                item["speaker"] = str(rec["speaker"])
+            elif rec.get("speaker_id") is not None:
+                item["speaker"] = str(rec["speaker_id"])
+            if rec.get("orig_id") is not None:
+                item["orig_id"] = str(rec["orig_id"])
+            exported.append(item)
+        return exported, skipped_excl
+
+    train_out, excl_train = _transform_records(raw_train, "train")
+    val_out, excl_val = _transform_records(raw_val, "val")
+
+    # Deterministic speaker/orig_id-grouped split if no explicit val_jsonl was provided
+    if not val_out and len(train_out) >= 2 and val_fraction > 0:
+        rng = random.Random(int(seed))
+        groups: dict[str, list[dict[str, Any]]] = {}
+        for row in train_out:
+            gkey = str(row.get("orig_id") or row["id"])
+            groups.setdefault(gkey, []).append(row)
+        group_keys = sorted(groups.keys())
+        rng.shuffle(group_keys)
+        n_val_groups = max(1, int(round(len(group_keys) * float(val_fraction))))
+        if n_val_groups >= len(group_keys):
+            n_val_groups = max(1, len(group_keys) - 1)
+        val_keys = set(group_keys[:n_val_groups])
+        new_train: list[dict[str, Any]] = []
+        new_val: list[dict[str, Any]] = []
+        for gkey in sorted(groups.keys()):
+            if gkey in val_keys:
+                new_val.extend(groups[gkey])
+            else:
+                new_train.extend(groups[gkey])
+        train_out, val_out = new_train, new_val
+
+    train_out_path = out_root / f"{backbone}_train_toned.jsonl"
+    val_out_path = out_root / f"{backbone}_val_toned.jsonl"
+    write_jsonl_atomic(train_out_path, train_out)
+    write_jsonl_atomic(val_out_path, val_out)
+
+    # Final post-export 100%-consistency verification
+    validate_toned_records(
+        train_out,
+        kind=f"{backbone}_train_exported",
+        expected_style=target_tone_style,
+        min_tbu_coverage=min_tbu_coverage,
+        require_all_tbus=require_all_tbus,
+    )
+    if val_out:
+        validate_toned_records(
+            val_out,
+            kind=f"{backbone}_val_exported",
+            expected_style=target_tone_style,
+            min_tbu_coverage=min_tbu_coverage,
+            require_all_tbus=require_all_tbus,
+        )
+
+    summary = {
+        "backbone": backbone,
+        "target_tone_style": target_tone_style,
+        "target_sr": eff_sr,
+        "target_rms_dbfs": eff_dbfs,
+        "normalize_audio_loudness": bool(normalize_audio_loudness),
+        "train_jsonl": str(train_out_path),
+        "val_jsonl": str(val_out_path),
+        "n_train": len(train_out),
+        "n_val": len(val_out),
+        "n_excluded_holdout": int(excl_train + excl_val),
+        "excluded_ids": sorted(excl_set),
+        "input_validation": {
+            "train": train_val_report,
+            "val": val_val_report,
+        },
+        "created_utc": _utc_now(),
+    }
+    write_json_atomic(out_root / "prep_manifest_stats.json", summary)
+    return summary
+
+
+# ---------------------------------------------------------------------------
+# 6. Counterfactual Tone-Swap Generator (Kill-Gate 2.3)
+# ---------------------------------------------------------------------------
+def parse_tone_pattern(pattern: str) -> list[str]:
+    """Parse dot-delimited Akan tone pattern like `'H.H'`, `'L.L.H'`, `'H.H.!H'`."""
+    tokens = [tok.strip() for tok in str(pattern or "").split(".") if tok.strip()]
+    out: list[str] = []
+    for tok in tokens:
+        up = tok.upper()
+        if up not in VALID_TONE_LABELS:
+            raise ValueError(f"Unsupported tone token {tok!r} in pattern {pattern!r}")
+        out.append(up)
+    return out
+
+
+def flip_akan_tone(tone: str) -> tuple[str, int]:
+    """Flip an Akan surface tone (`H <-> L`, `!H -> L`), returning `(flipped_tone, flip_dir)`.
+
+    `flip_dir` is `+1` when pitch is commanded to RISE (`L -> H`) and `-1` when pitch is
+    commanded to FALL (`H -> L` or `!H -> L`).
+    """
+    t = str(tone).strip().upper()
+    if t == "L":
+        return "H", +1
+    if t in ("H", "!H"):
+        return "L", -1
+    raise ValueError(f"Cannot flip unsupported tone {tone!r}")
+
+
+def _locate_target_span(base_text: str, target_word: str) -> tuple[int, int]:
+    """Locate `target_word` (single or multi-word) inside untoned `base_text` on word boundaries."""
+    target_clean = strip_surface_tones(str(target_word).strip())
+    if not target_clean:
+        raise ValueError("Empty target_word")
+    # Word-boundary regex tolerant of Akan extended Latin characters (ɛ/ɔ)
+    escaped = re.escape(target_clean)
+    pat = re.compile(
+        rf"(?<![A-Za-zƐɛƆɔ]){escaped}(?![A-Za-zƐɛƆɔ])",
+        flags=re.IGNORECASE,
+    )
+    m = pat.search(base_text)
+    if m is not None:
+        return int(m.start()), int(m.end())
+    # Case-insensitive substring fallback
+    idx = base_text.lower().find(target_clean.lower())
+    if idx >= 0:
+        return idx, idx + len(target_clean)
+    raise ValueError(f"target_word {target_clean!r} not found in sentence {base_text!r}")
+
+
+def build_counterfactual_pair(
+    item: Mapping[str, Any],
+    *,
+    toned_sentence: str | None = None,
+    style: str = "unicode",
+    require_full_sentence_tones: bool = True,
+    min_tbu_coverage: float = 0.85,
+) -> dict[str, Any]:
+    """Build one `(original_toned, counterfactual_toned)` pair for Kill-Gate 2.3.
+
+    - Enforces 100%-consistency law on the original sentence (carrier + target).
+    - Keeps every carrier TBU 100% identical between `original_text` and `counterfactual_text`.
+    - Flips `H <-> L` (`!H -> L`) strictly on the TBUs inside `target_word`, aligning with
+      `expected_tone_pattern` when present.
+    - Returns exact target character/TBU spans and per-TBU `flip_dirs` (`+1` for `L->H`, `-1`
+      for `H->L`) for localized signed `ΔF0` scoring.
+    """
+    if style not in SUPPORTED_TONE_STYLES:
+        raise ValueError(f"Unsupported tone style {style!r}")
+
+    item_id = str(item.get("id") or "mp_unknown")
+    target_word = str(item.get("target_word") or "").strip()
+    if not target_word:
+        raise ValueError(f"minimal pair item {item_id!r} missing target_word")
+
+    src_toned = toned_sentence
+    if not src_toned:
+        pref_keys = (
+            ("toned_ascii", "toned_text", "toned_unicode", "text_toned", "diacritized_text", "twi_text_toned")
+            if style == "ascii"
+            else ("toned_unicode", "toned_text", "toned_ascii", "text_toned", "diacritized_text", "twi_text_toned")
+        )
+        for key in pref_keys:
+            val = item.get(key)
+            if val is not None and str(val).strip():
+                src_toned = str(val).strip()
+                break
+    if not src_toned:
+        cand = str(item.get("twi_text") or item.get("text") or "").strip()
+        if require_full_sentence_tones:
+            # Will fail fast via validate_toned_text if untoned!
+            src_toned = cand
+        else:
+            src_toned = cand
+
+    parsed = validate_toned_text(
+        src_toned,
+        expected_style="auto",
+        min_tbu_coverage=min_tbu_coverage,
+        require_all_tbus=False,
+        label=f"minimal_pair[{item_id}]",
+    )
+
+    base_text = parsed["base_text"]
+    tbu_positions = parsed["tbu_positions"]
+    orig_tbu_tones = list(parsed["tbu_tones"])
+
+    span_start, span_end = _locate_target_span(base_text, target_word)
+    target_tbu_indices = [
+        idx for idx, pos in enumerate(tbu_positions) if span_start <= pos < span_end
+    ]
+    if not target_tbu_indices:
+        raise ValueError(
+            f"target_word {target_word!r} in {item_id!r} has 0 Akan TBUs inside span "
+            f"[{span_start}:{span_end}] ({base_text[span_start:span_end]!r})"
+        )
+
+    # Use explicit expected_tone_pattern when length matches all target TBUs (e.g. ɔnkɔ = L.L.H)
+    # or all target vowels (e.g. pam = L, Kofi dan = H.H.!H); else use existing diacritized tones.
+    expected_pat_str = str(item.get("expected_tone_pattern") or "").strip()
+    expected_pat = parse_tone_pattern(expected_pat_str) if expected_pat_str else []
+    target_vowel_indices = [
+        idx for idx in target_tbu_indices if base_text[tbu_positions[idx]] in AKAN_VOWELS
+    ]
+
+    active_target_indices: list[int] = []
+    orig_target_tones: list[str] = []
+    if expected_pat and len(expected_pat) == len(target_tbu_indices):
+        for t_idx, pat_t in zip(target_tbu_indices, expected_pat):
+            orig_tbu_tones[t_idx] = pat_t
+            active_target_indices.append(t_idx)
+            orig_target_tones.append(pat_t)
+    elif expected_pat and len(expected_pat) == len(target_vowel_indices):
+        for t_idx, pat_t in zip(target_vowel_indices, expected_pat):
+            orig_tbu_tones[t_idx] = pat_t
+            active_target_indices.append(t_idx)
+            orig_target_tones.append(pat_t)
+    else:
+        for t_idx in target_tbu_indices:
+            t_lbl = orig_tbu_tones[t_idx]
+            if t_lbl is not None:
+                active_target_indices.append(t_idx)
+                orig_target_tones.append(t_lbl)
+        if not active_target_indices:
+            if not expected_pat:
+                raise ToneConsistencyError(
+                    f"minimal_pair[{item_id}]: target_word {target_word!r} has no tone marks"
+                )
+            for k_i, t_idx in enumerate(target_tbu_indices):
+                t_lbl = expected_pat[min(k_i, len(expected_pat) - 1)]
+                orig_tbu_tones[t_idx] = t_lbl
+                active_target_indices.append(t_idx)
+                orig_target_tones.append(t_lbl)
+
+    cf_tbu_tones = list(orig_tbu_tones)
+    cf_target_tones: list[str] = []
+    flip_dirs: list[int] = []
+    for t_idx, orig_t in zip(active_target_indices, orig_target_tones):
+        flipped_t, fdir = flip_akan_tone(orig_t)
+        cf_tbu_tones[t_idx] = flipped_t
+        cf_target_tones.append(flipped_t)
+        flip_dirs.append(fdir)
+
+    original_text = apply_surface_tones(base_text, orig_tbu_tones, style=style)
+    counterfactual_text = apply_surface_tones(base_text, cf_tbu_tones, style=style)
+
+    # Sanity invariants: base text preserved, carrier identical, target strictly flipped
+    assert strip_surface_tones(original_text) == base_text
+    assert strip_surface_tones(counterfactual_text) == base_text
+    assert original_text != counterfactual_text
+
+    n_chars = max(1, len(base_text))
+    n_tbus = max(1, len(tbu_positions))
+    tbu_start_frac = target_tbu_indices[0] / float(n_tbus)
+    tbu_end_frac = (target_tbu_indices[-1] + 1) / float(n_tbus)
+    char_start_frac = span_start / float(n_chars)
+    char_end_frac = span_end / float(n_chars)
+
+    net_dir_sum = sum(flip_dirs)
+    net_expected_sign = +1 if net_dir_sum > 0 else (-1 if net_dir_sum < 0 else 0)
+
+    return {
+        "id": item_id,
+        "pair_group": str(item.get("pair_group") or ""),
+        "category": str(item.get("category") or "unknown"),
+        "target_word": target_word,
+        "base_text": base_text,
+        "tone_style": style,
+        "original_text": original_text,
+        "counterfactual_text": counterfactual_text,
+        "original_target_tones": orig_target_tones,
+        "counterfactual_target_tones": cf_target_tones,
+        "flip_dirs": flip_dirs,
+        "net_expected_sign": int(net_expected_sign),
+        "target_char_span": [int(span_start), int(span_end)],
+        "target_tbu_indices": [int(x) for x in target_tbu_indices],
+        "total_tbus": int(n_tbus),
+        "target_frac_window": [
+            round(0.5 * (tbu_start_frac + char_start_frac), 5),
+            round(0.5 * (tbu_end_frac + char_end_frac), 5),
+        ],
+        "expected_tone_pattern": expected_pat_str,
+    }
+
+
+def build_counterfactual_suite(
+    minimal_pairs: Sequence[Mapping[str, Any]],
+    *,
+    diacritized_prompts: Mapping[str, str] | Sequence[Mapping[str, Any]] | None = None,
+    style: str = "unicode",
+    min_tbu_coverage: float = 0.85,
+) -> list[dict[str, Any]]:
+    """Build the full 40-pair counterfactual tone-swap suite enforcing 100%-consistency."""
+    prompt_map: dict[str, str] = {}
+    if isinstance(diacritized_prompts, Mapping):
+        for k, v in diacritized_prompts.items():
+            prompt_map[str(k)] = str(v)
+    elif diacritized_prompts is not None:
+        for row in diacritized_prompts:
+            rid = str(row.get("id") or row.get("k") or "")
+            txt, _ = _extract_record_toned_text(row)
+            if rid and txt:
+                prompt_map[rid] = txt
+
+    pairs: list[dict[str, Any]] = []
+    for item in minimal_pairs:
+        iid = str(item.get("id") or "")
+        toned = prompt_map.get(iid)
+        pairs.append(
+            build_counterfactual_pair(
+                item,
+                toned_sentence=toned,
+                style=style,
+                require_full_sentence_tones=True,
+                min_tbu_coverage=min_tbu_coverage,
+            )
+        )
+    return pairs
+
+
+# ---------------------------------------------------------------------------
+# 7. F0 Extraction & Counterfactual Tone-Swap Acoustic Scorer
+# ---------------------------------------------------------------------------
+def _extract_f0_hz_autocorr(
+    y: np.ndarray,
+    sr: int,
+    *,
+    hop_s: float = 0.010,
+    win_s: float = 0.040,
+    pitch_floor: float = 65.0,
+    pitch_ceiling: float = 400.0,
+    voicing_thresh: float = 0.45,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Pure-NumPy normalized-autocorrelation F0 tracker (fallback when parselmouth unavailable)."""
+    y64 = np.asarray(y, dtype=np.float64).reshape(-1)
+    hop = max(1, int(round(sr * hop_s)))
+    win = max(64, int(round(sr * win_s)))
+    if len(y64) < win:
+        return np.zeros(0, dtype=float), np.zeros(0, dtype=float)
+
+    n_frames = 1 + (len(y64) - win) // hop
+    times = (np.arange(n_frames, dtype=float) * hop + 0.5 * win) / float(sr)
+    f0 = np.full(n_frames, np.nan, dtype=float)
+
+    min_lag = max(1, int(math.floor(sr / float(pitch_ceiling))))
+    max_lag = min(win - 2, int(math.ceil(sr / float(pitch_floor))))
+    if max_lag <= min_lag:
+        return times, f0
+
+    hann = np.hanning(win)
+    global_rms = float(np.sqrt(np.mean(y64 * y64)))
+    energy_floor = max(1e-6, 0.05 * global_rms)
+
+    for idx in range(n_frames):
+        seg = y64[idx * hop : idx * hop + win]
+        seg = seg - float(np.mean(seg))
+        rms = float(np.sqrt(np.mean(seg * seg)))
+        if rms < energy_floor:
+            continue
+        wseg = seg * hann
+        nfft = 1 << int(math.ceil(math.log2(2 * win)))
+        spec = np.fft.rfft(wseg, n=nfft)
+        ac = np.fft.irfft(spec * np.conj(spec), n=nfft)[: max_lag + 1]
+        if ac[0] <= 1e-12:
+            continue
+        nac = ac / ac[0]
+        region = nac[min_lag : max_lag + 1]
+        best_off = int(np.argmax(region))
+        peak_val = float(region[best_off])
+        if peak_val < voicing_thresh:
+            continue
+        lag = float(min_lag + best_off)
+        # Parabolic interpolation around peak for sub-sample F0 accuracy
+        if 0 < best_off < len(region) - 1:
+            y0 = float(region[best_off - 1])
+            y1 = float(region[best_off])
+            y2 = float(region[best_off + 1])
+            denom = (y0 - 2.0 * y1 + y2)
+            if abs(denom) > 1e-12:
+                delta = 0.5 * (y0 - y2) / denom
+                lag += float(np.clip(delta, -0.5, 0.5))
+        if lag > 0:
+            f0[idx] = float(sr) / lag
+    return times, f0
+
+
+def extract_f0_hz_aligned(
+    wav: np.ndarray,
+    sr: int,
+    *,
+    hop_s: float = 0.010,
+    adaptive: bool = True,
+    pitch_floor: float = 65.0,
+    pitch_ceiling: float = 400.0,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Extract frame-aligned `(times_s, f0_hz)` using Praat/Parselmouth 2-pass adaptive
+    bounds (matching `stage3_eval_v2.f0_hz_v2`), falling back to pure-NumPy autocorr if needed."""
+    y64 = np.asarray(wav, dtype=np.float64)
+    if y64.ndim > 1:
+        y64 = y64.mean(axis=1) if y64.shape[0] >= y64.shape[1] else y64.mean(axis=0)
+    y64 = y64.reshape(-1)
+    if len(y64) == 0 or int(sr) <= 0:
+        return np.zeros(0, dtype=float), np.zeros(0, dtype=float)
+
+    try:
+        import parselmouth
+
+        min_samples = int(math.ceil(3.2 * float(sr) / max(float(pitch_floor), 1.0)))
+        if len(y64) >= min_samples and np.any(np.abs(y64) > 0):
+            snd = parselmouth.Sound(y64, sampling_frequency=float(sr))
+            p = snd.to_pitch_ac(
+                time_step=float(hop_s),
+                pitch_floor=float(pitch_floor),
+                pitch_ceiling=float(pitch_ceiling),
+            )
+            if adaptive:
+                f1 = p.selected_array["frequency"]
+                v1 = f1 > 0
+                if int(np.sum(v1)) > 0:
+                    med = float(np.median(f1[v1]))
+                    fl2 = max(float(pitch_floor), 0.55 * med)
+                    ce2 = min(float(pitch_ceiling), 2.0 * med)
+                    if ce2 > fl2 + 10.0:
+                        try:
+                            p = snd.to_pitch_ac(
+                                time_step=float(hop_s),
+                                pitch_floor=fl2,
+                                pitch_ceiling=ce2,
+                            )
+                        except Exception:
+                            pass
+            freqs = np.asarray(p.selected_array["frequency"], dtype=float)
+            xs = np.asarray(p.xs(), dtype=float)
+            out = np.where(freqs > 0, freqs, np.nan)
+            return xs, out
+    except Exception:
+        pass
+
+    return _extract_f0_hz_autocorr(
+        y64,
+        int(sr),
+        hop_s=hop_s,
+        pitch_floor=pitch_floor,
+        pitch_ceiling=pitch_ceiling,
+    )
+
+
+def _active_speech_bounds_s(wav: np.ndarray, sr: int, *, thresh_db: float = -35.0) -> tuple[float, float]:
+    y = np.asarray(wav, dtype=np.float64).reshape(-1)
+    dur = len(y) / float(sr) if sr > 0 else 0.0
+    if len(y) == 0 or sr <= 0:
+        return 0.0, 0.0
+    frame_len = max(1, int(round(sr * 0.010)))
+    n_full = len(y) // frame_len
+    if n_full == 0:
+        return 0.0, dur
+    blocks = y[: n_full * frame_len].reshape(n_full, frame_len)
+    rms = np.sqrt(np.mean(blocks * blocks, axis=1))
+    db = 20.0 * np.log10(np.maximum(rms, 1e-12))
+    peak = float(np.max(db))
+    active = db >= max(float(thresh_db), peak - 30.0)
+    idx = np.flatnonzero(active)
+    if len(idx) == 0:
+        return 0.0, dur
+    t0 = float(idx[0] * frame_len) / float(sr)
+    t1 = float(min(len(y), (idx[-1] + 1) * frame_len)) / float(sr)
+    return t0, max(t0 + 1e-3, t1)
+
+
+def _window_median(times: np.ndarray, vals: np.ndarray, t0: float, t1: float) -> float:
+    mask = (times >= t0) & (times <= t1) & np.isfinite(vals)
+    if np.any(mask):
+        return float(np.median(vals[mask]))
+    # Slight +/- 15 ms tolerance for narrow monosyllables
+    mask_pad = (times >= t0 - 0.015) & (times <= t1 + 0.015) & np.isfinite(vals)
+    if np.any(mask_pad):
+        return float(np.median(vals[mask_pad]))
+    return float("nan")
+
+
+def score_counterfactual_pair(
+    orig_wav: np.ndarray,
+    cf_wav: np.ndarray,
+    sr: int,
+    *,
+    flip_dirs: Sequence[int],
+    target_frac_window: tuple[float, float] | Sequence[float] | None = None,
+    orig_target_window_s: tuple[float, float] | None = None,
+    cf_target_window_s: tuple[float, float] | None = None,
+    min_signed_delta_st: float = KILL_GATE_DEFAULTS["min_signed_delta_f0_st"],
+    adaptive: bool = True,
+) -> dict[str, Any]:
+    """Measure signed `ΔF0` (semitones) between original and H<->L counterfactual audio
+    on the target word window, with carrier-baseline normalization and per-TBU sub-windows.
+
+    Sign convention:
+      - Each target TBU `k` has `flip_dirs[k] in {+1, -1}` (`+1` for `L->H`, `-1` for `H->L`).
+      - `sub_delta_k = f0_st(cf, subwin_k) - f0_st(orig, subwin_k)` (carrier-referenced).
+      - `signed_sub_delta_k = flip_dirs[k] * sub_delta_k`.
+      - Positive `signed_delta_f0_st` ALWAYS means the TTS moved F0 in the commanded direction
+        (even for mixed-melody words like `pàpá [L.H] -> pápà [H.L]`).
+    """
+    dirs = [int(d) for d in flip_dirs if int(d) in (-1, +1)]
+    if not dirs:
+        raise ValueError("flip_dirs must contain at least one +1 or -1 entry")
+
+    t_orig, hz_orig = extract_f0_hz_aligned(orig_wav, sr, adaptive=adaptive)
+    t_cf, hz_cf = extract_f0_hz_aligned(cf_wav, sr, adaptive=adaptive)
+
+    act_o0, act_o1 = _active_speech_bounds_s(orig_wav, sr)
+    act_c0, act_c1 = _active_speech_bounds_s(cf_wav, sr)
+
+    if orig_target_window_s is not None:
+        wo0, wo1 = float(orig_target_window_s[0]), float(orig_target_window_s[1])
+    elif target_frac_window is not None:
+        f0_frac, f1_frac = float(target_frac_window[0]), float(target_frac_window[1])
+        wo0 = act_o0 + f0_frac * (act_o1 - act_o0)
+        wo1 = act_o0 + f1_frac * (act_o1 - act_o0)
+    else:
+        wo0, wo1 = act_o0, act_o1
+
+    if cf_target_window_s is not None:
+        wc0, wc1 = float(cf_target_window_s[0]), float(cf_target_window_s[1])
+    elif target_frac_window is not None:
+        f0_frac, f1_frac = float(target_frac_window[0]), float(target_frac_window[1])
+        wc0 = act_c0 + f0_frac * (act_c1 - act_c0)
+        wc1 = act_c0 + f1_frac * (act_c1 - act_c0)
+    else:
+        wc0, wc1 = act_c0, act_c1
+
+    # Carrier reference F0 (outside target window) removes global pitch drift between takes
+    carrier_mask_o = ((t_orig < wo0) | (t_orig > wo1)) & np.isfinite(hz_orig) & (hz_orig > 0)
+    carrier_mask_c = ((t_cf < wc0) | (t_cf > wc1)) & np.isfinite(hz_cf) & (hz_cf > 0)
+    voiced_o = np.isfinite(hz_orig) & (hz_orig > 0)
+    voiced_c = np.isfinite(hz_cf) & (hz_cf > 0)
+
+    if not np.any(voiced_o) or not np.any(voiced_c):
+        return {
+            "valid": False,
+            "reason": "no_voiced_f0",
+            "signed_delta_f0_st": float("nan"),
+            "raw_delta_f0_st": float("nan"),
+            "carrier_delta_f0_st": float("nan"),
+            "subwindow_signed_deltas_st": [],
+            "flip_direction_correct": False,
+            "exceeds_threshold": False,
+            "orig_target_window_s": [round(wo0, 4), round(wo1, 4)],
+            "cf_target_window_s": [round(wc0, 4), round(wc1, 4)],
+        }
+
+    # Global reference Hz for measuring raw carrier shift
+    global_ref_hz = float(np.median(hz_orig[carrier_mask_o])) if int(np.sum(carrier_mask_o)) >= 3 else float(np.median(hz_orig[voiced_o]))
+    ref_o_hz = float(np.median(hz_orig[carrier_mask_o])) if int(np.sum(carrier_mask_o)) >= 3 else float(np.median(hz_orig[voiced_o]))
+    ref_c_hz = float(np.median(hz_cf[carrier_mask_c])) if int(np.sum(carrier_mask_c)) >= 3 else float(np.median(hz_cf[voiced_c]))
+
+    carrier_delta_st = (
+        float(12.0 * math.log2(ref_c_hz / ref_o_hz))
+        if (int(np.sum(carrier_mask_o)) >= 3 and int(np.sum(carrier_mask_c)) >= 3)
+        else 0.0
+    )
+
+    # Carrier-referenced semitone tracks (isolates target-word F0 shift from global utterance offset)
+    st_orig = np.where(voiced_o, 12.0 * np.log2(np.maximum(hz_orig, 1e-6) / ref_o_hz), np.nan)
+    st_cf = np.where(voiced_c, 12.0 * np.log2(np.maximum(hz_cf, 1e-6) / ref_c_hz), np.nan)
+
+    # Whole-window raw ΔF0 (carrier-referenced)
+    med_o_win = _window_median(t_orig, st_orig, wo0, wo1)
+    med_c_win = _window_median(t_cf, st_cf, wc0, wc1)
+    raw_delta_st = float(med_c_win - med_o_win) if (math.isfinite(med_o_win) and math.isfinite(med_c_win)) else float("nan")
+
+    # Per-TBU sub-window signed ΔF0 (handles both pure H.H/L.L and mixed L.H/L.L.H melodies!)
+    n_sub = len(dirs)
+    sub_signed: list[float] = []
+    sub_raw: list[float] = []
+    for k in range(n_sub):
+        frac_a = k / float(n_sub)
+        frac_b = (k + 1) / float(n_sub)
+        so0 = wo0 + frac_a * (wo1 - wo0)
+        so1 = wo0 + frac_b * (wo1 - wo0)
+        sc0 = wc0 + frac_a * (wc1 - wc0)
+        sc1 = wc0 + frac_b * (wc1 - wc0)
+        mo = _window_median(t_orig, st_orig, so0, so1)
+        mc = _window_median(t_cf, st_cf, sc0, sc1)
+        if math.isfinite(mo) and math.isfinite(mc):
+            d_raw = float(mc - mo)
+            sub_raw.append(d_raw)
+            sub_signed.append(float(dirs[k]) * d_raw)
+
+    if sub_signed:
+        signed_delta_st = float(np.mean(sub_signed))
+    elif math.isfinite(raw_delta_st) and sum(dirs) != 0:
+        sign_net = 1.0 if sum(dirs) > 0 else -1.0
+        signed_delta_st = float(sign_net * raw_delta_st)
+    else:
+        signed_delta_st = float("nan")
+
+    valid = math.isfinite(signed_delta_st)
+    return {
+        "valid": valid,
+        "signed_delta_f0_st": round(signed_delta_st, 4) if valid else float("nan"),
+        "raw_delta_f0_st": round(raw_delta_st, 4) if math.isfinite(raw_delta_st) else float("nan"),
+        "carrier_delta_f0_st": round(carrier_delta_st, 4),
+        "global_ref_hz": round(global_ref_hz, 2),
+        "n_subwindows_scored": len(sub_signed),
+        "n_subwindows_expected": n_sub,
+        "subwindow_raw_deltas_st": [round(x, 4) for x in sub_raw],
+        "subwindow_signed_deltas_st": [round(x, 4) for x in sub_signed],
+        "flip_direction_correct": bool(valid and signed_delta_st > 0.0),
+        "exceeds_threshold": bool(valid and signed_delta_st >= float(min_signed_delta_st)),
+        "orig_target_window_s": [round(wo0, 4), round(wo1, 4)],
+        "cf_target_window_s": [round(wc0, 4), round(wc1, 4)],
+    }
+
+
+def _one_sided_positive_p_value(values: Sequence[float]) -> tuple[float | None, str]:
+    """One-sided test for median(values) > 0 via Wilcoxon signed-rank (or exact sign test)."""
+    arr = np.array([float(v) for v in values if math.isfinite(float(v))], dtype=float)
+    n = len(arr)
+    if n == 0:
+        return None, "none"
+    nonzero = arr[np.abs(arr) > 1e-9]
+    if len(nonzero) == 0:
+        return 1.0, "all_zero"
+    try:
+        from scipy.stats import wilcoxon
+
+        if len(nonzero) >= 5:
+            res = wilcoxon(nonzero, alternative="greater")
+            return float(res.pvalue), "wilcoxon_greater"
+    except Exception:
+        pass
+    # Exact binomial sign test P(X >= k | p=0.5)
+    k_pos = int(np.sum(nonzero > 0.0))
+    m = len(nonzero)
+    p_val = sum(math.comb(m, j) for j in range(k_pos, m + 1)) / float(2**m)
+    return float(p_val), "exact_sign_test"
+
+
+def aggregate_counterfactual_scores(
+    pair_rows: Sequence[Mapping[str, Any]],
+    *,
+    min_signed_delta_st: float = KILL_GATE_DEFAULTS["min_signed_delta_f0_st"],
+    min_flip_accuracy: float = KILL_GATE_DEFAULTS["min_flip_accuracy"],
+    max_p_value: float = KILL_GATE_DEFAULTS["max_p_value"],
+    max_abs_carrier_delta_st: float = KILL_GATE_DEFAULTS["max_abs_carrier_delta_st"],
+) -> dict[str, Any]:
+    """Aggregate per-pair counterfactual tone-swap scores & evaluate Counterfactual Gate."""
+    valid_rows = [
+        r for r in pair_rows if r.get("valid") and r.get("signed_delta_f0_st") is not None and math.isfinite(float(r["signed_delta_f0_st"]))
+    ]
+    deltas = [float(r["signed_delta_f0_st"]) for r in valid_rows]
+    carrier_abs = [abs(float(r.get("carrier_delta_f0_st", 0.0))) for r in valid_rows]
+
+    n_total = len(pair_rows)
+    n_valid = len(valid_rows)
+    mean_delta = float(np.mean(deltas)) if deltas else float("nan")
+    median_delta = float(np.median(deltas)) if deltas else float("nan")
+    std_delta = float(np.std(deltas, ddof=1)) if len(deltas) >= 2 else 0.0
+    flip_acc = float(np.mean([d > 0.0 for d in deltas])) if deltas else 0.0
+    strong_rate = float(np.mean([d >= float(min_signed_delta_st) for d in deltas])) if deltas else 0.0
+    mean_abs_carrier = float(np.mean(carrier_abs)) if carrier_abs else float("nan")
+    p_val, p_method = _one_sided_positive_p_value(deltas)
+
+    # Per-category summary
+    by_cat: dict[str, list[Mapping[str, Any]]] = {}
+    for r in valid_rows:
+        by_cat.setdefault(str(r.get("category") or "unknown"), []).append(r)
+    categories: dict[str, Any] = {}
+    for cat, crows in sorted(by_cat.items()):
+        cd = [float(x["signed_delta_f0_st"]) for x in crows]
+        categories[cat] = {
+            "n": len(cd),
+            "mean_signed_delta_f0_st": round(float(np.mean(cd)), 4),
+            "median_signed_delta_f0_st": round(float(np.median(cd)), 4),
+            "flip_accuracy": round(float(np.mean([d > 0.0 for d in cd])), 4),
+            "strong_flip_rate": round(float(np.mean([d >= float(min_signed_delta_st) for d in cd])), 4),
+        }
+
+    checks = {
+        "pass_mean_signed_delta": bool(math.isfinite(mean_delta) and mean_delta >= float(min_signed_delta_st)),
+        "pass_flip_accuracy": bool(n_valid > 0 and flip_acc >= float(min_flip_accuracy)),
+        "pass_p_value": bool(p_val is not None and p_val <= float(max_p_value)),
+        "pass_carrier_localization": bool(
+            math.isfinite(mean_abs_carrier) and mean_abs_carrier <= float(max_abs_carrier_delta_st)
+        ),
+    }
+    counterfactual_pass = all(checks.values()) and n_valid > 0
+
+    return {
+        "n_pairs_total": n_total,
+        "n_pairs_valid": n_valid,
+        "mean_signed_delta_f0_st": round(mean_delta, 4) if math.isfinite(mean_delta) else None,
+        "median_signed_delta_f0_st": round(median_delta, 4) if math.isfinite(median_delta) else None,
+        "std_signed_delta_f0_st": round(std_delta, 4) if math.isfinite(std_delta) else None,
+        "flip_accuracy": round(flip_acc, 4),
+        "strong_flip_rate": round(strong_rate, 4),
+        "mean_abs_carrier_delta_st": round(mean_abs_carrier, 4) if math.isfinite(mean_abs_carrier) else None,
+        "p_value": round(p_val, 6) if p_val is not None else None,
+        "p_value_method": p_method,
+        "by_category": categories,
+        "checks": checks,
+        "counterfactual_pass": counterfactual_pass,
+    }
+
+
+def evaluate_kill_gate_23(
+    counterfactual_summary: Mapping[str, Any],
+    *,
+    eval_v2_summary: Mapping[str, Any] | None = None,
+    cer_pct: float | None = None,
+    thresholds: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Combine Counterfactual Tone-Swap Test + Eval v2 (`unit_r`, 2-class H/L `tone_bacc`,
+    Tier-4 voice-quality guardrail) + CER guardrail into the formal Kill-Gate 2.3 verdict."""
+    th = dict(KILL_GATE_DEFAULTS)
+    if thresholds:
+        th.update(thresholds)
+
+    # Extract Eval v2 metrics from either `stage3_eval_v2.py` summary schema or flat dict
+    unit_r: float | None = None
+    tone_bacc_2cl: float | None = None
+    tier4_hnr_db: float | None = None
+    tier4_glitch: float | None = None
+    tier4_on_means_pass: int | None = None
+    tier4_all_pass_rate: float | None = None
+
+    if eval_v2_summary:
+        overall = eval_v2_summary.get("overall") if isinstance(eval_v2_summary.get("overall"), Mapping) else eval_v2_summary
+        if overall.get("unit_r") is not None:
+            unit_r = float(overall["unit_r"])
+        if overall.get("tone_bacc_2class") is not None:
+            tone_bacc_2cl = float(overall["tone_bacc_2class"])
+        elif overall.get("tone_bacc") is not None:
+            tone_bacc_2cl = float(overall["tone_bacc"])
+
+        if overall.get("hnr_db") is not None:
+            tier4_hnr_db = float(overall["hnr_db"])
+        if overall.get("pitch_glitch_rate") is not None:
+            tier4_glitch = float(overall["pitch_glitch_rate"])
+
+        t4 = eval_v2_summary.get("tier4_guardrail") if isinstance(eval_v2_summary.get("tier4_guardrail"), Mapping) else {}
+        on_means = t4.get("on_means") if isinstance(t4.get("on_means"), Mapping) else (
+            overall.get("tier4_on_means") if isinstance(overall.get("tier4_on_means"), Mapping) else {}
+        )
+        if on_means.get("tier4_pass_count") is not None:
+            tier4_on_means_pass = int(on_means["tier4_pass_count"])
+        if t4.get("clip_all_pass_rate") is not None:
+            tier4_all_pass_rate = float(t4["clip_all_pass_rate"])
+        if cer_pct is None and overall.get("cer_pct") is not None:
+            cer_pct = float(overall["cer_pct"])
+
+    cf_pass = bool(counterfactual_summary.get("counterfactual_pass", False))
+    pass_unit_r = (
+        bool(unit_r is not None and math.isfinite(unit_r) and unit_r >= float(th["min_eval_v2_unit_r"]))
+        if eval_v2_summary is not None
+        else None
+    )
+    pass_bacc_2cl = (
+        bool(
+            tone_bacc_2cl is not None
+            and math.isfinite(tone_bacc_2cl)
+            and tone_bacc_2cl >= float(th["min_eval_v2_tone_bacc_2class"])
+        )
+        if eval_v2_summary is not None
+        else None
+    )
+
+    tier4_checks: dict[str, bool | None] = {
+        "pass_hnr_db": (
+            bool(tier4_hnr_db >= float(th["min_tier4_hnr_db"]))
+            if (tier4_hnr_db is not None and math.isfinite(tier4_hnr_db))
+            else None
+        ),
+        "pass_pitch_glitch_rate": (
+            bool(tier4_glitch <= float(th["max_tier4_pitch_glitch_rate"]))
+            if (tier4_glitch is not None and math.isfinite(tier4_glitch))
+            else None
+        ),
+        "pass_on_means_count": (
+            bool(tier4_on_means_pass >= int(th["min_tier4_on_means_pass"]))
+            if tier4_on_means_pass is not None
+            else None
+        ),
+    }
+    evaluated_t4 = [v for v in tier4_checks.values() if v is not None]
+    pass_tier4 = all(evaluated_t4) if evaluated_t4 else None
+    pass_cer = (
+        bool(math.isfinite(float(cer_pct)) and float(cer_pct) <= float(th["max_cer_pct"]))
+        if cer_pct is not None
+        else None
+    )
+
+    required_gates: dict[str, bool | None] = {
+        "counterfactual_tone_swap": cf_pass,
+        "eval_v2_unit_r": pass_unit_r,
+        "eval_v2_tone_bacc_2class": pass_bacc_2cl,
+        "tier4_voice_quality_guardrail": pass_tier4,
+        "cer_guardrail": pass_cer,
+    }
+    # Every gate that was evaluated must pass; counterfactual_tone_swap is always mandatory.
+    all_pass = cf_pass and all(v is not False for v in required_gates.values())
+    if eval_v2_summary is not None:
+        all_pass = all_pass and bool(pass_unit_r) and bool(pass_bacc_2cl) and (pass_tier4 is not False)
+
+    return {
+        "verdict": "PASS" if all_pass else "FAIL",
+        "pass": bool(all_pass),
+        "thresholds": th,
+        "gates": required_gates,
+        "counterfactual": dict(counterfactual_summary),
+        "eval_v2": {
+            "present": eval_v2_summary is not None,
+            "unit_r": unit_r,
+            "tone_bacc_2class": tone_bacc_2cl,
+            "cer_pct": float(cer_pct) if cer_pct is not None else None,
+            "tier4": {
+                "hnr_db": tier4_hnr_db,
+                "pitch_glitch_rate": tier4_glitch,
+                "on_means_pass_count": tier4_on_means_pass,
+                "clip_all_pass_rate": tier4_all_pass_rate,
+                "checks": tier4_checks,
+            },
+        },
+        "evaluated_utc": _utc_now(),
+    }
+
+
+def format_kill_gate_markdown(report: Mapping[str, Any]) -> str:
+    """Format Kill-Gate 2.3 report as concise, readable Markdown."""
+    cf = report.get("counterfactual") or {}
+    ev2 = report.get("eval_v2") or {}
+    t4 = ev2.get("tier4") or {}
+    gates = report.get("gates") or {}
+    th = report.get("thresholds") or KILL_GATE_DEFAULTS
+
+    def _fmt(v: Any, fmt: str = ".4f", suffix: str = "") -> str:
+        if v is None:
+            return "—"
+        try:
+            fv = float(v)
+            if not math.isfinite(fv):
+                return "—"
+            return f"{fv:{fmt}}{suffix}"
+        except (TypeError, ValueError):
+            return str(v)
+
+    def _badge(val: bool | None) -> str:
+        if val is True:
+            return "PASS"
+        if val is False:
+            return "FAIL"
+        return "SKIP"
+
+    lines = [
+        f"# Stage 3 Wave 2 Step 2.3 — Kill-Gate 2.3 Report: **{report.get('verdict', 'FAIL')}**",
+        "",
+        "| Gate | Metric | Measured | Target | Status |",
+        "|---|---|---:|---:|:---:|",
+        (
+            f"| Counterfactual Tone-Swap | Mean signed ΔF0 | "
+            f"{_fmt(cf.get('mean_signed_delta_f0_st'), '+.2f', ' st')} | "
+            f">= +{_fmt(th.get('min_signed_delta_f0_st'), '.2f', ' st')} | "
+            f"**{_badge(gates.get('counterfactual_tone_swap'))}** |"
+        ),
+        (
+            f"| Counterfactual Tone-Swap | Flip accuracy / p-val | "
+            f"{_fmt((cf.get('flip_accuracy') or 0.0) * 100.0, '.1f', '%')} (p={_fmt(cf.get('p_value'), '.4g')}) | "
+            f">= {_fmt(float(th.get('min_flip_accuracy', 0.75)) * 100.0, '.0f', '%')} / p<={th.get('max_p_value')} | "
+            f"**{_badge((cf.get('checks') or {}).get('pass_flip_accuracy'))}** |"
+        ),
+        (
+            f"| Counterfactual Localization | Mean \\|carrier ΔF0\\| | "
+            f"{_fmt(cf.get('mean_abs_carrier_delta_st'), '.2f', ' st')} | "
+            f"<= {_fmt(th.get('max_abs_carrier_delta_st'), '.2f', ' st')} | "
+            f"**{_badge((cf.get('checks') or {}).get('pass_carrier_localization'))}** |"
+        ),
+        (
+            f"| Eval v2 Tone | `unit_r` | {_fmt(ev2.get('unit_r'), '.4f')} | "
+            f">= {_fmt(th.get('min_eval_v2_unit_r'), '.2f')} | "
+            f"**{_badge(gates.get('eval_v2_unit_r'))}** |"
+        ),
+        (
+            f"| Eval v2 Tone | 2-class H/L `tone_bacc` | {_fmt(ev2.get('tone_bacc_2class'), '.4f')} | "
+            f">= {_fmt(th.get('min_eval_v2_tone_bacc_2class'), '.2f')} | "
+            f"**{_badge(gates.get('eval_v2_tone_bacc_2class'))}** |"
+        ),
+        (
+            f"| Tier-4 Voice Quality | HNR / glitch / on-means | "
+            f"{_fmt(t4.get('hnr_db'), '.2f', ' dB')} / {_fmt(t4.get('pitch_glitch_rate'), '.4f')} / {t4.get('on_means_pass_count') or '—'}/6 | "
+            f">= {th.get('min_tier4_hnr_db')} dB / <= {th.get('max_tier4_pitch_glitch_rate')} / >= {th.get('min_tier4_on_means_pass')}/6 | "
+            f"**{_badge(gates.get('tier4_voice_quality_guardrail'))}** |"
+        ),
+        (
+            f"| Intelligibility | Griot CER | {_fmt(ev2.get('cer_pct'), '.2f', '%')} | "
+            f"<= {_fmt(th.get('max_cer_pct'), '.1f', '%')} | "
+            f"**{_badge(gates.get('cer_guardrail'))}** |"
+        ),
+        "",
+    ]
+
+    by_cat = cf.get("by_category") or {}
+    if by_cat:
+        lines.extend(
+            [
+                "## Counterfactual Tone-Swap Breakdown by Category",
+                "",
+                "| Category | Pairs | Mean signed ΔF0 (st) | Median (st) | Flip Acc | Strong Flip Rate |",
+                "|---|---:|---:|---:|---:|---:|",
+            ]
+        )
+        for cat, stats in sorted(by_cat.items()):
+            lines.append(
+                f"| `{cat}` | {stats['n']} | {_fmt(stats['mean_signed_delta_f0_st'], '+.2f')} | "
+                f"{_fmt(stats['median_signed_delta_f0_st'], '+.2f')} | "
+                f"{_fmt(stats['flip_accuracy'] * 100.0, '.1f', '%')} | "
+                f"{_fmt(stats['strong_flip_rate'] * 100.0, '.1f', '%')} |"
+            )
+        lines.append("")
+
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# 8. Backbone Synthesis Drivers (OmniVoice & VoxCPM2) & Kill-Gate Runner
+# ---------------------------------------------------------------------------
+def _to_f32_mono(audio_out: Any) -> np.ndarray:
+    wav = audio_out
+    if isinstance(wav, (list, tuple)):
+        if not wav:
+            return np.zeros(0, dtype=np.float32)
+        wav = wav[0]
+    if hasattr(wav, "detach"):
+        wav = wav.detach()
+    if hasattr(wav, "float"):
+        wav = wav.float()
+    if hasattr(wav, "cpu"):
+        wav = wav.cpu()
+    if hasattr(wav, "numpy"):
+        wav = wav.numpy()
+    arr = np.asarray(wav, dtype=np.float32)
+    if arr.ndim > 1:
+        arr = arr.mean(axis=0) if arr.shape[0] < arr.shape[-1] else arr.mean(axis=-1)
+    return np.ascontiguousarray(arr.reshape(-1), dtype=np.float32)
+
+
+def _create_backbone_synthesizer(
+    *,
+    backbone: str,
+    ckpt_dir: str | Path,
+    mode: str = "full_sft",
+    base_ckpt_dir: str | Path | None = None,
+    ref_wav: str | Path | None = None,
+    ref_text: str | None = None,
+    device: str = "cuda",
+    seed: int = 42,
+    tone_style: str = "unicode",
+    work_dir: Path | None = None,
+) -> tuple[Callable[[str, int], tuple[np.ndarray, int]], Callable[[], None]]:
+    """Build a lazy-loaded synthesizer `fn(toned_text, seed) -> (wav_f32, sr)` for
+    `omnivoice` or `voxcpm2`, enforcing 100%-consistency on `ref_text` and every prompt."""
+    if backbone not in SUPPORTED_BACKBONES:
+        raise ValueError(f"Unsupported backbone: {backbone!r}")
+    if ref_wav and ref_text:
+        validate_toned_text(
+            ref_text,
+            expected_style=tone_style,
+            label=f"{backbone}_ref_text",
+        )
+
+    import torch
+
+    def _seed_all(s: int) -> None:
+        random.seed(int(s))
+        np.random.seed(int(s) % (2**32 - 1))
+        torch.manual_seed(int(s))
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(int(s))
+
+    wdir = Path(work_dir) if work_dir else Path(".")
+    wdir.mkdir(parents=True, exist_ok=True)
+
+    if backbone == "omnivoice":
+        from omnivoice import OmniVoice
+        from omnivoice.utils import lang_map
+
+        lang_map.LANG_IDS.add(OMNIVOICE_LANG_ID)
+        dtype = torch.bfloat16 if str(device).startswith("cuda") else torch.float32
+        if mode == "lora":
+            from omnivoice.utils.lora import load_lora_adapter
+
+            if not base_ckpt_dir:
+                raise ValueError("OmniVoice mode='lora' requires --base-model")
+            base_m = OmniVoice.from_pretrained(str(base_ckpt_dir), device_map=device, dtype=dtype, load_asr=False)
+            model = load_lora_adapter(base_m, str(ckpt_dir), merge=True)
+        else:
+            model = OmniVoice.from_pretrained(str(ckpt_dir), device_map=device, dtype=dtype, load_asr=False)
+        sr = int(getattr(model, "sampling_rate", OMNIVOICE_SR) or OMNIVOICE_SR)
+
+        vc_prompt = None
+        if ref_wav:
+            norm_ref = wdir / "ref_omnivoice_n20db.wav"
+            write_loudness_matched_wav(ref_wav, norm_ref, target_rms_dbfs=OMNIVOICE_REF_TARGET_DBFS)
+            with torch.inference_mode():
+                vc_prompt = model.create_voice_clone_prompt(
+                    ref_audio=str(norm_ref),
+                    ref_text=str(ref_text or ""),
+                )
+
+        def _synth_omnivoice(toned_text: str, s: int) -> tuple[np.ndarray, int]:
+            validate_toned_text(toned_text, expected_style=tone_style, label="omnivoice_prompt")
+            lang_map.LANG_IDS.add(OMNIVOICE_LANG_ID)
+            _seed_all(s)
+            with torch.inference_mode():
+                out = model.generate(
+                    text=toned_text,
+                    language=OMNIVOICE_LANG_ID,
+                    voice_clone_prompt=vc_prompt,
+                    num_step=32,
+                    guidance_scale=2.0,
+                    t_shift=0.1,
+                    speed=1.0,
+                    denoise=False,             # Wave 1 verified fix
+                    postprocess_output=False,  # Wave 1 clean_trim contract
+                    pad_duration=0.0,
+                    fade_duration=0.0,
+                )
+            wav = trim_generated_audio_f32(_to_f32_mono(out), sr)
+            return wav, sr
+
+        def _cleanup() -> None:
+            nonlocal model
+            del model
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+
+        return _synth_omnivoice, _cleanup
+
+    # backbone == "voxcpm2"
+    os.environ["TORCHDYNAMO_DISABLE"] = "1"
+    from voxcpm import VoxCPM
+
+    init_kw: dict[str, Any] = {
+        "voxcpm_model_path": str(base_ckpt_dir or ckpt_dir),
+        "optimize": False,
+        "device": device,
+    }
+    if mode == "lora" and base_ckpt_dir:
+        init_kw["lora_weights_path"] = str(ckpt_dir)
+    if "enable_denoiser" in inspect.signature(VoxCPM.__init__).parameters:
+        init_kw["enable_denoiser"] = False
+    model = VoxCPM(**init_kw)
+    sr = int(getattr(getattr(model, "tts_model", model), "sample_rate", VOXCPM2_SR) or VOXCPM2_SR)
+
+    norm_ref_str: str | None = None
+    if ref_wav:
+        norm_ref = wdir / "ref_voxcpm2_n16db.wav"
+        write_loudness_matched_wav(ref_wav, norm_ref, target_rms_dbfs=VOXCPM2_TARGET_DBFS)
+        norm_ref_str = str(norm_ref)
+
+    gen_fn = getattr(model, "_generate", None) or getattr(model, "generate", None)
+    gen_params = inspect.signature(gen_fn).parameters if gen_fn is not None else {}
+
+    def _synth_voxcpm2(toned_text: str, s: int) -> tuple[np.ndarray, int]:
+        validate_toned_text(toned_text, expected_style=tone_style, label="voxcpm2_prompt")
+        _seed_all(s)
+        kw: dict[str, Any] = {
+            "text": toned_text,  # Direct toned text; NEVER pass through africa-g2p / ghana-g2p!
+            "cfg_value": 2.0,
+            "inference_timesteps": 10,
+            "normalize": False,
+        }
+        if norm_ref_str:
+            if "reference_wav_path" in gen_params:
+                kw["reference_wav_path"] = norm_ref_str
+            else:
+                kw["prompt_wav_path"] = norm_ref_str
+                if ref_text:
+                    kw["prompt_text"] = ref_text
+        if "seed" in gen_params:
+            kw["seed"] = int(s)
+        with torch.inference_mode():
+            out = model.generate(**kw)
+        return _to_f32_mono(out), sr
+
+    def _cleanup() -> None:
+        nonlocal model
+        del model
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+    return _synth_voxcpm2, _cleanup
+
+
+def run_counterfactual_synth(
+    pairs: Sequence[Mapping[str, Any]],
+    *,
+    out_dir: Path | str,
+    synth_fn: Callable[[str, int], tuple[np.ndarray, int]],
+    seed: int = 42,
+    tone_style: str = "auto",
+    force: bool = False,
+) -> dict[str, Any]:
+    """Synthesize both `original_text` and `counterfactual_text` for every pair (resume-safe)."""
+    out_root = Path(out_dir).resolve()
+    wav_dir = out_root / "counterfactual_wavs"
+    wav_dir.mkdir(parents=True, exist_ok=True)
+
+    # Pre-validate 100%-consistency on every prompt BEFORE calling synth_fn
+    all_prompt_rows: list[dict[str, Any]] = []
+    for p in pairs:
+        all_prompt_rows.append({"id": f"{p['id']}_orig", "toned_text": p["original_text"]})
+        all_prompt_rows.append({"id": f"{p['id']}_cf", "toned_text": p["counterfactual_text"]})
+    val_report = validate_toned_records(all_prompt_rows, kind="counterfactual_prompts", expected_style=tone_style)
+
+    manifest_rows: list[dict[str, Any]] = []
+    n_cached = 0
+    n_synthesized = 0
+    for idx, pair in enumerate(pairs):
+        pid = str(pair["id"])
+        orig_wav_path = wav_dir / f"{pid}_orig.wav"
+        cf_wav_path = wav_dir / f"{pid}_cf.wav"
+
+        if (not force) and orig_wav_path.is_file() and cf_wav_path.is_file():
+            n_cached += 1
+        else:
+            # Use identical seed for orig & cf so speaker timbre/prosody variance stays minimal
+            pair_seed = int(seed) + idx
+            w_orig, sr_o = synth_fn(str(pair["original_text"]), pair_seed)
+            w_cf, sr_c = synth_fn(str(pair["counterfactual_text"]), pair_seed)
+            if sr_o != sr_c:
+                w_cf = _resample_linear_or_scipy(w_cf, sr_c, sr_o)
+            sf.write(str(orig_wav_path), np.asarray(w_orig, dtype=np.float32), int(sr_o), subtype="PCM_16")
+            sf.write(str(cf_wav_path), np.asarray(w_cf, dtype=np.float32), int(sr_o), subtype="PCM_16")
+            n_synthesized += 1
+
+        manifest_rows.append(
+            {
+                **dict(pair),
+                "orig_wav": str(orig_wav_path),
+                "cf_wav": str(cf_wav_path),
+            }
+        )
+
+    synth_meta = {
+        "n_pairs": len(pairs),
+        "n_synthesized": n_synthesized,
+        "n_cached": n_cached,
+        "validation": val_report,
+        "pairs": manifest_rows,
+        "updated_utc": _utc_now(),
+    }
+    write_json_atomic(out_root / "counterfactual_synth_manifest.json", synth_meta)
+    return synth_meta
+
+
+def run_counterfactual_score(
+    synth_manifest: Mapping[str, Any],
+    *,
+    out_dir: Path | str,
+    eval_v2_summary: Mapping[str, Any] | None = None,
+    cer_pct: float | None = None,
+    thresholds: Mapping[str, Any] | None = None,
+    adaptive: bool = True,
+) -> dict[str, Any]:
+    """Score synthesized `(orig_wav, cf_wav)` pairs, combine with Eval v2, and emit Kill-Gate 2.3 report."""
+    out_root = Path(out_dir).resolve()
+    out_root.mkdir(parents=True, exist_ok=True)
+    th = dict(KILL_GATE_DEFAULTS)
+    if thresholds:
+        th.update(thresholds)
+
+    per_pair: list[dict[str, Any]] = []
+    for pair in synth_manifest.get("pairs") or []:
+        orig_wav, sr_o = sf.read(str(pair["orig_wav"]), dtype="float32")
+        cf_wav, sr_c = sf.read(str(pair["cf_wav"]), dtype="float32")
+        if sr_c != sr_o:
+            cf_wav = _resample_linear_or_scipy(cf_wav, int(sr_c), int(sr_o))
+        sc = score_counterfactual_pair(
+            orig_wav,
+            cf_wav,
+            int(sr_o),
+            flip_dirs=pair["flip_dirs"],
+            target_frac_window=pair.get("target_frac_window"),
+            orig_target_window_s=tuple(pair["orig_target_window_s"]) if pair.get("orig_target_window_s") else None,
+            cf_target_window_s=tuple(pair["cf_target_window_s"]) if pair.get("cf_target_window_s") else None,
+            min_signed_delta_st=float(th["min_signed_delta_f0_st"]),
+            adaptive=adaptive,
+        )
+        per_pair.append(
+            {
+                "id": pair["id"],
+                "pair_group": pair.get("pair_group", ""),
+                "category": pair.get("category", "unknown"),
+                "target_word": pair["target_word"],
+                "original_target_tones": ".".join(pair.get("original_target_tones") or []),
+                "counterfactual_target_tones": ".".join(pair.get("counterfactual_target_tones") or []),
+                **sc,
+            }
+        )
+
+    cf_summary = aggregate_counterfactual_scores(
+        per_pair,
+        min_signed_delta_st=float(th["min_signed_delta_f0_st"]),
+        min_flip_accuracy=float(th["min_flip_accuracy"]),
+        max_p_value=float(th["max_p_value"]),
+        max_abs_carrier_delta_st=float(th["max_abs_carrier_delta_st"]),
+    )
+    report = evaluate_kill_gate_23(
+        cf_summary,
+        eval_v2_summary=eval_v2_summary,
+        cer_pct=cer_pct,
+        thresholds=th,
+    )
+    report["per_pair"] = per_pair
+
+    # Write CSV + JSON + Markdown atomically
+    csv_fields = [
+        "id",
+        "pair_group",
+        "category",
+        "target_word",
+        "original_target_tones",
+        "counterfactual_target_tones",
+        "valid",
+        "signed_delta_f0_st",
+        "raw_delta_f0_st",
+        "carrier_delta_f0_st",
+        "flip_direction_correct",
+        "exceeds_threshold",
+    ]
+    csv_path = out_root / "counterfactual_per_pair.csv"
+    tmp_csv = csv_path.with_name(f"{csv_path.name}.tmp.{os.getpid()}")
+    with open(tmp_csv, "w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=csv_fields, extrasaction="ignore")
+        writer.writeheader()
+        for row in per_pair:
+            writer.writerow(row)
+    os.replace(tmp_csv, csv_path)
+
+    write_json_atomic(out_root / "kill_gate_23_report.json", report)
+    write_text_atomic(out_root / "kill_gate_23_report.md", format_kill_gate_markdown(report))
+    return report
+
+
+# ---------------------------------------------------------------------------
+# 9. Resume-Safe Training Launcher with 30-min Drive Backups & CU Watchdog
+# ---------------------------------------------------------------------------
+def create_rotating_drive_backup(
+    src_dir: Path | str,
+    drive_backup_dir: Path | str,
+    *,
+    slot_index: int = 0,
+    skip_patterns: Sequence[str] = ("*.tmp*", "__pycache__"),
+) -> Path:
+    """Atomically write rotating `ckpt_backup_{a,b}.tar` to Drive (30-min durability)."""
+    src_root = Path(src_dir).resolve()
+    dst_root = Path(drive_backup_dir).resolve()
+    dst_root.mkdir(parents=True, exist_ok=True)
+    slot_name = "ckpt_backup_a.tar" if (int(slot_index) % 2 == 0) else "ckpt_backup_b.tar"
+    dst_tar = dst_root / slot_name
+    tmp_tar = dst_root / f"{slot_name}.tmp.{os.getpid()}"
+
+    with tarfile.open(tmp_tar, "w") as tf:
+        for p in sorted(src_root.rglob("*")):
+            if not p.is_file():
+                continue
+            rel = p.relative_to(src_root).as_posix()
+            if any(Path(rel).match(pat) for pat in skip_patterns):
+                continue
+            tf.inodes.clear()
+            tf.add(p, arcname=rel, recursive=False)
+    os.replace(tmp_tar, dst_tar)
+    return dst_tar
+
+
+def _find_latest_checkpoint(output_dir: Path) -> tuple[Path | None, int]:
+    if not output_dir.is_dir():
+        return None, -1
+    best_p: Path | None = None
+    best_step = -1
+    for child in output_dir.iterdir():
+        if not child.is_dir():
+            continue
+        m = _CKPT_STEP_RE.match(child.name)
+        if m:
+            step = int(m.group(1))
+            if step > best_step:
+                best_step = step
+                best_p = child
+    return best_p, best_step
+
+
+def run_supervised_training(
+    *,
+    backbone: str,
+    mode: str,
+    train_cmd: Sequence[str],
+    output_dir: Path | str,
+    drive_out_dir: Path | str | None = None,
+    cu_cap: float = DEFAULT_CU_CAP,
+    cu_per_hour: float = DEFAULT_CU_PER_HOUR,
+    prior_cu: float = 0.0,
+    backup_interval_minutes: float = DEFAULT_BACKUP_INTERVAL_MINUTES,
+    env_overrides: Mapping[str, str] | None = None,
+    sigterm_grace_secs: float = 30.0,
+) -> dict[str, Any]:
+    """Supervise training subprocess with 30-min rotating Drive backups and CU-cap watchdog."""
+    out_root = Path(output_dir).resolve()
+    out_root.mkdir(parents=True, exist_ok=True)
+    log_path = out_root / "train.log"
+
+    env = dict(os.environ)
+    env["PYTHONUNBUFFERED"] = "1"
+    if backbone == "voxcpm2":
+        env["TORCHDYNAMO_DISABLE"] = "1"
+    if env_overrides:
+        env.update(env_overrides)
+
+    t_start = time.time()
+    last_backup = t_start
+    backup_slot = 0
+    stop_reason = "completed"
+
+    proc = subprocess.Popen(
+        list(train_cmd),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+        env=env,
+    )
+
+    with open(log_path, "a", encoding="utf-8") as log_f:
+        while True:
+            ret = proc.poll()
+            if proc.stdout is not None:
+                ready, _, _ = select.select([proc.stdout], [], [], 1.0)
+                if ready:
+                    line = proc.stdout.readline()
+                    if line:
+                        log_f.write(line)
+                        log_f.flush()
+                        sys.stdout.write(line)
+                        sys.stdout.flush()
+
+            now = time.time()
+            elapsed_cu = (now - t_start) / 3600.0 * float(cu_per_hour)
+            cum_cu = float(prior_cu) + elapsed_cu
+
+            if drive_out_dir and (now - last_backup) >= float(backup_interval_minutes) * 60.0:
+                try:
+                    create_rotating_drive_backup(out_root, Path(drive_out_dir) / "backups", slot_index=backup_slot)
+                    backup_slot += 1
+                    last_backup = now
+                except Exception as exc:
+                    print(f"[wave2-train] backup warning: {exc}", flush=True)
+
+            if cum_cu >= float(cu_cap) and ret is None:
+                stop_reason = "cu_cap_reached"
+                print(
+                    f"[wave2-train] CU cap reached ({cum_cu:.3f} >= {cu_cap:.2f}); sending SIGTERM...",
+                    flush=True,
+                )
+                proc.send_signal(signal.SIGTERM)
+                try:
+                    proc.wait(timeout=float(sigterm_grace_secs))
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+                break
+
+            if ret is not None:
+                if ret != 0:
+                    stop_reason = f"nonzero_exit_{ret}"
+                break
+
+    if drive_out_dir:
+        try:
+            create_rotating_drive_backup(out_root, Path(drive_out_dir) / "backups", slot_index=backup_slot)
+            copy_file_atomic(log_path, Path(drive_out_dir) / "logs" / f"{backbone}_{mode}_train.log")
+        except Exception as exc:
+            print(f"[wave2-train] final backup warning: {exc}", flush=True)
+
+    latest_ckpt, latest_step = _find_latest_checkpoint(out_root)
+    summary = {
+        "backbone": backbone,
+        "mode": mode,
+        "returncode": int(proc.returncode if proc.returncode is not None else -1),
+        "stop_reason": stop_reason,
+        "wall_secs": round(time.time() - t_start, 2),
+        "session_cu": round((time.time() - t_start) / 3600.0 * float(cu_per_hour), 4),
+        "latest_checkpoint": str(latest_ckpt) if latest_ckpt else None,
+        "latest_step": int(latest_step),
+        "finished_utc": _utc_now(),
+    }
+    write_json_atomic(out_root / "train_summary.json", summary)
+    return summary
+
+
+# ---------------------------------------------------------------------------
+# 10. CLI Entrypoint
+# ---------------------------------------------------------------------------
+def _cmd_install_py313_patch(args: argparse.Namespace) -> int:
+    res = install_py313_patch(
+        venv_python=args.venv_python,
+        site_packages_dir=args.site_packages_dir,
+    )
+    print(json.dumps(res, indent=2), flush=True)
+    return 0
+
+
+def _cmd_validate_data(args: argparse.Namespace) -> int:
+    reports: dict[str, Any] = {}
+    if args.train_jsonl:
+        rows = load_jsonl(args.train_jsonl)
+        reports["train"] = validate_toned_records(
+            rows,
+            kind="train_manifest",
+            expected_style=args.tone_style,
+            min_tbu_coverage=args.min_tbu_coverage,
+            require_all_tbus=args.strict_all_tbus,
+            use_g2p=args.use_g2p,
+            g2p_backend=args.g2p_backend,
+        )
+    if args.prompts:
+        prompts = load_prompts_file(args.prompts)
+        reports["prompts"] = validate_toned_records(
+            prompts,
+            kind="inference_prompts",
+            expected_style=args.tone_style,
+            min_tbu_coverage=args.min_tbu_coverage,
+            require_all_tbus=args.strict_all_tbus,
+            use_g2p=args.use_g2p,
+            g2p_backend=args.g2p_backend,
+        )
+    if not reports:
+        raise SystemExit("error: provide --train-jsonl and/or --prompts")
+    if args.out_json:
+        write_json_atomic(args.out_json, reports)
+    print(json.dumps(reports, indent=2), flush=True)
+    return 0
+
+
+def _cmd_check_tokenizer(args: argparse.Namespace) -> int:
+    tok = load_hf_tokenizer(args.model, subfolder=args.subfolder)
+    res = resolve_tone_notation_mode(tok, preferred_style=args.preferred_style)
+    res["model"] = str(args.model)
+    res["subfolder"] = args.subfolder
+    res["backbone"] = args.backbone
+    if args.out_json:
+        write_json_atomic(args.out_json, res)
+    print(json.dumps(res, indent=2), flush=True)
+    return 0
+
+
+def _cmd_prepare_data(args: argparse.Namespace) -> int:
+    excl = [x.strip() for x in str(args.exclude_ids).split(",") if x.strip()]
+    res = prepare_toned_training_manifests(
+        train_jsonl=args.train_jsonl,
+        val_jsonl=args.val_jsonl,
+        out_dir=args.out_dir,
+        backbone=args.backbone,
+        target_tone_style=args.tone_style,
+        min_tbu_coverage=args.min_tbu_coverage,
+        require_all_tbus=args.strict_all_tbus,
+        excluded_ids=excl,
+        val_fraction=args.val_fraction,
+        seed=args.seed,
+        normalize_audio_loudness=args.normalize_audio,
+        target_sr=args.target_sr,
+        target_rms_dbfs=args.target_rms_dbfs,
+        use_g2p=args.use_g2p,
+        g2p_backend=args.g2p_backend,
+    )
+    print(json.dumps(res, indent=2), flush=True)
+    return 0
+
+
+def _cmd_build_train_config(args: argparse.Namespace) -> int:
+    if args.backbone == "omnivoice":
+        cfg = build_omnivoice_train_config(
+            init_from_checkpoint=args.init_model,
+            mode=args.mode,
+            tone_style=args.tone_style,
+            steps=args.steps,
+            learning_rate=args.lr,
+            lora_r=args.lora_r,
+            lora_alpha=args.lora_alpha,
+            seed=args.seed,
+            resume_from_checkpoint=args.resume_from,
+        )
+        out_p = Path(args.out)
+        write_json_atomic(out_p, cfg)
+    else:
+        if not args.train_manifest or not args.save_path:
+            raise SystemExit("error: voxcpm2 build-train-config requires --train-manifest and --save-path")
+        cfg = build_voxcpm2_train_config(
+            pretrained_path=args.init_model,
+            train_manifest=args.train_manifest,
+            val_manifest=args.val_manifest,
+            save_path=args.save_path,
+            mode=args.mode,
+            hf_model_id=args.hf_model_id or VOXCPM2_GHANA_REPO,
+            tone_style=args.tone_style,
+            max_steps=args.steps,
+            learning_rate=args.lr,
+            sample_rate=args.sample_rate or VOXCPM2_SR,
+            lora_r=args.lora_r if args.lora_r is not None else VOXCPM2_LORA_R,
+            lora_alpha=args.lora_alpha,
+            lora_enable_proj=not bool(args.no_lora_proj),
+            target_rms_dbfs=args.target_rms_dbfs if args.target_rms_dbfs is not None else VOXCPM2_TARGET_DBFS,
+            use_g2p=args.use_g2p,
+            g2p_backend=args.g2p_backend,
+        )
+        out_p = Path(args.out)
+        if out_p.suffix.lower() in (".yaml", ".yml"):
+            import yaml
+
+            write_text_atomic(out_p, yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True))
+        else:
+            write_json_atomic(out_p, cfg)
+    print(json.dumps({"out": str(out_p), "backbone": args.backbone, "mode": args.mode}, indent=2), flush=True)
+    return 0
+
+
+def _cmd_train(args: argparse.Namespace) -> int:
+    # Enforce 100%-consistency preflight before launching any GPU training
+    if args.train_jsonl:
+        validate_toned_records(
+            load_jsonl(args.train_jsonl),
+            kind=f"{args.backbone}_preflight_train",
+            expected_style=args.tone_style,
+            use_g2p=args.use_g2p,
+            g2p_backend=args.g2p_backend,
+        )
+    else:
+        assert_no_tone_stripping_g2p(use_g2p=args.use_g2p, g2p_backend=args.g2p_backend)
+
+    out_dir = Path(args.output_dir).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    py_bin = str(args.venv_python or sys.executable)
+
+    if args.backbone == "omnivoice":
+        if not args.train_config or not args.data_config:
+            raise SystemExit("error: omnivoice train requires --train-config and --data-config")
+        accel_bin = str(Path(py_bin).resolve().parent / "accelerate")
+        if not Path(accel_bin).is_file():
+            accel_cmd = [py_bin, "-m", "accelerate.commands.launch"]
+        else:
+            accel_cmd = [accel_bin, "launch"]
+        train_cmd = [
+            *accel_cmd,
+            "--num_processes",
+            "1",
+            "--mixed_precision",
+            "bf16",
+            "-m",
+            "omnivoice.cli.train",
+            "--train_config",
+            str(Path(args.train_config).resolve()),
+            "--data_config",
+            str(Path(args.data_config).resolve()),
+            "--output_dir",
+            str(out_dir),
+        ]
+    else:
+        if not args.train_config or not args.upstream_script:
+            raise SystemExit("error: voxcpm2 train requires --train-config and --upstream-script")
+        train_cmd = [
+            py_bin,
+            str(Path(args.upstream_script).resolve()),
+            "--config_path",
+            str(Path(args.train_config).resolve()),
+        ]
+
+    summary = run_supervised_training(
+        backbone=args.backbone,
+        mode=args.mode,
+        train_cmd=train_cmd,
+        output_dir=out_dir,
+        drive_out_dir=args.drive_out_dir,
+        cu_cap=args.cu_cap,
+        cu_per_hour=args.cu_per_hour,
+        prior_cu=args.prior_cu,
+        backup_interval_minutes=args.backup_interval_minutes,
+    )
+    print(json.dumps(summary, indent=2), flush=True)
+    return 0 if summary["returncode"] == 0 or summary["stop_reason"] == "cu_cap_reached" else 1
+
+
+def _cmd_build_counterfactual_prompts(args: argparse.Namespace) -> int:
+    minimal_pairs = json.loads(Path(args.minimal_pairs).read_text(encoding="utf-8"))
+    diac_prompts = load_prompts_file(args.diacritized_prompts) if args.diacritized_prompts else None
+    pairs = build_counterfactual_suite(
+        minimal_pairs,
+        diacritized_prompts=diac_prompts,
+        style=args.tone_style,
+        min_tbu_coverage=args.min_tbu_coverage,
+    )
+    payload = {
+        "n_pairs": len(pairs),
+        "tone_style": args.tone_style,
+        "source_minimal_pairs": str(args.minimal_pairs),
+        "source_diacritized_prompts": str(args.diacritized_prompts) if args.diacritized_prompts else None,
+        "created_utc": _utc_now(),
+        "pairs": pairs,
+    }
+    write_json_atomic(args.out, payload)
+    print(json.dumps({"out": str(args.out), "n_pairs": len(pairs), "tone_style": args.tone_style}, indent=2), flush=True)
+    return 0
+
+
+def _cmd_eval_kill_gate(args: argparse.Namespace) -> int:
+    out_dir = Path(args.out_dir).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    manifest_path = out_dir / "counterfactual_synth_manifest.json"
+
+    if args.phase in ("synth", "all"):
+        assert_no_tone_stripping_g2p(use_g2p=args.use_g2p, g2p_backend=args.g2p_backend)
+        if not args.counterfactual_prompts:
+            raise SystemExit("error: --phase synth/all requires --counterfactual-prompts")
+        if not args.ckpt_dir:
+            raise SystemExit("error: --phase synth/all requires --ckpt-dir")
+        cf_doc = json.loads(Path(args.counterfactual_prompts).read_text(encoding="utf-8"))
+        pairs = cf_doc["pairs"] if isinstance(cf_doc, dict) else cf_doc
+        ref_txt = Path(args.ref_txt).read_text(encoding="utf-8").strip() if args.ref_txt else args.ref_text
+        synth_fn, cleanup = _create_backbone_synthesizer(
+            backbone=args.backbone,
+            ckpt_dir=args.ckpt_dir,
+            mode=args.mode,
+            base_ckpt_dir=args.base_model,
+            ref_wav=args.ref_wav,
+            ref_text=ref_txt,
+            device=args.device,
+            seed=args.seed,
+            tone_style=args.tone_style,
+            work_dir=out_dir / "refs",
+        )
+        try:
+            synth_manifest = run_counterfactual_synth(
+                pairs,
+                out_dir=out_dir,
+                synth_fn=synth_fn,
+                seed=args.seed,
+                tone_style=args.tone_style,
+                force=bool(args.force),
+            )
+        finally:
+            cleanup()
+        if args.phase == "synth":
+            print(
+                json.dumps(
+                    {
+                        "phase": "synth",
+                        "n_pairs": synth_manifest["n_pairs"],
+                        "manifest": str(manifest_path),
+                    },
+                    indent=2,
+                ),
+                flush=True,
+            )
+            return 0
+    else:
+        synth_manifest = json.loads(
+            Path(args.synth_manifest or manifest_path).read_text(encoding="utf-8")
+        )
+
+    eval_v2_summary = (
+        json.loads(Path(args.eval_v2_summary).read_text(encoding="utf-8"))
+        if args.eval_v2_summary
+        else None
+    )
+    thresholds = {
+        "min_signed_delta_f0_st": args.min_signed_delta_st,
+        "min_flip_accuracy": args.min_flip_acc,
+        "min_eval_v2_unit_r": args.min_unit_r,
+        "min_eval_v2_tone_bacc_2class": args.min_tone_bacc_2class,
+        "max_cer_pct": args.max_cer_pct,
+    }
+    report = run_counterfactual_score(
+        synth_manifest,
+        out_dir=out_dir,
+        eval_v2_summary=eval_v2_summary,
+        cer_pct=args.cer_pct,
+        thresholds=thresholds,
+        adaptive=not bool(args.no_adaptive),
+    )
+    print("\n" + format_kill_gate_markdown(report), flush=True)
+    return 0 if report["pass"] else 2
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    # 1. install-py313-patch
+    p_py = sub.add_parser("install-py313-patch", help="Install Py3.13 torchaudio.load -> soundfile hook")
+    p_py.add_argument("--venv-python", default=None)
+    p_py.add_argument("--site-packages-dir", default=None)
+
+    # 2. validate-data
+    p_val = sub.add_parser("validate-data", help="Enforce 100%%-consistency law on manifests/prompts")
+    p_val.add_argument("--train-jsonl", default=None)
+    p_val.add_argument("--prompts", default=None)
+    p_val.add_argument("--tone-style", choices=("auto", "unicode", "ascii"), default="auto")
+    p_val.add_argument("--min-tbu-coverage", type=float, default=0.85)
+    p_val.add_argument("--strict-all-tbus", action="store_true")
+    p_val.add_argument("--use-g2p", action="store_true")
+    p_val.add_argument("--g2p-backend", default=None)
+    p_val.add_argument("--out-json", default=None)
+
+    # 3. check-tokenizer
+    p_tok = sub.add_parser("check-tokenizer", help="Audit tokenizer coverage of toned Twi characters")
+    p_tok.add_argument("--backbone", choices=SUPPORTED_BACKBONES, required=True)
+    p_tok.add_argument("--model", required=True)
+    p_tok.add_argument("--subfolder", default=None)
+    p_tok.add_argument("--preferred-style", choices=("auto", "unicode", "ascii"), default="auto")
+    p_tok.add_argument("--out-json", default=None)
+
+    # 4. prepare-data
+    p_prep = sub.add_parser("prepare-data", help="Validate & prepare 100%%-toned manifests for a backbone")
+    p_prep.add_argument("--backbone", choices=SUPPORTED_BACKBONES, required=True)
+    p_prep.add_argument("--train-jsonl", required=True)
+    p_prep.add_argument("--val-jsonl", default=None)
+    p_prep.add_argument("--out-dir", required=True)
+    p_prep.add_argument("--tone-style", choices=SUPPORTED_TONE_STYLES, default="unicode")
+    p_prep.add_argument("--min-tbu-coverage", type=float, default=0.85)
+    p_prep.add_argument("--strict-all-tbus", action="store_true")
+    p_prep.add_argument("--exclude-ids", default=",".join(DEFAULT_EXCLUDED_SPEAKER_UTT_IDS))
+    p_prep.add_argument("--val-fraction", type=float, default=0.05)
+    p_prep.add_argument("--seed", type=int, default=42)
+    p_prep.add_argument("--normalize-audio", action="store_true")
+    p_prep.add_argument("--target-sr", type=int, default=None)
+    p_prep.add_argument("--target-rms-dbfs", type=float, default=None)
+    p_prep.add_argument("--use-g2p", action="store_true")
+    p_prep.add_argument("--g2p-backend", default=None)
+
+    # 5. build-train-config
+    p_cfg = sub.add_parser("build-train-config", help="Emit validated OmniVoice JSON or VoxCPM2 YAML config")
+    p_cfg.add_argument("--backbone", choices=SUPPORTED_BACKBONES, required=True)
+    p_cfg.add_argument("--mode", choices=SUPPORTED_MODES, default="lora")
+    p_cfg.add_argument("--init-model", required=True)
+    p_cfg.add_argument("--out", required=True)
+    p_cfg.add_argument("--tone-style", choices=SUPPORTED_TONE_STYLES, default="unicode")
+    p_cfg.add_argument("--steps", type=int, default=None)
+    p_cfg.add_argument("--lr", type=float, default=None)
+    p_cfg.add_argument("--lora-r", type=int, default=None)
+    p_cfg.add_argument("--lora-alpha", type=int, default=None)
+    p_cfg.add_argument("--no-lora-proj", action="store_true")
+    p_cfg.add_argument("--seed", type=int, default=42)
+    p_cfg.add_argument("--resume-from", default=None)
+    p_cfg.add_argument("--train-manifest", default=None)
+    p_cfg.add_argument("--val-manifest", default=None)
+    p_cfg.add_argument("--save-path", default=None)
+    p_cfg.add_argument("--hf-model-id", default=None)
+    p_cfg.add_argument("--sample-rate", type=int, default=None)
+    p_cfg.add_argument("--target-rms-dbfs", type=float, default=None)
+    p_cfg.add_argument("--use-g2p", action="store_true")
+    p_cfg.add_argument("--g2p-backend", default=None)
+
+    # 6. train
+    p_tr = sub.add_parser("train", help="Resume-safe training with 30-min Drive backups & CU watchdog")
+    p_tr.add_argument("--backbone", choices=SUPPORTED_BACKBONES, required=True)
+    p_tr.add_argument("--mode", choices=SUPPORTED_MODES, default="lora")
+    p_tr.add_argument("--train-config", required=True)
+    p_tr.add_argument("--data-config", default=None)
+    p_tr.add_argument("--upstream-script", default=None)
+    p_tr.add_argument("--train-jsonl", default=None, help="Optional JSONL to preflight-check for 100%% tone consistency")
+    p_tr.add_argument("--output-dir", required=True)
+    p_tr.add_argument("--drive-out-dir", default=None)
+    p_tr.add_argument("--venv-python", default=None)
+    p_tr.add_argument("--tone-style", choices=("auto", "unicode", "ascii"), default="auto")
+    p_tr.add_argument("--cu-cap", type=float, default=DEFAULT_CU_CAP)
+    p_tr.add_argument("--cu-per-hour", type=float, default=DEFAULT_CU_PER_HOUR)
+    p_tr.add_argument("--prior-cu", type=float, default=0.0)
+    p_tr.add_argument("--backup-interval-minutes", type=float, default=DEFAULT_BACKUP_INTERVAL_MINUTES)
+    p_tr.add_argument("--use-g2p", action="store_true")
+    p_tr.add_argument("--g2p-backend", default=None)
+
+    # 7. build-counterfactual-prompts
+    p_cf = sub.add_parser("build-counterfactual-prompts", help="Generate H<->L counterfactual pairs from minimal_pairs_40.json")
+    p_cf.add_argument("--minimal-pairs", default=str(DEFAULT_MINIMAL_PAIRS))
+    p_cf.add_argument("--diacritized-prompts", default=None, help="Step 2.2 diacritized sentences mapping id -> toned_text")
+    p_cf.add_argument("--tone-style", choices=SUPPORTED_TONE_STYLES, default="unicode")
+    p_cf.add_argument("--min-tbu-coverage", type=float, default=0.85)
+    p_cf.add_argument("--out", required=True)
+
+    # 8. eval-kill-gate
+    p_kg = sub.add_parser("eval-kill-gate", help="Run Kill-Gate 2.3 (Counterfactual Tone-Swap + Eval v2)")
+    p_kg.add_argument("--backbone", choices=SUPPORTED_BACKBONES, required=True)
+    p_kg.add_argument("--phase", choices=("synth", "score", "all"), default="all")
+    p_kg.add_argument("--out-dir", required=True)
+    p_kg.add_argument("--counterfactual-prompts", default=None)
+    p_kg.add_argument("--synth-manifest", default=None)
+    p_kg.add_argument("--ckpt-dir", default=None)
+    p_kg.add_argument("--base-model", default=None)
+    p_kg.add_argument("--mode", choices=SUPPORTED_MODES, default="lora")
+    p_kg.add_argument("--ref-wav", default=None)
+    p_kg.add_argument("--ref-txt", default=None)
+    p_kg.add_argument("--ref-text", default=None)
+    p_kg.add_argument("--tone-style", choices=("auto", "unicode", "ascii"), default="unicode")
+    p_kg.add_argument("--device", default="cuda")
+    p_kg.add_argument("--seed", type=int, default=42)
+    p_kg.add_argument("--force", action="store_true")
+    p_kg.add_argument("--eval-v2-summary", default=None)
+    p_kg.add_argument("--cer-pct", type=float, default=None)
+    p_kg.add_argument("--min-signed-delta-st", type=float, default=KILL_GATE_DEFAULTS["min_signed_delta_f0_st"])
+    p_kg.add_argument("--min-flip-acc", type=float, default=KILL_GATE_DEFAULTS["min_flip_accuracy"])
+    p_kg.add_argument("--min-unit-r", type=float, default=KILL_GATE_DEFAULTS["min_eval_v2_unit_r"])
+    p_kg.add_argument("--min-tone-bacc-2class", type=float, default=KILL_GATE_DEFAULTS["min_eval_v2_tone_bacc_2class"])
+    p_kg.add_argument("--max-cer-pct", type=float, default=KILL_GATE_DEFAULTS["max_cer_pct"])
+    p_kg.add_argument("--no-adaptive", action="store_true")
+    p_kg.add_argument("--use-g2p", action="store_true")
+    p_kg.add_argument("--g2p-backend", default=None)
+
+    return ap
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    handlers = {
+        "install-py313-patch": _cmd_install_py313_patch,
+        "validate-data": _cmd_validate_data,
+        "check-tokenizer": _cmd_check_tokenizer,
+        "prepare-data": _cmd_prepare_data,
+        "build-train-config": _cmd_build_train_config,
+        "train": _cmd_train,
+        "build-counterfactual-prompts": _cmd_build_counterfactual_prompts,
+        "eval-kill-gate": _cmd_eval_kill_gate,
+    }
+    return handlers[args.cmd](args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
