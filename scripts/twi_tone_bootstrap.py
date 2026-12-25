@@ -772,9 +772,9 @@ class AkanViterbiConfig:
     # - Initial: !H strictly forbidden (0.0)
     # - From L: !H strictly forbidden (0.0)
     init_probs: tuple[float, float, float] = (0.5, 0.5, 0.0)
-    trans_from_h: tuple[float, float, float] = (0.48, 0.37, 0.15)
+    trans_from_h: tuple[float, float, float] = (0.40, 0.32, 0.28)
     trans_from_l: tuple[float, float, float] = (0.50, 0.50, 0.0)
-    trans_from_downstep_h: tuple[float, float, float] = (0.48, 0.40, 0.12)
+    trans_from_downstep_h: tuple[float, float, float] = (0.40, 0.38, 0.22)
     refinement_iters: int = 2
 
 
@@ -817,7 +817,8 @@ def _build_terrace_means(cfg: AkanViterbiConfig) -> np.ndarray:
         )
         means[d, 0] = mu_h_d  # H at terrace d
         means[d, 1] = mu_l_d  # L at terrace d
-        means[d, 2] = mu_h_d  # !H at terrace d (already incremented on entry)
+        # !H at terrace d: lower than H by half a downstep so !H can actually win on F0 level
+        means[d, 2] = mu_h_d - 0.5 * cfg.downstep_st
     return means
 
 

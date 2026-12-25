@@ -60,7 +60,8 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 DEFAULT_MODEL_NAME = "google/byt5-small"
 DEFAULT_MINIMAL_PAIRS_JSON = REPO_ROOT / "results" / "stage3_eval_v2" / "minimal_pairs_40.json"
-DEFAULT_DRIVE_OUT_DIR = "/content/drive/MyDrive/ghana_sts/tts_stage3/wave2_tone/byt5"
+DEFAULT_EVAL_30_JSON = REPO_ROOT / "results" / "stage3_voice_round1" / "eval_sentences_30.json"
+DEFAULT_DRIVE_OUT_DIR = "/content/drive/MyDrive/ghana_sts/tts_stage3/wave2_tone/byt5_v2"
 STEP21_REQUIRED_FIELDS: tuple[str, ...] = (
     "id",
     "speaker_id",
@@ -780,6 +781,26 @@ def normalize_step21_record(raw: dict[str, Any], *, index: int = 0) -> dict[str,
         mean_confidence = 1.0
     mean_confidence = max(0.0, min(1.0, mean_confidence))
 
+    # Per-TBU confidences (aligned 1:1 with tbu_tones); optional field from Step 2.1 v2
+    tbu_conf_raw = raw.get("tbu_confidences")
+    tbu_confidences: list[float] | None = None
+    if isinstance(tbu_conf_raw, list):
+        tbu_confidences = []
+        for c in tbu_conf_raw:
+            try:
+                cv = float(1.0 if c is None else c)
+            except (TypeError, ValueError):
+                cv = 1.0
+            if not math.isfinite(cv):
+                cv = 1.0
+            tbu_confidences.append(max(0.0, min(1.0, cv)))
+        # Align with tbu_tones length if possible
+        if tbu_tones is not None and len(tbu_confidences) != len(tbu_tones):
+            if len(tbu_confidences) < len(tbu_tones):
+                tbu_confidences = tbu_confidences + [1.0] * (len(tbu_tones) - len(tbu_confidences))
+            else:
+                tbu_confidences = tbu_confidences[: len(tbu_tones)]
+
     return {
         "id": rec_id,
         "speaker_id": speaker_id,
@@ -789,6 +810,7 @@ def normalize_step21_record(raw: dict[str, Any], *, index: int = 0) -> dict[str,
         "toned_ascii": unicodedata.normalize("NFC", str(toned_ascii)),
         "tbu_tones": tbu_tones,
         "mean_confidence": mean_confidence,
+        "tbu_confidences": tbu_confidences,
         "split": _normalize_split_name(raw.get("split")),
     }
 
@@ -1023,6 +1045,492 @@ def compute_sample_weight(
 
 
 # ---------------------------------------------------------------------------
+# 2b. Per-TBU Confidence Masking, WAXAL Upsampling, Lexicon & Grammatical-Tone Mix
+# ---------------------------------------------------------------------------
+def _get_tone_diacritic_bytes(style: str) -> dict[str, bytes]:
+    """Return the UTF-8 byte sequences of the tone diacritic marks for each tone label.
+
+    For Unicode style: combining acute (H), combining grave (L), and the !H diacritic
+    (combining acute + downstep sign, or combining macron).
+    For ASCII style: the ``:H``, ``:L``, ``:!H`` tag suffixes.
+    """
+    if style == "ascii":
+        return {
+            "H": b":H",
+            "L": b":L",
+            "!H": b":!H",
+        }
+    # Unicode style
+    return {
+        "H": COMBINING_ACUTE.encode("utf-8"),
+        "L": COMBINING_GRAVE.encode("utf-8"),
+        # !H in Unicode is combining acute + downstep sign (ꜜ), or combining macron
+        "!H": (COMBINING_ACUTE + DOWNSTEP_SIGN).encode("utf-8"),
+        # Also handle macron as an alternative !H representation
+        "!H_macron": COMBINING_MACRON.encode("utf-8"),
+    }
+
+
+def _find_tbu_diacritic_byte_spans(
+    target_text: str,
+    *,
+    style: str = "unicode",
+) -> list[list[tuple[int, int]]]:
+    """Return per-TBU UTF-8 byte spans `(start, end)` of tone diacritics in `target_text`.
+
+    The returned list is aligned 1-to-1 with `find_akan_tbu_positions(untoned)`.
+    - For ASCII style: spans cover only the `:H`, `:L`, `:!H` tag bytes (base char untouched).
+    - For Unicode style:
+      - Decomposed TBUs (`ɛ́`, `ɛ̀`, `ɛ́ꜜ`, `ɔ́`, `ɔ̀`, `m̀`, or NFD `a\\u0301`): spans cover
+        ONLY the combining mark + downstep (`ꜜ`) bytes; base character bytes are untouched.
+      - Precomposed NFC TBUs (`á`, `à`, `é`, `è`, `í`, `ì`, `ó`, `ò`, `ú`, `ù`, `ń`, `ǹ`,
+        `ḿ`, plus optional `ꜜ`): spans cover the precomposed toned character bytes (+ any
+        trailing `ꜜ` bytes), since NFC merges base and tone into a single UTF-8 sequence.
+    - Non-TBU characters (consonants, onset nasals, spaces, punctuation) are never included.
+    """
+    untoned = strip_surface_tones(target_text, style=style)
+    untoned_tbu_positions = find_akan_tbu_positions(untoned)
+    tbu_pos_to_idx = {pos: i for i, pos in enumerate(untoned_tbu_positions)}
+    spans: list[list[tuple[int, int]]] = [[] for _ in untoned_tbu_positions]
+
+    if not untoned_tbu_positions:
+        return spans
+
+    if style == "ascii":
+        idx = 0
+        n = len(target_text)
+        byte_offset = 0
+        char_pos = 0
+        while idx < n:
+            m = _ASCII_CHAR_TONE_RE.match(target_text, idx)
+            if m:
+                base_char = m.group(1)
+                full_seg = target_text[idx : m.end()]
+                base_len = len(base_char.encode("utf-8"))
+                full_len = len(full_seg.encode("utf-8"))
+                tbu_i = tbu_pos_to_idx.get(char_pos)
+                if tbu_i is not None and full_len > base_len:
+                    spans[tbu_i].append((byte_offset + base_len, byte_offset + full_len))
+                byte_offset += full_len
+                char_pos += 1
+                idx = m.end()
+            else:
+                byte_offset += len(target_text[idx].encode("utf-8"))
+                char_pos += 1
+                idx += 1
+        return spans
+
+    # Unicode style: mirror extract_tones_per_base_char base-char indexing
+    byte_offset = 0
+    char_pos = 0
+    last_tbu_idx: int | None = None
+    has_base_unit = False
+
+    for ch in target_text:
+        ch_len = len(ch.encode("utf-8"))
+        ch_start = byte_offset
+        ch_end = byte_offset + ch_len
+
+        if ch == DOWNSTEP_SIGN:
+            if last_tbu_idx is not None:
+                spans[last_tbu_idx].append((ch_start, ch_end))
+            byte_offset = ch_end
+            continue
+
+        if ch in TONE_COMBINING_MARKS:
+            if last_tbu_idx is not None:
+                spans[last_tbu_idx].append((ch_start, ch_end))
+            byte_offset = ch_end
+            continue
+
+        if unicodedata.combining(ch) > 0 and has_base_unit:
+            # Non-tone combining mark attached to previous base char; does not advance char_pos
+            byte_offset = ch_end
+            continue
+
+        # New base character at char_pos
+        has_base_unit = True
+        tbu_i = tbu_pos_to_idx.get(char_pos)
+        last_tbu_idx = tbu_i
+        if tbu_i is not None:
+            nfd = unicodedata.normalize("NFD", ch)
+            has_precomposed_tone = any(
+                sub in TONE_COMBINING_MARKS or sub == DOWNSTEP_SIGN for sub in nfd
+            )
+            if has_precomposed_tone:
+                spans[tbu_i].append((ch_start, ch_end))
+
+        char_pos += 1
+        byte_offset = ch_end
+
+    return spans
+
+
+def _mask_tbu_diacritic_bytes(
+    labels: Any,
+    target_text: str,
+    tbu_tones: Sequence[str | None],
+    tbu_confidences: Sequence[float] | None,
+    tokenizer: Any,
+    *,
+    mask_threshold: float = 0.90,
+    weight_mode: str = "mask",
+    style: str = "unicode",
+) -> tuple[Any, int, int]:
+    """Mask (set to -100) the tone-diacritic byte tokens of low-confidence TBUs.
+
+    ByT5 tokenizes UTF-8 bytes with a +3 special-token offset (0=pad, 1=eos, 2=unk;
+    byte `b` -> token ID `b + 3`) and appends EOS at the end.  This function locates
+    the exact UTF-8 byte spans of tone diacritics for each TBU, maps them 1-to-1 to
+    ByT5 label token positions (never masking EOS, padding, or separate base-character
+    bytes), and sets tokens to `-100` when the TBU confidence is below `mask_threshold`.
+
+    Returns `(masked_labels, n_diacritic_bytes_masked, n_diacritic_bytes_total)`.
+    """
+    if weight_mode != "mask" or mask_threshold <= 0.0:
+        return labels, 0, 0
+    if tbu_confidences is None or len(tbu_confidences) == 0:
+        return labels, 0, 0
+    if len(tbu_confidences) != len(tbu_tones):
+        return labels, 0, 0
+
+    tbu_byte_spans = _find_tbu_diacritic_byte_spans(target_text, style=style)
+    if len(tbu_byte_spans) != len(tbu_tones):
+        return labels, 0, 0
+
+    target_bytes = target_text.encode("utf-8")
+    if tokenizer is not None and hasattr(tokenizer, "encode"):
+        target_token_ids = list(tokenizer.encode(target_text, add_special_tokens=False))
+    else:
+        # Standard ByT5 byte-to-token mapping: token_id = byte + 3
+        target_token_ids = [b + 3 for b in target_bytes]
+
+    # Verify 1:1 UTF-8 byte-to-token correspondence (guaranteed for ByT5)
+    if len(target_token_ids) != len(target_bytes):
+        return labels, 0, 0
+
+    labels_list = labels.tolist() if hasattr(labels, "tolist") else list(labels)
+    seq_len = len(labels_list)
+    if seq_len == 0:
+        return labels, 0, 0
+
+    eos_token_id = getattr(tokenizer, "eos_token_id", 1) if tokenizer is not None else 1
+
+    # Locate active target content span strictly before EOS and -100 padding
+    content_end = seq_len
+    for pos, tid in enumerate(labels_list):
+        if tid == -100 or (eos_token_id is not None and tid == eos_token_id):
+            content_end = pos
+            break
+
+    if content_end == 0:
+        return labels, 0, 0
+
+    match_len = min(len(target_token_ids), content_end)
+    if labels_list[:match_len] == target_token_ids[:match_len]:
+        target_start = 0
+    else:
+        target_start = None
+        for start in range(content_end):
+            rem = min(len(target_token_ids), content_end - start)
+            if rem > 0 and labels_list[start : start + rem] == target_token_ids[:rem]:
+                target_start = start
+                break
+        if target_start is None:
+            return labels, 0, 0
+
+    n_masked = 0
+    n_total_diacritics = 0
+    new_labels = labels.clone() if hasattr(labels, "clone") else list(labels_list)
+
+    for tbu_i, (conf, spans) in enumerate(zip(tbu_confidences, tbu_byte_spans)):
+        tone = tbu_tones[tbu_i]
+        if tone is None or tone not in VALID_TONE_LABELS:
+            continue
+        if not spans:
+            continue
+        for start_byte, end_byte in spans:
+            for byte_pos in range(start_byte, end_byte):
+                token_pos = target_start + byte_pos
+                if 0 <= token_pos < content_end:
+                    n_total_diacritics += 1
+                    if float(conf) < mask_threshold:
+                        new_labels[token_pos] = -100
+                        n_masked += 1
+
+    return new_labels, n_masked, n_total_diacritics
+
+
+def _load_wiktionary_lexicon(
+    lexicon_path: Path | str,
+) -> list[dict[str, Any]]:
+    """Load clean Wiktionary Akan tone-marked entries from the JSON file.
+
+    Returns a list of ``{orthography, tone_sequence, dialect}`` dicts for entries
+    that have a valid tone sequence and a non-empty orthography.
+    """
+    p = Path(lexicon_path)
+    if not p.is_file():
+        return []
+    data = json.loads(p.read_text(encoding="utf-8"))
+    entries = data.get("entries", []) if isinstance(data, dict) else []
+    result: list[dict[str, Any]] = []
+    for e in entries:
+        orth = str(e.get("orthography") or "").strip()
+        tones = e.get("tone_sequence")
+        if not orth or not isinstance(tones, list) or not tones:
+            continue
+        # Only keep entries with valid tone labels
+        valid = all(t in VALID_TONE_LABELS for t in tones)
+        if not valid:
+            continue
+        # Skip entries with hyphens or non-word characters at start/end
+        if orth.startswith("-") or orth.endswith("-"):
+            continue
+        result.append({
+            "orthography": orth,
+            "tone_sequence": [str(t) for t in tones],
+            "dialect": str(e.get("dialect") or "Akan"),
+        })
+    return result
+
+
+def _build_lexicon_training_examples(
+    lexicon_entries: Sequence[dict[str, Any]],
+    *,
+    upsample: int = 1,
+) -> list[dict[str, Any]]:
+    """Convert Wiktionary lexicon entries into clean training records.
+
+    Each entry becomes a train-only record with ``tbu_confidences = [1.0, ...]``.
+    """
+    records: list[dict[str, Any]] = []
+    for entry in lexicon_entries:
+        orth = entry["orthography"]
+        tones = entry["tone_sequence"]
+        tbu_positions = find_akan_tbu_positions(orth)
+        if len(tbu_positions) != len(tones):
+            # Try to align: only use if lengths match
+            continue
+        if not tbu_positions:
+            continue
+        toned_uni = apply_surface_tones(orth, tones, style="unicode", strict=True)
+        toned_asc = apply_surface_tones(orth, tones, style="ascii", strict=True)
+        rec = {
+            "id": f"lex_{hashlib.md5(orth.encode()).hexdigest()[:8]}",
+            "speaker_id": "lexicon_wiktionary",
+            "source": "wiktionary_akan",
+            "untoned_text": orth,
+            "toned_unicode": toned_uni,
+            "toned_ascii": toned_asc,
+            "tbu_tones": list(tones),
+            "mean_confidence": 1.0,
+            "tbu_confidences": [1.0] * len(tones),
+            "split": "train",
+        }
+        for _ in range(max(1, upsample)):
+            records.append(dict(rec))
+    return records
+
+
+def _generate_grammatical_tone_examples() -> list[dict[str, Any]]:
+    """Generate a compact, linguistically accurate set of Akan grammatical-tone templates.
+
+    Covers:
+    - Negation tone polarity (n-/m-/an- negative prefix + verb tone patterns)
+    - Habitual vs stative/progressive aspect contrasts
+    - Associative H.!H downstep terracing phrases
+    """
+    templates: list[tuple[str, list[str], str]] = [
+        # Negation tone polarity
+        ("Mennim no.", ["L", "H", "H", "L", "H"], "grammatical_negation"),
+        ("Ennim no.", ["L", "H", "H", "L", "H"], "grammatical_negation"),
+        ("Mennkɔ fie.", ["L", "H", "L", "H", "L", "H"], "grammatical_negation"),
+        ("Ankɔ fie.", ["L", "H", "L", "H", "L"], "grammatical_negation"),
+        ("Mmfa no mma.", ["L", "L", "H", "L", "L", "H"], "grammatical_negation"),
+        # Habitual vs stative/progressive
+        ("Ɔda ha anɔpa biara.", ["L", "H", "H", "L", "L", "H", "L", "H", "H"], "grammatical_aspect"),
+        ("Ɔreda ha seesei.", ["L", "L", "H", "H", "L", "L", "H", "H"], "grammatical_aspect"),
+        ("Wɔnnom nsuo anɔpa biara.", ["L", "H", "H", "H", "L", "H", "L", "L", "H", "L", "H", "L", "H"], "grammatical_aspect"),
+        ("Wɔrennom nsuo seesei.", ["L", "L", "H", "H", "H", "L", "H", "L", "L", "H", "L", "H"], "grammatical_aspect"),
+        # Associative H.!H downstep terracing
+        ("Kofi dan no yɛ kɛse.", ["H", "H", "!H", "H", "L", "H", "L", "H"], "grammatical_downstep"),
+        ("Ama kɔla no yɛ fɛ.", ["L", "H", "!H", "H", "H", "L", "H"], "grammatical_downstep"),
+        ("Ɔhene man no yɛ kɛse.", ["L", "H", "H", "!H", "H", "L", "H", "L", "H"], "grammatical_downstep"),
+        ("Sika dua no yɛ den.", ["H", "L", "H", "!H", "H", "L", "H", "L"], "grammatical_downstep"),
+    ]
+
+    records: list[dict[str, Any]] = []
+    for text, tones, cat in templates:
+        tbu_positions = find_akan_tbu_positions(text)
+        if len(tbu_positions) != len(tones):
+            # Try to adjust: pad or trim
+            if len(tones) < len(tbu_positions):
+                tones = tones + ["L"] * (len(tbu_positions) - len(tones))
+            else:
+                tones = tones[: len(tbu_positions)]
+        tones, _ = enforce_akan_tone_phonology(tones)
+        toned_uni = apply_surface_tones(text, tones, style="unicode", strict=True)
+        toned_asc = apply_surface_tones(text, tones, style="ascii", strict=True)
+        rec = {
+            "id": f"gram_{cat}_{hashlib.md5(text.encode()).hexdigest()[:8]}",
+            "speaker_id": "grammatical_tone_mix",
+            "source": cat,
+            "untoned_text": text,
+            "toned_unicode": toned_uni,
+            "toned_ascii": toned_asc,
+            "tbu_tones": list(tones),
+            "mean_confidence": 1.0,
+            "tbu_confidences": [1.0] * len(tones),
+            "split": "train",
+        }
+        records.append(rec)
+    return records
+
+
+def _normalize_exclude_text(text: str) -> str:
+    """Normalize text for zero-leakage comparison (strip tones, NFC, collapse whitespace, lowercase)."""
+    clean = strip_surface_tones(str(text), style="auto")
+    clean = unicodedata.normalize("NFC", clean)
+    return " ".join(clean.strip().split()).lower()
+
+
+def _extract_exclude_texts_from_items(
+    items: Sequence[Any],
+    *,
+    include_target_words: bool = True,
+) -> set[str]:
+    """Extract normalized exclusion texts (and optional `target_word` entries) from JSON items."""
+    excluded: set[str] = set()
+    for item in items:
+        if isinstance(item, dict):
+            for key in ("twi_text", "untoned_text", "text", "orthography"):
+                val = item.get(key)
+                if val:
+                    norm = _normalize_exclude_text(str(val))
+                    if norm:
+                        excluded.add(norm)
+            if include_target_words and item.get("target_word"):
+                tw_norm = _normalize_exclude_text(str(item["target_word"]))
+                if tw_norm:
+                    excluded.add(tw_norm)
+        elif isinstance(item, str):
+            norm = _normalize_exclude_text(item)
+            if norm:
+                excluded.add(norm)
+    return excluded
+
+
+def _load_exclude_texts(
+    exclude_json_path: Path | str | Sequence[Path | str] | None,
+    *,
+    include_target_words: bool = True,
+) -> set[str]:
+    """Load normalized texts to exclude from training (zero-leakage guard).
+
+    Accepts a single JSON path or a sequence of JSON paths (e.g. `minimal_pairs_40.json`,
+    `eval_sentences_30.json`).
+    """
+    excluded: set[str] = set()
+    if exclude_json_path is None:
+        return excluded
+    if isinstance(exclude_json_path, (str, Path)):
+        paths: list[Path | str] = [exclude_json_path]
+    else:
+        paths = list(exclude_json_path)
+
+    for raw_p in paths:
+        if raw_p is None:
+            continue
+        p = Path(raw_p)
+        if not p.is_file():
+            continue
+        data = json.loads(p.read_text(encoding="utf-8"))
+        if isinstance(data, list):
+            excluded |= _extract_exclude_texts_from_items(
+                data, include_target_words=include_target_words
+            )
+        elif isinstance(data, dict):
+            for key in ("entries", "items", "texts", "sentences"):
+                if isinstance(data.get(key), list):
+                    excluded |= _extract_exclude_texts_from_items(
+                        data[key], include_target_words=include_target_words
+                    )
+    return excluded
+
+
+def _filter_zero_leakage(
+    records: list[dict[str, Any]],
+    exclude_texts: Iterable[str] | None = None,
+    *,
+    exclude_json_paths: Sequence[Path | str] | None = None,
+    include_target_words: bool = True,
+) -> tuple[list[dict[str, Any]], int]:
+    """Filter out any training records whose normalized text matches excluded eval texts.
+
+    Normalizes both record text and exclusion texts (tone-stripped, NFC, collapsed
+    whitespace, lowercase, plus punctuation-trimmed comparison) so `minimal_pairs_40.json`,
+    `eval_sentences_30.json`, and any extra JSON files are strictly excluded.
+
+    Returns `(filtered_records, n_excluded)`.
+    """
+    norm_excluded: set[str] = set()
+    if exclude_texts is not None:
+        for t in exclude_texts:
+            if t:
+                nt = _normalize_exclude_text(str(t))
+                if nt:
+                    norm_excluded.add(nt)
+                    trimmed = nt.rstrip(".!?,;:")
+                    if trimmed:
+                        norm_excluded.add(trimmed)
+    if exclude_json_paths:
+        for nt in _load_exclude_texts(
+            exclude_json_paths, include_target_words=include_target_words
+        ):
+            norm_excluded.add(nt)
+            trimmed = nt.rstrip(".!?,;:")
+            if trimmed:
+                norm_excluded.add(trimmed)
+
+    if not norm_excluded:
+        return records, 0
+
+    kept: list[dict[str, Any]] = []
+    n_excluded = 0
+    for r in records:
+        raw_txt = r.get("untoned_text") or r.get("text") or r.get("orthography") or ""
+        nt = _normalize_exclude_text(str(raw_txt))
+        nt_trimmed = nt.rstrip(".!?,;:")
+        if nt and (nt in norm_excluded or (nt_trimmed and nt_trimmed in norm_excluded)):
+            n_excluded += 1
+            continue
+        kept.append(r)
+    return kept, n_excluded
+
+
+def _upsample_waxal(
+    records: list[dict[str, Any]],
+    upsample: int,
+) -> tuple[list[dict[str, Any]], int]:
+    """Upsample ``waxal_twi`` source records in the train split by ``upsample``x.
+
+    Returns (upsampled_records, n_waxal_original).
+    """
+    if upsample <= 1:
+        return records, 0
+    waxal_recs = [r for r in records if str(r.get("source", "")).lower() == "waxal_twi"]
+    if not waxal_recs:
+        return records, 0
+    # Add (upsample - 1) copies of each waxal record
+    result = list(records)
+    for _ in range(upsample - 1):
+        for r in waxal_recs:
+            result.append(dict(r))
+    return result, len(waxal_recs)
+
+
+# ---------------------------------------------------------------------------
 # 3. Kill-Gate 2.2 Metrics: Syllable DER-Tone & Minimal-Pair Disambiguation
 # ---------------------------------------------------------------------------
 def compute_syllable_der_tone(
@@ -1045,6 +1553,17 @@ def compute_syllable_der_tone(
     total_fallback_tbus = 0
     total_phonology_repairs = 0
 
+    # High-confidence TBU stats (tbu_confidence >= 0.95)
+    hc_total_tbus = 0
+    hc_total_errors = 0
+
+    # !H specific stats for precision/recall/F1
+    ds_tp = 0  # gold !H, pred !H
+    ds_fp = 0  # gold not !H, pred !H
+    ds_fn = 0  # gold !H, pred not !H
+    ds_gold_count = 0
+    ds_pred_count = 0
+
     confusion: dict[str, dict[str, int]] = {g: {p: 0 for p in TONE_STATES} for g in TONE_STATES}
     per_speaker: dict[str, dict[str, int]] = defaultdict(lambda: {"tbus": 0, "errors": 0, "utterances": 0})
 
@@ -1052,6 +1571,7 @@ def compute_syllable_der_tone(
         spk = str(rec.get("speaker_id") or "unknown")
         gold_tones = rec.get("tbu_tones") or []
         pred_tones = pred.tbu_tones
+        tbu_confs = rec.get("tbu_confidences")
 
         if pred.raw_base_preserved:
             raw_base_preserved_n += 1
@@ -1072,13 +1592,35 @@ def compute_syllable_der_tone(
 
         utt_errors = 0
         utt_eval_tbus = 0
-        for g, p in zip(gold_tones, pred_tones):
+        for tbu_i, (g, p) in enumerate(zip(gold_tones, pred_tones)):
             if g is None or g not in VALID_TONE_LABELS:
                 continue
             utt_eval_tbus += 1
             total_tbus += 1
             per_speaker[spk]["tbus"] += 1
             confusion[g][p] += 1
+
+            # !H precision/recall tracking
+            if g == "!H":
+                ds_gold_count += 1
+            if p == "!H":
+                ds_pred_count += 1
+            if g == "!H" and p == "!H":
+                ds_tp += 1
+            elif g != "!H" and p == "!H":
+                ds_fp += 1
+            elif g == "!H" and p != "!H":
+                ds_fn += 1
+
+            # High-confidence TBU tracking
+            conf_val = 1.0
+            if tbu_confs is not None and tbu_i < len(tbu_confs) and tbu_confs[tbu_i] is not None:
+                conf_val = float(tbu_confs[tbu_i])
+            if conf_val >= 0.95:
+                hc_total_tbus += 1
+                if p != g:
+                    hc_total_errors += 1
+
             if p != g:
                 total_errors += 1
                 utt_errors += 1
@@ -1095,6 +1637,12 @@ def compute_syllable_der_tone(
     n_utts = len(gold_records)
     der_tone = (total_errors / total_tbus) if total_tbus > 0 else 0.0
     binary_hl_der = (binary_hl_errors / total_tbus) if total_tbus > 0 else 0.0
+    der_tone_high_conf = (hc_total_errors / hc_total_tbus) if hc_total_tbus > 0 else 0.0
+
+    # !H precision/recall/F1
+    ds_precision = ds_tp / (ds_tp + ds_fp) if (ds_tp + ds_fp) > 0 else 0.0
+    ds_recall = ds_tp / (ds_tp + ds_fn) if (ds_tp + ds_fn) > 0 else 0.0
+    ds_f1 = (2 * ds_precision * ds_recall / (ds_precision + ds_recall)) if (ds_precision + ds_recall) > 0 else 0.0
 
     # Per-class P/R/F1
     per_tone_metrics: dict[str, dict[str, float | int]] = {}
@@ -1136,6 +1684,20 @@ def compute_syllable_der_tone(
         "total_tone_errors": total_errors,
         "der_tone": round(der_tone, 6),
         "der_tone_pct": round(100.0 * der_tone, 2),
+        "der_tone_high_conf": round(der_tone_high_conf, 6),
+        "der_tone_high_conf_pct": round(100.0 * der_tone_high_conf, 2),
+        "high_conf_tbus": hc_total_tbus,
+        "high_conf_errors": hc_total_errors,
+        "downstep_h": {
+            "gold_count": ds_gold_count,
+            "pred_count": ds_pred_count,
+            "tp": ds_tp,
+            "fp": ds_fp,
+            "fn": ds_fn,
+            "precision": round(ds_precision, 4),
+            "recall": round(ds_recall, 4),
+            "f1": round(ds_f1, 4),
+        },
         "macro_speaker_der_tone": round(macro_speaker_der, 6),
         "binary_hl_der": round(binary_hl_der, 6),
         "utterance_exact_match_rate": round((exact_utterances / n_utts) if n_utts > 0 else 0.0, 6),
@@ -1434,6 +1996,7 @@ def evaluate_kill_gate_22(
         },
         "der_metrics": der_report,
         "minimal_pairs": mp_report,
+        "minimal_pairs_by_category": mp_report["by_category"] if mp_report is not None else None,
         "predictions": [asdict(p) for p in eval_preds],
     }
 
@@ -1476,9 +2039,30 @@ def format_kill_gate_summary_md(report: dict[str, Any]) -> str:
             f"- **Overall Kill-Gate 2.2:** `{'PASS' if gates.get('overall_kill_gate_22_pass') else 'FAIL'}`",
             f"- **Evaluated speakers / utterances:** {der.get('n_speakers', 0)} speakers, {der.get('n_utterances', 0)} utterances (unseen verified: `{gates.get('unseen_speakers_verified')}`)",
             f"- **Binary H/L DER (collapsing `!H->H`):** {100.0 * float(der.get('binary_hl_der', 0.0)):.2f}%",
+            f"- **DER-tone (high-conf TBUs, conf>=0.95):** {float(der.get('der_tone_high_conf_pct', 0.0)):.2f}% ({der.get('high_conf_errors', 0)}/{der.get('high_conf_tbus', 0)} TBUs)",
             f"- **Guard intervention rate:** {100.0 * float(der.get('guard_intervention_rate', 0.0)):.2f}%",
         ]
     )
+    # !H precision/recall/F1
+    ds = der.get("downstep_h") or {}
+    lines.append(
+        f"- **`!H` precision/recall/F1:** {float(ds.get('precision', 0.0)):.4f} / "
+        f"{float(ds.get('recall', 0.0)):.4f} / {float(ds.get('f1', 0.0)):.4f} "
+        f"(gold={ds.get('gold_count', 0)}, pred={ds.get('pred_count', 0)})"
+    )
+    # Minimal pairs by category
+    if mp is not None and mp.get("by_category"):
+        lines.append("")
+        lines.append("### Minimal Pairs by Category")
+        lines.append("")
+        lines.append("| Category | Items | Item Acc | Pairs | Pairs Disambiguated |")
+        lines.append("| --- | ---: | ---: | ---: | ---: |")
+        for cat, st in sorted(mp["by_category"].items()):
+            lines.append(
+                f"| {cat} | {st.get('items', 0)} | "
+                f"{100.0 * float(st.get('item_exact_accuracy', 0.0)):.1f}% | "
+                f"{st.get('pairs', 0)} | {st.get('pairs_disambiguated', 0)} |"
+            )
     return "\n".join(lines) + "\n"
 
 
@@ -1525,6 +2109,19 @@ class ByT5TrainConfig:
     cu_rate: float = 9.6
     session_id: str | None = None
     session_start_ts: float | None = None
+    # Per-TBU confidence masking (Audit #4 & #2a)
+    tbu_conf_mask_threshold: float = 0.90
+    tbu_conf_weight_mode: str = "mask"  # "mask" or "none"
+    # WAXAL upsampling (Audit #5 & #3)
+    waxal_upsample: int = 1
+    # Lexicon supervision (Audit #5)
+    lexicon_path: str | None = None
+    lexicon_upsample: int = 1
+    # Grammatical-tone mix (Audit #5)
+    include_grammatical_tone_mix: bool = False
+    # Zero-leakage guard (single JSON path or list of JSON paths)
+    exclude_texts_json: str | list[str] | None = None
+    eval_30_json: str | None = None
 
 
 def resolve_device_and_precision(device_arg: str = "auto", precision_arg: str = "auto") -> tuple[Any, Any, bool]:
@@ -1836,11 +2433,35 @@ def _collate_step21_batch(
     labels = label_enc["input_ids"]
     labels[labels == tokenizer.pad_token_id] = -100
 
+    # Per-TBU confidence masking: mask diacritic bytes of low-confidence TBUs
+    total_masked = 0
+    total_diacritics = 0
+    if cfg.tbu_conf_weight_mode == "mask" and cfg.tbu_conf_mask_threshold > 0.0:
+        for i, rec in enumerate(batch_records):
+            tbu_confs = rec.get("tbu_confidences")
+            tbu_tones = rec.get("tbu_tones")
+            if tbu_confs is None or tbu_tones is None:
+                continue
+            labels[i], n_masked, n_diacs = _mask_tbu_diacritic_bytes(
+                labels[i],
+                str(rec[target_key]),
+                tbu_tones,
+                tbu_confs,
+                tokenizer,
+                mask_threshold=cfg.tbu_conf_mask_threshold,
+                weight_mode=cfg.tbu_conf_weight_mode,
+                style=cfg.target_style,
+            )
+            total_masked += n_masked
+            total_diacritics += n_diacs
+
     return {
         "input_ids": model_inputs["input_ids"],
         "attention_mask": model_inputs["attention_mask"],
         "labels": labels,
         "sample_weights": torch.tensor(weights, dtype=torch.float32),
+        "n_diacritics_masked": total_masked,
+        "n_diacritics_total": total_diacritics,
     }
 
 
@@ -1860,6 +2481,7 @@ def train_byt5_diacritizer(
     cfg: ByT5TrainConfig,
     *,
     minimal_pairs: Sequence[dict[str, Any]] | None = None,
+    eval_30_items: Sequence[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Fine-tune `google/byt5-small` (or tiny smoke model) with Yo-ByT5 recipe."""
     import torch
@@ -1878,11 +2500,105 @@ def train_byt5_diacritizer(
     )
     write_json_atomic(out_dir / "split_manifest.json", split_meta)
 
-    train_recs = splits["train"]
+    train_recs = list(splits["train"])
     val_recs = splits["val"] or splits["test"]
     test_recs = splits["test"] or splits["val"]
     if not train_recs:
         raise ValueError("Train split is empty after speaker-disjoint partitioning")
+
+    # --- Build unified zero-leakage exclusion sets ---
+    # Sentence-level exclusion set for main train split (minimal_pairs + eval_30 + exclude_texts_json)
+    eval_sentence_excludes: set[str] = set()
+    # Full exclusion set for lexicon & grammatical-tone mix (+ target_words + val/test texts)
+    aux_excludes: set[str] = set()
+
+    if minimal_pairs:
+        eval_sentence_excludes |= _extract_exclude_texts_from_items(
+            minimal_pairs, include_target_words=False
+        )
+        aux_excludes |= _extract_exclude_texts_from_items(
+            minimal_pairs, include_target_words=True
+        )
+    if eval_30_items:
+        e30_set = _extract_exclude_texts_from_items(eval_30_items, include_target_words=False)
+        eval_sentence_excludes |= e30_set
+        aux_excludes |= e30_set
+    else:
+        eval_30_path = Path(cfg.eval_30_json) if cfg.eval_30_json else DEFAULT_EVAL_30_JSON
+        if eval_30_path.is_file():
+            e30_set = _load_exclude_texts(eval_30_path, include_target_words=False)
+            eval_sentence_excludes |= e30_set
+            aux_excludes |= e30_set
+
+    if cfg.exclude_texts_json:
+        eval_sentence_excludes |= _load_exclude_texts(
+            cfg.exclude_texts_json, include_target_words=False
+        )
+        aux_excludes |= _load_exclude_texts(
+            cfg.exclude_texts_json, include_target_words=True
+        )
+
+    for r in val_recs + test_recs:
+        nt = _normalize_exclude_text(str(r.get("untoned_text") or ""))
+        if nt:
+            aux_excludes.add(nt)
+
+    # Filter leaked eval sentences out of the Step 2.1 train split before upsampling
+    n_train_excluded = 0
+    if eval_sentence_excludes:
+        filtered_train, n_train_excluded = _filter_zero_leakage(
+            train_recs, eval_sentence_excludes, include_target_words=False
+        )
+        if filtered_train:
+            train_recs = filtered_train
+            if n_train_excluded > 0:
+                print(
+                    f"[train] Zero-leakage guard: excluded {n_train_excluded} train records "
+                    f"matching eval/exclude texts",
+                    flush=True,
+                )
+        else:
+            n_train_excluded = 0
+
+    # --- WAXAL upsampling (train split only) ---
+    n_waxal_original = 0
+    if cfg.waxal_upsample > 1:
+        pre_upsample_n = len(train_recs)
+        train_recs, n_waxal_original = _upsample_waxal(train_recs, cfg.waxal_upsample)
+        print(
+            f"[train] WAXAL upsampling: {n_waxal_original} waxal_twi records upsampled {cfg.waxal_upsample}x "
+            f"-> train split grew from {pre_upsample_n} to {len(train_recs)}",
+            flush=True,
+        )
+
+    # --- Lexicon supervision (train-only, zero-leakage) ---
+    n_lexicon_added = 0
+    n_lexicon_excluded = 0
+    if cfg.lexicon_path:
+        lexicon_entries = _load_wiktionary_lexicon(cfg.lexicon_path)
+        lexicon_records = _build_lexicon_training_examples(lexicon_entries, upsample=cfg.lexicon_upsample)
+        lexicon_records, n_lexicon_excluded = _filter_zero_leakage(lexicon_records, aux_excludes)
+        train_recs = train_recs + lexicon_records
+        n_lexicon_added = len(lexicon_records)
+        print(
+            f"[train] Lexicon supervision: {n_lexicon_added} lexicon examples added "
+            f"({n_lexicon_excluded} excluded by zero-leakage guard) from {cfg.lexicon_path}",
+            flush=True,
+        )
+
+    # --- Grammatical-tone mix (train-only, zero-leakage) ---
+    n_gram_added = 0
+    n_gram_excluded = 0
+    if cfg.include_grammatical_tone_mix:
+        gram_records = _generate_grammatical_tone_examples()
+        gram_records, n_gram_excluded = _filter_zero_leakage(gram_records, aux_excludes)
+        train_recs = train_recs + gram_records
+        n_gram_added = len(gram_records)
+        print(
+            f"[train] Grammatical-tone mix: {n_gram_added} examples added "
+            f"({n_gram_excluded} excluded by zero-leakage guard)",
+            flush=True,
+        )
 
     device, autocast_dtype, use_autocast = resolve_device_and_precision(cfg.device, cfg.precision)
 
@@ -1988,6 +2704,8 @@ def train_byt5_diacritizer(
     running_loss = 0.0
     running_loss_steps = 0
     latest_saved_ckpt: Path | None = resume_ckpt
+    total_diacritics_masked = 0
+    total_diacritics_seen = 0
 
     max_epochs = max(cfg.epochs, math.ceil(total_steps / steps_per_epoch) + 1)
     for epoch in range(start_epoch, max_epochs):
@@ -2012,6 +2730,8 @@ def train_byt5_diacritizer(
             attention_mask = batch["attention_mask"].to(device)
             labels = batch["labels"].to(device)
             sample_weights = batch["sample_weights"].to(device)
+            total_diacritics_masked += batch.get("n_diacritics_masked", 0)
+            total_diacritics_seen += batch.get("n_diacritics_total", 0)
 
             with torch.amp.autocast(
                 device_type=device.type,
@@ -2216,10 +2936,42 @@ def train_byt5_diacritizer(
         "use_autocast": use_autocast,
         "stopped_by_cu_cap": stopped_by_cu_cap,
         "split_meta": split_meta,
+        "tbu_conf_masking": {
+            "threshold": cfg.tbu_conf_mask_threshold,
+            "weight_mode": cfg.tbu_conf_weight_mode,
+            "total_diacritics_masked": total_diacritics_masked,
+            "total_diacritics_seen": total_diacritics_seen,
+            "fraction_masked": round(total_diacritics_masked / total_diacritics_seen, 6) if total_diacritics_seen > 0 else 0.0,
+        },
+        "waxal_upsampling": {
+            "upsample_factor": cfg.waxal_upsample,
+            "n_waxal_original": n_waxal_original,
+        },
+        "lexicon_supervision": {
+            "lexicon_path": cfg.lexicon_path,
+            "n_lexicon_added": n_lexicon_added,
+            "n_lexicon_excluded": n_lexicon_excluded,
+            "lexicon_upsample": cfg.lexicon_upsample,
+        },
+        "grammatical_tone_mix": {
+            "enabled": cfg.include_grammatical_tone_mix,
+            "n_gram_added": n_gram_added,
+            "n_gram_excluded": n_gram_excluded,
+        },
+        "zero_leakage": {
+            "n_train_excluded": n_train_excluded,
+            "n_lexicon_excluded": n_lexicon_excluded,
+            "n_gram_excluded": n_gram_excluded,
+            "n_eval_sentence_excludes": len(eval_sentence_excludes),
+            "n_aux_excludes": len(aux_excludes),
+        },
         "kill_gate_22": {
             "gates": kill_gate_report["gates"],
             "der_tone": kill_gate_report["der_metrics"]["der_tone"],
             "der_tone_pct": kill_gate_report["der_metrics"]["der_tone_pct"],
+            "der_tone_high_conf": kill_gate_report["der_metrics"].get("der_tone_high_conf"),
+            "der_tone_high_conf_pct": kill_gate_report["der_metrics"].get("der_tone_high_conf_pct"),
+            "downstep_h": kill_gate_report["der_metrics"].get("downstep_h"),
             "raw_base_preservation_rate": kill_gate_report["der_metrics"]["raw_base_preservation_rate"],
             "guarded_base_preservation_rate": kill_gate_report["der_metrics"][
                 "guarded_base_preservation_rate"
@@ -2587,6 +3339,58 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_train.add_argument("--session-id", default=None)
     p_train.add_argument("--session-start-ts", type=float, default=None)
     p_train.add_argument("--minimal-pairs-json", type=Path, default=DEFAULT_MINIMAL_PAIRS_JSON)
+    # Per-TBU confidence masking (Audit #4 & #2a)
+    p_train.add_argument(
+        "--tbu-conf-mask-threshold",
+        type=float,
+        default=0.90,
+        help="Mask tone-diacritic bytes of TBUs with confidence below this threshold (0.0 disables).",
+    )
+    p_train.add_argument(
+        "--tbu-conf-weight-mode",
+        choices=("mask", "none"),
+        default="mask",
+        help="Per-TBU confidence masking mode: 'mask' sets -100 on diacritic bytes of low-conf TBUs.",
+    )
+    # WAXAL upsampling (Audit #5 & #3)
+    p_train.add_argument(
+        "--waxal-upsample",
+        type=int,
+        default=1,
+        help="Upsample waxal_twi records in train split by this factor (train-only, never val/test).",
+    )
+    # Lexicon supervision (Audit #5)
+    p_train.add_argument(
+        "--lexicon-path",
+        default=None,
+        help="Path to Wiktionary Akan tones JSON for train-only lexicon supervision.",
+    )
+    p_train.add_argument(
+        "--lexicon-upsample",
+        type=int,
+        default=1,
+        help="Upsample factor for lexicon training examples.",
+    )
+    # Grammatical-tone mix (Audit #5)
+    p_train.add_argument(
+        "--include-grammatical-tone-mix",
+        action="store_true",
+        default=False,
+        help="Generate train-only grammatical-tone templates (negation, aspect, downstep).",
+    )
+    # Zero-leakage guard
+    p_train.add_argument(
+        "--exclude-texts-json",
+        action="append",
+        default=None,
+        help="JSON file(s) of texts to exclude from training (may be passed multiple times).",
+    )
+    p_train.add_argument(
+        "--eval-30-json",
+        type=Path,
+        default=DEFAULT_EVAL_30_JSON,
+        help="Path to eval_sentences_30.json for automatic zero-leakage exclusion.",
+    )
 
     # eval subcommand
     p_eval = sub.add_parser("eval", help="Run Kill-Gate 2.2 evaluation on a trained checkpoint.")
@@ -2686,9 +3490,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             cu_rate=args.cu_rate,
             session_id=args.session_id,
             session_start_ts=args.session_start_ts,
+            tbu_conf_mask_threshold=args.tbu_conf_mask_threshold,
+            tbu_conf_weight_mode=args.tbu_conf_weight_mode,
+            waxal_upsample=args.waxal_upsample,
+            lexicon_path=args.lexicon_path,
+            lexicon_upsample=args.lexicon_upsample,
+            include_grammatical_tone_mix=args.include_grammatical_tone_mix,
+            exclude_texts_json=args.exclude_texts_json,
+            eval_30_json=str(args.eval_30_json) if args.eval_30_json else None,
         )
         mp = _load_optional_minimal_pairs(args.minimal_pairs_json)
-        summary = train_byt5_diacritizer(records, args.output_dir, cfg, minimal_pairs=mp)
+        eval30 = _load_optional_minimal_pairs(args.eval_30_json)
+        summary = train_byt5_diacritizer(
+            records, args.output_dir, cfg, minimal_pairs=mp, eval_30_items=eval30
+        )
         print(json.dumps(summary, indent=2, ensure_ascii=False))
         return 0
 
@@ -2742,6 +3557,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "output_json": str(args.output_json),
                     "gates": report["gates"],
                     "der_tone_pct": report["der_metrics"]["der_tone_pct"],
+                    "der_tone_high_conf_pct": report["der_metrics"].get("der_tone_high_conf_pct"),
+                    "downstep_h": report["der_metrics"].get("downstep_h"),
                     "raw_base_preservation_rate": report["der_metrics"]["raw_base_preservation_rate"],
                     "guarded_base_preservation_rate": report["der_metrics"][
                         "guarded_base_preservation_rate"
@@ -2751,6 +3568,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         if report["minimal_pairs"]
                         else None
                     ),
+                    "minimal_pairs_by_category": report.get("minimal_pairs_by_category"),
                 },
                 indent=2,
                 ensure_ascii=False,

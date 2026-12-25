@@ -398,6 +398,26 @@ def test_phonological_decoder_forbids_illegal_downstep():
     tones, confs = W2.decode_phonologically_legal_tones(probs)
     assert tones == ["H", "L", "H", "!H"]
     assert all(0.0 <= c <= 1.0 for c in confs)
+    # Raw 3-class confidence: t=0 chose H with raw prob 0.20 (not renormalized to >= 0.5)
+    assert confs[0] == round(0.20, 4), f"Expected raw prob 0.20, got {confs[0]}"
+    # t=1 chose L with raw prob 0.90
+    assert confs[1] == round(0.90, 4)
+    # t=3 chose !H with raw prob 0.85
+    assert confs[3] == round(0.85, 4)
+
+
+def test_raw_confidence_not_tautologically_high():
+    """Confidence should be raw 3-class posterior, not legal-mask renormalized (Audit #4)."""
+    # Ambiguous TBU: H=0.34, L=0.33, !H=0.33 -> after legal mask, H would be ~0.507
+    # but raw confidence should be 0.34
+    probs = np.array([
+        [0.34, 0.33, 0.33],  # t=0: !H illegal -> H wins, raw conf = 0.34
+        [0.34, 0.33, 0.33],  # t=1: after H, !H legal -> H wins, raw conf = 0.34
+    ], dtype=np.float64)
+    tones, confs = W2.decode_phonologically_legal_tones(probs)
+    assert tones[0] == "H"
+    assert confs[0] == round(0.34, 4), f"Expected 0.34, got {confs[0]}"
+    assert confs[0] < 0.5, "Raw confidence should be < 0.5 for ambiguous TBU"
 
 
 # ---------------------------------------------------------------------------
@@ -532,6 +552,211 @@ def test_top_speaker_selection_for_new_twi_tts():
     assert len(selected) == 3
 
 
+def test_min_speaker_seconds_floor_filters_sliver_speakers():
+    """Per-speaker minimum seconds floor skips sliver speakers (Audit #5)."""
+    cands = [
+        W2.UtteranceCandidate("u1", "spk_big", "new_twi_tts", "/a.wav", "kasa", 1800.0),
+        W2.UtteranceCandidate("u2", "spk_big", "new_twi_tts", "/b.wav", "aban", 1800.0),
+        W2.UtteranceCandidate("u3", "spk_sliver", "new_twi_tts", "/c.wav", "kasa", 3.96),  # < 60s
+    ]
+    # With min_speaker_seconds=60.0, spk_sliver should be excluded
+    selected, summary = W2.select_top_speaker_candidates(
+        cands, top_speakers=10, max_hours=10.0, min_speaker_hours=0.0,
+        min_speaker_seconds=60.0,
+    )
+    assert "spk_sliver" not in summary["selected_speakers"]
+    assert "spk_big" in summary["selected_speakers"]
+    assert len(selected) == 2
+
+
+def test_speaker_f0_refs_computation_and_caching(tmp_path: Path):
+    """Per-speaker F0 reference computation with caching (Audit #3)."""
+    sr = 16000
+    wav_dir = tmp_path / "wavs"
+    wav_dir.mkdir()
+    # Create two speakers with different F0
+    for spk_idx, f0_base in enumerate([150.0, 200.0]):
+        for i in range(3):
+            t = np.arange(int(sr * 0.5), dtype=np.float64) / sr
+            f0 = f0_base + 5.0 * np.sin(2.0 * np.pi * 3.0 * t)
+            phase = 2.0 * np.pi * np.cumsum(f0) / sr
+            wav = (0.3 * np.sin(phase)).astype(np.float32)
+            wpath = wav_dir / f"spk{spk_idx}_utt{i}.wav"
+            sf.write(str(wpath), wav, sr)
+
+    cands = [
+        W2.UtteranceCandidate(f"u{spk_idx}_{i}", f"spk_{spk_idx}", "waxal_twi",
+                              str(wav_dir / f"spk{spk_idx}_utt{i}.wav"), "kasa", 0.5)
+        for spk_idx in range(2) for i in range(3)
+    ]
+    refs = W2.compute_speaker_f0_refs(cands, out_dir=tmp_path)
+    assert "spk_0" in refs and "spk_1" in refs
+    # spk_0 ~150 Hz, spk_1 ~200 Hz
+    assert 130.0 < refs["spk_0"] < 170.0
+    assert 180.0 < refs["spk_1"] < 220.0
+    # Cache file exists
+    assert (tmp_path / "speaker_f0_refs.json").is_file()
+    # Second call uses cache
+    refs2 = W2.compute_speaker_f0_refs(cands, out_dir=tmp_path)
+    assert refs2 == refs
+
+
+def test_waxal_chunking_splits_long_rows():
+    """WAXAL chunking on sentence boundaries recovers long rows (Audit #6)."""
+    sr = 16000
+    dur_s = 25.0  # > 20s max
+    n = int(sr * dur_s)
+    t = np.arange(n, dtype=np.float64) / sr
+    wav = (0.2 * np.sin(2.0 * np.pi * 150.0 * t)).astype(np.float32)
+    text = "Kofi kɔɔ Kumasi. Ɔdɔɔ aduane papa. Yɛn nyinaa bɛkɔ fie."
+    chunks = W2.chunk_long_waxal_row(text, wav, sr, max_duration_s=18.0, min_duration_s=1.0)
+    assert len(chunks) >= 2
+    for sub_text, sub_wav, sub_dur in chunks:
+        assert sub_dur <= 18.0
+        assert sub_dur >= 1.0
+        assert len(sub_wav) > 0
+
+
+def test_ingest_manifest_jsonl_chunks_long_waxal_rows(tmp_path: Path):
+    """ingest_manifest_jsonl chunks >15s rows into <=15s WAVs and enforces gates on chunks."""
+    import wave
+
+    sr = 16000
+    wav_dir = tmp_path / "src_wavs"
+    wav_dir.mkdir()
+    cache_dir = tmp_path / "audio_cache"
+
+    def _make_wav(name: str, dur_s: float) -> Path:
+        n = int(sr * dur_s)
+        t = np.arange(n, dtype=np.float64) / sr
+        wav = (0.2 * np.sin(2.0 * np.pi * 160.0 * t)).astype(np.float32)
+        p = wav_dir / name
+        sf.write(str(p), wav, sr)
+        return p
+
+    p_sent = _make_wav("waxal_long_sent.wav", 24.0)
+    p_clause = _make_wav("waxal_long_clause.wav", 22.0)
+    p_chunk_leak = _make_wav("waxal_chunk_leak.wav", 22.0)
+    p_unchunk = _make_wav("waxal_unchunkable.wav", 22.0)
+    p_corrupt = wav_dir / "waxal_corrupt.wav"
+    p_corrupt.write_bytes(b"not-a-valid-wav")
+    p_short = _make_wav("waxal_short.wav", 4.0)
+
+    manifest_rows = [
+        {
+            "id": "twi_long_sent",
+            "speaker_id": "waxal_twi_spk_0",
+            "audio_path": str(p_sent),
+            "text": "Kofi kɔɔ Kumasi anɔpa yi. Ɔtɔɔ borɔdeɛ ne aduane papa. Yɛn nyinaa bɛkɔ fie ntɛm.",
+            "duration_s": 24.0,
+        },
+        {
+            "id": "twi_long_clause",
+            "speaker_id": "waxal_twi_spk_1",
+            "audio_path": str(p_clause),
+            "text": "Kofi kɔɔ Kumasi anɔpa yi, ɔtɔɔ borɔdeɛ wɔ dwa so, na ɔsan kɔɔ fie ntɛm",
+            "duration_s": 22.0,
+        },
+        {
+            "id": "twi_chunk_leak",
+            "speaker_id": "waxal_twi_spk_1",
+            "audio_path": str(p_chunk_leak),
+            "text": "Kofi kɔɔ Kumasi anɔpa yi. Ma ɔnkɔ fie ntɛm.",
+            "duration_s": 22.0,
+        },
+        {
+            "id": "twi_unchunkable",
+            "speaker_id": "waxal_twi_spk_0",
+            "audio_path": str(p_unchunk),
+            "text": "Kofi kɔɔ Kumasi anɔpa yi kɔtɔɔ borɔdeɛ wɔ dwa so ntɛm",
+            "duration_s": 22.0,
+        },
+        {
+            "id": "twi_corrupt",
+            "speaker_id": "waxal_twi_spk_0",
+            "audio_path": str(p_corrupt),
+            "text": "Kofi kɔɔ Kumasi. Yɛn nyinaa bɛkɔ fie.",
+            "duration_s": 22.0,
+        },
+        {
+            "id": "twi_short_ok",
+            "speaker_id": "waxal_twi_spk_0",
+            "audio_path": str(p_short),
+            "text": "Abɔfra no kɔɔ sukuu.",
+            "duration_s": 4.0,
+        },
+    ]
+    manifest_path = tmp_path / "waxal_twi_manifest.jsonl"
+    manifest_path.write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in manifest_rows) + "\n",
+        encoding="utf-8",
+    )
+
+    excl = W2.ExclusionIndex()
+    excl.add_source("minimal_pairs_40", ["Ma ɔnkɔ fie ntɛm."])
+    cands, stats = W2.ingest_manifest_jsonl(
+        manifest_path,
+        source_name="waxal_twi",
+        excl=excl,
+        min_sec=1.0,
+        max_sec=15.0,
+        drop_fante=True,
+        audio_cache_dir=cache_dir,
+    )
+
+    sent_chunks = [c for c in cands if c.orig_id == "twi_long_sent"]
+    clause_chunks = [c for c in cands if c.orig_id == "twi_long_clause"]
+    leak_chunks = [c for c in cands if c.orig_id == "twi_chunk_leak"]
+    short_rows = [c for c in cands if c.orig_id == "twi_short_ok"]
+
+    assert len(sent_chunks) >= 2
+    assert len(clause_chunks) >= 2
+    assert len(leak_chunks) == 1
+    assert leak_chunks[0].untoned_text == "Kofi kɔɔ Kumasi anɔpa yi."
+    assert len(short_rows) == 1
+    assert stats["chunked_long_rows"] == 3
+    assert stats["dropped_leakage"] == 1
+    assert stats["dropped_duration"] == 1  # twi_unchunkable dropped
+    assert stats["dropped_decode_error"] == 1  # twi_corrupt dropped
+
+    for chunk in sent_chunks + clause_chunks + leak_chunks:
+        assert 1.0 <= chunk.duration_s <= 15.0
+        ap = Path(chunk.audio_path)
+        assert ap.is_file()
+        assert ap.suffix == ".wav"
+        assert ap.parent == cache_dir.resolve()
+        info = sf.info(str(ap))
+        assert 1.0 <= info.duration <= 15.0
+        with wave.open(str(ap), "rb") as wf:
+            assert wf.getnframes() > 0
+            assert wf.getframerate() == sr
+
+
+def test_hmm_downstep_emission_mean_separated_from_h():
+    """!H emission mean should be lower than H by 0.5 * downstep_st (Audit #1)."""
+    cfg = W2.AkanViterbiConfig()
+    means = W2._build_terrace_means(cfg)
+    for d in range(cfg.max_downsteps + 1):
+        mu_h = means[d, 0]
+        mu_dh = means[d, 2]
+        assert mu_dh < mu_h, f"!H mean should be < H mean at terrace {d}"
+        assert abs(mu_dh - (mu_h - 0.5 * cfg.downstep_st)) < 1e-9, (
+            f"!H mean should be mu_h - 0.5*downstep_st at terrace {d}"
+        )
+
+
+def test_hmm_downstep_transition_priors_raised():
+    """!H transition priors should be raised (Audit #1 & #2)."""
+    cfg = W2.AkanViterbiConfig()
+    # trans_from_h[2] should be 0.28 (raised from 0.15)
+    assert cfg.trans_from_h[2] == 0.28, f"Expected 0.28, got {cfg.trans_from_h[2]}"
+    # trans_from_downstep_h[2] should be 0.22 (raised from 0.12)
+    assert cfg.trans_from_downstep_h[2] == 0.22, f"Expected 0.22, got {cfg.trans_from_downstep_h[2]}"
+    # Phonological legality preserved
+    assert cfg.init_probs[2] == 0.0, "!H must never be utterance-initial"
+    assert cfg.trans_from_l[2] == 0.0, "!H must never follow L"
+
+
 # ---------------------------------------------------------------------------
 # 7. Kill-Gate 2.1 Evaluator (--eval-calibration) Tests
 # ---------------------------------------------------------------------------
@@ -655,6 +880,8 @@ def test_colab_notebook_valid_schema_budget_backup_and_syntax():
     assert "MyDrive/ghana_sts/tts_stage3/wave2_tone" in joined or "ghana_sts/tts_stage3/wave2_tone" in joined
     assert "BACKUP_INTERVAL_MINUTES = 30" in joined
     assert "CU_CAP = 18.0" in joined
+    assert "MIN_SPEAKER_SECONDS = 300.0" in joined
+    assert "--min-speaker-seconds" in joined
     assert "audioop-lts" in joined
     assert "--eval-calibration" in joined
     # No headless colab CLI invocations (google.colab Drive mount is allowed)

@@ -154,9 +154,9 @@ except ImportError:
         slope_min: float = -2.0
         slope_max: float = 0.0
         init_probs: tuple[float, float, float] = (0.5, 0.5, 0.0)
-        trans_from_h: tuple[float, float, float] = (0.48, 0.37, 0.15)
+        trans_from_h: tuple[float, float, float] = (0.40, 0.32, 0.28)
         trans_from_l: tuple[float, float, float] = (0.50, 0.50, 0.0)
-        trans_from_downstep_h: tuple[float, float, float] = (0.48, 0.40, 0.12)
+        trans_from_downstep_h: tuple[float, float, float] = (0.40, 0.38, 0.22)
         refinement_iters: int = 2
 
     def _theil_sen_slope(x: np.ndarray, y: np.ndarray) -> float:
@@ -193,7 +193,7 @@ except ImportError:
             )
             means[d, 0] = mu_h_d
             means[d, 1] = mu_l_d
-            means[d, 2] = mu_h_d
+            means[d, 2] = mu_h_d - 0.5 * cfg.downstep_st
         return means
 
     def _viterbi_fixed_trend(
@@ -558,6 +558,7 @@ STANDARD_JSONL_FIELDS: tuple[str, ...] = (
     "tbu_tones",
     "tbu_confidences",
     "mean_confidence",
+    "speaker_ref_hz",
     "split",
 )
 
@@ -2816,13 +2817,13 @@ def decode_phonologically_legal_tones(
         cur = int(back[i, cur]) if i > 0 else -1
 
     tones = [IDX_TO_TONE[idx] for idx in path]
-    # Recompute normalized confidence over legal states at each position
+    # Per-TBU confidence from the RAW 3-class posterior of the chosen tone (BEFORE legal-mask
+    # renormalization) so confidence genuinely separates clean vs ambiguous TBUs instead of
+    # being tautologically >= 0.5 and compressed into 0.92+.
     confs: list[float] = []
     for i, c in enumerate(path):
-        legal_mask = np.array([True, True, (i > 0 and path[i - 1] != 1)], dtype=bool)
-        denom = float(np.sum(P[i, legal_mask]))
-        c_prob = float(P[i, c] / denom) if denom > 1e-12 else 0.5
-        confs.append(round(float(np.clip(c_prob, 0.0, 1.0)), 4))
+        raw_prob = float(P[i, c])
+        confs.append(round(float(np.clip(raw_prob, 0.0, 1.0)), 4))
     return tones, confs
 
 
@@ -2915,7 +2916,8 @@ class EnsembleToneExtractor:
                     if al.f0_st is None or al.voiced_ratio < 0.2:
                         continue
                     t_lbl = gold_seq[local_k]
-                    # Enforce Akan phonological consistency for !H
+                    # Enforce Akan phonological consistency: only remap utterance-INITIAL !H to H
+                    # (interior !H from Wiktionary is kept as genuine downstep training signal)
                     if t_lbl == "!H" and tbu_i == 0:
                         t_lbl = "H"
                     X_hub.append(hub_embs[tbu_i])
@@ -3005,6 +3007,92 @@ class EnsembleToneExtractor:
 
         return X_hub, X_patch, y_lbl, weights, f0_by_tone, downstep_drops
 
+    def _bootstrap_downstep_pseudo_targets(
+        self,
+        utterances: Sequence[dict[str, Any]],
+        *,
+        max_samples: int = 500,
+        min_drop_st: float = 0.8,
+        max_drop_st: float = 3.5,
+        mu_l_floor_ratio: float = 0.40,
+    ) -> tuple[list[np.ndarray], list[np.ndarray], list[int], list[float], dict[str, list[float]]]:
+        """Bootstrap phonologically valid ``!H`` pseudo-targets from calibration audio.
+
+        After an ``H`` TBU, when the next TBU's speaker-normalized F0 drops by ``min_drop_st`` to
+        ``max_drop_st`` semitones relative to the preceding ``H`` while staying clearly above the
+        ``L`` floor, label it ``!H`` for probe calibration.
+        """
+        X_hub: list[np.ndarray] = []
+        X_patch: list[np.ndarray] = []
+        y_lbl: list[int] = []
+        weights: list[float] = []
+        f0_by_tone: dict[str, list[float]] = defaultdict(list)
+
+        if not utterances:
+            return X_hub, X_patch, y_lbl, weights, f0_by_tone
+
+        mu_h = self.hmm.config.mu_h
+        mu_l = self.hmm.config.mu_l
+        mu_range = mu_h - mu_l if mu_h > mu_l else 1.0
+        l_floor = mu_l + mu_l_floor_ratio * mu_range
+
+        n_bootstrapped = 0
+        for utt in utterances:
+            if n_bootstrapped >= max_samples:
+                break
+            text = normalize_text(str(utt.get("untoned_text") or utt.get("text") or ""))
+            if not text:
+                continue
+            wav_src = utt.get("wav") if utt.get("wav") is not None else utt.get("audio_path")
+            if wav_src is None:
+                continue
+            try:
+                wav, sr, _ = load_audio_mono(wav_src, target_sr=ALIGNER_SR)
+            except Exception:
+                continue
+
+            f0_track = extract_f0_track_v2(wav, sr=sr)
+            alignments = self.aligner.align(wav, text, f0_track, sr=sr)
+            if len(alignments) < 2:
+                continue
+            obs = [(a.nucleus_time_s, a.f0_st) for a in alignments]
+            hmm_dec, _ = self.hmm.predict(obs)
+            hub_embs = self.afrihubert.extract_tbu_embeddings(wav, alignments, f0_track, hmm_dec, sr=sr)
+            patches = extract_tonecl_patches(alignments, f0_track, hmm_dec)
+
+            tones = hmm_dec.get("tones") or []
+            f0_st_vals = hmm_dec.get("f0_st") or []
+
+            for i in range(1, len(alignments)):
+                if n_bootstrapped >= max_samples:
+                    break
+                # Previous TBU must be H (not L, not !H for clean downstep)
+                if i - 1 < len(tones) and tones[i - 1] != "H":
+                    continue
+                prev_f0 = f0_st_vals[i - 1] if i - 1 < len(f0_st_vals) else None
+                curr_f0 = f0_st_vals[i] if i < len(f0_st_vals) else None
+                if prev_f0 is None or curr_f0 is None:
+                    continue
+                prev_f0 = float(prev_f0)
+                curr_f0 = float(curr_f0)
+                drop = prev_f0 - curr_f0
+                if not (min_drop_st <= drop <= max_drop_st):
+                    continue
+                # Must stay clearly above the L floor
+                if curr_f0 < l_floor:
+                    continue
+                # Must be below the preceding H
+                if curr_f0 > prev_f0 - min_drop_st:
+                    continue
+                X_hub.append(hub_embs[i])
+                X_patch.append(patches[i])
+                y_lbl.append(TONE_TO_IDX["!H"])
+                weights.append(0.8)  # pseudo-target weight (lower than gold)
+                f0_by_tone["!H"].append(curr_f0)
+                n_bootstrapped += 1
+
+        return X_hub, X_patch, y_lbl, weights, f0_by_tone
+
     def calibrate(
         self,
         *,
@@ -3018,17 +3106,29 @@ class EnsembleToneExtractor:
             amos_items, amos_weight=amos_weight
         )
 
+        # Bootstrap !H pseudo-targets from calibration audio when Amos gold is absent or sparse
+        has_amos_dh = any(y == TONE_TO_IDX["!H"] for y in a_y)
+        bs_hub: list[np.ndarray] = []
+        bs_patch: list[np.ndarray] = []
+        bs_y: list[int] = []
+        bs_wt: list[float] = []
+        bs_f0: dict[str, list[float]] = defaultdict(list)
+        if not has_amos_dh:
+            bs_hub, bs_patch, bs_y, bs_wt, bs_f0 = self._bootstrap_downstep_pseudo_targets(
+                wiktionary_utterances
+            )
+
         # Merge F0 distributions for HMM parameter calibration
         merged_f0: dict[str, list[float]] = defaultdict(list)
-        for src_d in (w_f0, a_f0):
+        for src_d in (w_f0, a_f0, bs_f0):
             for k, vals in src_d.items():
                 merged_f0[k].extend(vals)
         hmm_cal = self.hmm.calibrate_from_observations(merged_f0, downstep_drops=ds_drops)
 
-        all_hub = w_hub + a_hub
-        all_patch = w_patch + a_patch
-        all_y = w_y + a_y
-        all_wt = w_wt + a_wt
+        all_hub = w_hub + a_hub + bs_hub
+        all_patch = w_patch + a_patch + bs_patch
+        all_y = w_y + a_y + bs_y
+        all_wt = w_wt + a_wt + bs_wt
 
         # Align feature dims cleanly if mixed backbone/scalar Amos items occurred
         if all_hub:
@@ -3037,31 +3137,77 @@ class EnsembleToneExtractor:
                 min_d = min(dims)
                 all_hub = [x[-min_d:] for x in all_hub]
 
+        # Compute class-balanced sample weights (inverse class frequency capped at 5.0x)
+        # so !H (index 2) gets real training signal and W[:, 2] is non-degenerate.
+        class_counts = Counter(all_y)
+        n_total = len(all_y)
+        balanced_wt = list(all_wt)
+        if n_total > 0 and len(class_counts) >= 2:
+            inv_freq = {}
+            for c in range(3):
+                cnt = class_counts.get(c, 0)
+                if cnt > 0:
+                    inv_freq[c] = min(n_total / (3.0 * cnt), 5.0)
+                else:
+                    inv_freq[c] = 1.0
+            balanced_wt = [
+                float(all_wt[i]) * inv_freq.get(all_y[i], 1.0)
+                for i in range(n_total)
+            ]
+
         hub_stats: dict[str, Any] = {"fitted": False, "n_samples": 0}
         tonecl_stats: dict[str, Any] = {"fitted": False, "n_samples": 0}
+        w_col2_l2: float | None = None
 
         if len(all_y) >= 3 and len(set(all_y)) >= 2:
             X_hub_arr = np.stack(all_hub, axis=0)
             X_patch_arr = np.stack(all_patch, axis=0)
             y_arr = np.asarray(all_y, dtype=np.int64)
-            wt_arr = np.asarray(all_wt, dtype=np.float64)
+            wt_arr = np.asarray(balanced_wt, dtype=np.float64)
 
             if self.enable_afrihubert:
                 hub_stats = self.afrihubert.fit(X_hub_arr, y_arr, sample_weights=wt_arr)
+                if self.afrihubert.W is not None:
+                    w_col2_l2 = round(float(np.linalg.norm(self.afrihubert.W[:, 2])), 6)
+
             if self.enable_tonecl:
                 tonecl_stats = self.tonecl.fit(X_patch_arr, y_arr, sample_weights=wt_arr)
 
-        return {
+        dh_count = int(class_counts.get(TONE_TO_IDX["!H"], 0))
+        dh_rate = round(dh_count / max(1, n_total), 4) if n_total > 0 else 0.0
+
+        cal_summary = {
             "wiktionary_lexicon_words": len(self.wiktionary.word_tones),
             "wiktionary_samples": len(w_y),
             "amos_samples": len(a_y),
+            "bootstrapped_dh_samples": len(bs_y),
             "total_calibration_samples": len(all_y),
-            "class_counts": {IDX_TO_TONE[c]: int(all_y.count(c)) for c in range(3)},
+            "class_counts": {IDX_TO_TONE[c]: int(class_counts.get(c, 0)) for c in range(3)},
+            "downstep_h_count": dh_count,
+            "downstep_h_rate": dh_rate,
+            "afrihubert_W_col2_l2_norm": w_col2_l2,
             "active_weights": self._active_weights(),
             "hmm": hmm_cal,
             "afrihubert": hub_stats,
             "tonecl": tonecl_stats,
         }
+
+        # Clear warning if !H count is 0
+        if dh_count == 0:
+            cal_summary["warning"] = (
+                "WARNING: !H (downstep) calibration count is 0. "
+                "The AfriHuBERT probe W[:, 2] may be degenerate. "
+                "Provide --amos-calibration-json with !H labels or more Wiktionary audio."
+            )
+            print(f"[calibrate] WARNING: !H count is 0 — W[:,2] may be degenerate", flush=True)
+
+        print(
+            f"[calibrate] !H count={dh_count} rate={dh_rate:.4f} "
+            f"W[:,2] L2={w_col2_l2}",
+            flush=True,
+        )
+
+        return cal_summary
 
     def extract_utterance(
         self,
@@ -3105,6 +3251,7 @@ class EnsembleToneExtractor:
                 "tbu_tones": [],
                 "tbu_confidences": [],
                 "mean_confidence": 0.0,
+                "speaker_ref_hz": round(float(f0_track.get("ref_hz") or 0.0), 2) if f0_track.get("ref_hz") else None,
                 "split": str(split),
                 "toned_text": clean_text,
                 "speaker": str(speaker_id),
@@ -3163,6 +3310,7 @@ class EnsembleToneExtractor:
             "language_id": str(language_id),
             "tone_sequence": list(tbu_tones),
             "tone_style": str(tone_style),
+            "speaker_ref_hz": round(float(f0_track.get("ref_hz") or 0.0), 2) if f0_track.get("ref_hz") else None,
         }
 
         if return_diagnostics:
@@ -3185,7 +3333,7 @@ class EnsembleToneExtractor:
         dst.mkdir(parents=True, exist_ok=True)
         torch_pt = self.tonecl.save_torch_weights(dst / "tonecl_weights.pt")
         bundle = {
-            "schema_version": "1.0",
+            "schema_version": "1.1",
             "saved_at_utc": datetime.now(timezone.utc).isoformat(),
             "weights": list(self.weights),
             "enable_afrihubert": self.enable_afrihubert,
@@ -3194,6 +3342,10 @@ class EnsembleToneExtractor:
             "afrihubert": self.afrihubert.to_dict(),
             "tonecl": self.tonecl.to_dict(),
             "tonecl_torch_weights": torch_pt.name if torch_pt else None,
+            "afrihubert_W_col2_l2_norm": (
+                round(float(np.linalg.norm(self.afrihubert.W[:, 2])), 6)
+                if self.afrihubert.W is not None else None
+            ),
         }
         return write_json_atomic(dst / "calibration_bundle.json", bundle)
 
@@ -3544,6 +3696,7 @@ def _new_filter_stats() -> dict[str, Any]:
         "dropped_decode_error": 0,
         "kept": 0,
         "kept_hours": 0.0,
+        "chunked_long_rows": 0,
         "leakage_by_source": Counter(),
         "fante_marker_counts": Counter(),
     }
@@ -3591,22 +3744,33 @@ def select_top_speaker_candidates(
     top_speakers: int = 20,
     max_hours: float = 60.0,
     min_speaker_hours: float = 0.0,
+    min_speaker_seconds: float = 0.0,
     speaker_whitelist: Sequence[str] | None = None,
 ) -> tuple[list[UtteranceCandidate], dict[str, Any]]:
-    """Select top-speaker subset up to `max_hours` for `new-twi-tts-aligned-ipa` (~60 h)."""
+    """Select top-speaker subset up to `max_hours` for `new-twi-tts-aligned-ipa` (~60 h).
+
+    Enforces a per-speaker minimum duration floor (``min_speaker_seconds``) to skip sliver
+    speakers with too little total audio (e.g. ``spk_0009`` with only 3.96 s).
+    """
     by_spk: dict[str, list[UtteranceCandidate]] = defaultdict(list)
     for c in candidates:
         by_spk[c.speaker_id].append(c)
 
     spk_hours = {spk: sum(x.duration_s for x in items) / 3600.0 for spk, items in by_spk.items()}
+    spk_seconds = {spk: sum(x.duration_s for x in items) for spk, items in by_spk.items()}
     if speaker_whitelist:
         allowed = [s for s in speaker_whitelist if s in by_spk]
     else:
+        # Filter out sliver speakers below the minimum seconds floor
+        min_sec_floor = float(min_speaker_seconds)
         ranked = sorted(
             spk_hours.items(),
             key=lambda kv: (-kv[1], kv[0]),
         )
-        allowed = [spk for spk, hrs in ranked if hrs >= min_speaker_hours][: max(1, int(top_speakers))]
+        allowed = [
+            spk for spk, hrs in ranked
+            if hrs >= min_speaker_hours and spk_seconds.get(spk, 0.0) >= min_sec_floor
+        ][: max(1, int(top_speakers))]
 
     selected: list[UtteranceCandidate] = []
     max_sec = float(max_hours) * 3600.0 if max_hours > 0 else float("inf")
@@ -3638,6 +3802,53 @@ def select_top_speaker_candidates(
     return selected, summary
 
 
+def _read_audio_native_mono(audio_path: Path | str) -> tuple[np.ndarray, int]:
+    """Read an audio file into mono float32 at native sample rate via soundfile (with wave fallback)."""
+    p = Path(audio_path)
+    try:
+        import soundfile as sf
+
+        data, sr = sf.read(str(p), dtype="float32", always_2d=True)
+        wav = data.mean(axis=1).astype(np.float32)
+        if len(wav) == 0 or sr <= 0:
+            raise ValueError(f"Empty or invalid audio: {p}")
+        return np.ascontiguousarray(wav, dtype=np.float32), int(sr)
+    except Exception:
+        if p.suffix.lower() != ".wav":
+            raise
+        import wave
+
+        with wave.open(str(p), "rb") as wf:
+            n_channels = wf.getnchannels()
+            sampwidth = wf.getsampwidth()
+            sr = wf.getframerate()
+            n_frames = wf.getnframes()
+            raw = wf.readframes(n_frames)
+        if n_frames == 0 or sr <= 0:
+            raise ValueError(f"Empty or invalid WAV audio: {p}")
+        if sampwidth == 2:
+            arr = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+        elif sampwidth == 4:
+            arr = np.frombuffer(raw, dtype=np.int32).astype(np.float32) / 2147483648.0
+        elif sampwidth == 1:
+            arr = (np.frombuffer(raw, dtype=np.uint8).astype(np.float32) - 128.0) / 128.0
+        else:
+            raise ValueError(f"Unsupported WAV sample width {sampwidth} in {p}")
+        if n_channels > 1:
+            arr = arr.reshape(-1, n_channels).mean(axis=1).astype(np.float32)
+        return np.ascontiguousarray(arr, dtype=np.float32), int(sr)
+
+
+def _write_wav_atomic(dst: Path, wav: np.ndarray, sr: int) -> None:
+    """Atomically write mono float32 audio as a PCM_16 WAV file."""
+    import soundfile as sf
+
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dst.with_name(dst.name + ".tmp.wav")
+    sf.write(str(tmp), np.asarray(wav, dtype=np.float32), int(sr), subtype="PCM_16")
+    os.replace(tmp, dst)
+
+
 def ingest_manifest_jsonl(
     manifest_path: Path | str,
     *,
@@ -3648,8 +3859,15 @@ def ingest_manifest_jsonl(
     drop_fante: bool = True,
     require_qc_pass: bool = False,
     limit: int = 0,
+    audio_cache_dir: Path | str | None = None,
 ) -> tuple[list[UtteranceCandidate], dict[str, Any]]:
-    """Ingest a clean local JSONL manifest (e.g. `waxal_twi_clean.py` output or synthetic tests)."""
+    """Ingest a clean local JSONL manifest (e.g. `waxal_twi_clean.py` output or synthetic tests).
+
+    When a row's duration exceeds ``max_sec`` and ``audio_path`` is readable, attempts to chunk
+    the utterance on sentence/clause boundaries into ``<= max_sec`` WAV segments saved under
+    ``audio_cache_dir``, applying ``ExclusionIndex`` and Fante checks to every chunk. Falls back
+    to dropping the row if audio cannot be read or cannot be cleanly chunked.
+    """
     import soundfile as sf
 
     stats = _new_filter_stats()
@@ -3679,6 +3897,14 @@ def ingest_manifest_jsonl(
         spk = str(row.get("speaker_id") or row.get("speaker") or f"{source_name}_spk0")
         dialect = row.get("dialect")
 
+        if excl is not None and raw_txt != text:
+            raw_hit = excl.check(raw_txt)
+            if raw_hit is not None:
+                stats["dropped_leakage"] += 1
+                for sname in raw_hit["sources"]:
+                    stats["leakage_by_source"][sname] += 1
+                continue
+
         if not _passes_text_and_dialect_gates(
             text, excl, stats, dialect=dialect, source=source_name, speaker_id=spk, drop_fante=drop_fante
         ):
@@ -3689,17 +3915,114 @@ def ingest_manifest_jsonl(
             stats["dropped_decode_error"] += 1
             continue
 
-        dur = row.get("duration_s") or row.get("duration")
+        dur = row.get("duration_s")
+        if dur is None:
+            dur = row.get("duration")
         if dur is None:
             try:
                 dur = float(sf.info(apath).duration)
             except Exception:
-                stats["dropped_decode_error"] += 1
-                continue
+                try:
+                    wav_probe, sr_probe = _read_audio_native_mono(apath)
+                    dur = float(len(wav_probe)) / float(sr_probe)
+                except Exception:
+                    stats["dropped_decode_error"] += 1
+                    continue
         dur_f = float(dur)
-        if not (min_sec <= dur_f <= max_sec):
+        if dur_f < min_sec:
             stats["dropped_duration"] += 1
             continue
+
+        orig_id_val = str(row.get("orig_id") or uid)
+        quality_val = float(row["quality_score"]) if row.get("quality_score") is not None else None
+
+        if dur_f > max_sec:
+            try:
+                wav, sr = _read_audio_native_mono(apath)
+            except Exception:
+                stats["dropped_decode_error"] += 1
+                continue
+
+            actual_dur = float(len(wav)) / float(sr)
+            if actual_dur < min_sec:
+                stats["dropped_duration"] += 1
+                continue
+
+            if actual_dur > max_sec:
+                chunks = chunk_long_waxal_row(
+                    text,
+                    wav,
+                    sr,
+                    max_duration_s=max_sec,
+                    min_duration_s=min_sec,
+                )
+                valid_chunks = [
+                    (sub_text, sub_wav, sub_dur)
+                    for sub_text, sub_wav, sub_dur in chunks
+                    if min_sec <= sub_dur <= max_sec
+                ]
+                if not valid_chunks:
+                    stats["dropped_duration"] += 1
+                    continue
+
+                cache_dir = (
+                    Path(audio_cache_dir)
+                    if audio_cache_dir is not None
+                    else p.resolve().parent / f"{source_name}_chunks"
+                )
+                safe_id = re.sub(r"[^A-Za-z0-9_.-]+", "_", uid)
+                kept_from_row = 0
+                for ci, (sub_text, sub_wav, sub_dur) in enumerate(valid_chunks):
+                    sub_text_clean = (
+                        clean_waxal_text_safe(sub_text)
+                        if source_name == "waxal_twi"
+                        else normalize_text(sub_text)
+                    )
+                    if not _passes_text_and_dialect_gates(
+                        sub_text_clean,
+                        excl,
+                        stats,
+                        dialect=dialect,
+                        source=source_name,
+                        speaker_id=spk,
+                        drop_fante=drop_fante,
+                    ):
+                        continue
+                    chunk_id = f"{safe_id}_c{ci}"
+                    dst = cache_dir / f"{chunk_id}.wav"
+                    need_write = True
+                    if dst.exists():
+                        try:
+                            if abs(float(sf.info(str(dst)).duration) - float(sub_dur)) <= 0.05:
+                                need_write = False
+                        except Exception:
+                            need_write = True
+                    if need_write:
+                        _write_wav_atomic(dst, sub_wav, sr)
+                    out.append(
+                        UtteranceCandidate(
+                            id=chunk_id,
+                            speaker_id=spk,
+                            source=source_name,
+                            audio_path=str(dst.resolve()),
+                            untoned_text=sub_text_clean,
+                            duration_s=float(sub_dur),
+                            orig_id=orig_id_val,
+                            dialect=str(dialect) if dialect else None,
+                            quality_score=quality_val,
+                        )
+                    )
+                    stats["kept"] += 1
+                    stats["kept_hours"] += float(sub_dur) / 3600.0
+                    kept_from_row += 1
+                    if limit > 0 and len(out) >= limit:
+                        break
+                if kept_from_row > 0:
+                    stats["chunked_long_rows"] += 1
+                if limit > 0 and len(out) >= limit:
+                    break
+                continue
+            dur_f = actual_dur
 
         out.append(
             UtteranceCandidate(
@@ -3709,9 +4032,9 @@ def ingest_manifest_jsonl(
                 audio_path=str(Path(apath).resolve()),
                 untoned_text=text,
                 duration_s=dur_f,
-                orig_id=str(row.get("orig_id") or uid),
+                orig_id=orig_id_val,
                 dialect=str(dialect) if dialect else None,
-                quality_score=float(row["quality_score"]) if row.get("quality_score") is not None else None,
+                quality_score=quality_val,
             )
         )
         stats["kept"] += 1
@@ -3797,6 +4120,98 @@ def ingest_bibletts_folder(
     return out, _finalize_filter_stats(stats)
 
 
+def chunk_long_waxal_row(
+    text: str,
+    wav: np.ndarray,
+    sr: int,
+    *,
+    max_duration_s: float = 18.0,
+    min_duration_s: float = 1.0,
+    _split_level: int = 0,
+) -> list[tuple[str, np.ndarray, float]]:
+    """Split a long ``waxal_twi`` row on sentence/clause boundaries into <= ``max_duration_s`` segments.
+
+    Returns a list of ``(sub_text, sub_wav, duration_s)`` tuples. Uses proportional audio
+    splitting based on character position, trying sentence boundaries (``.``, ``?``, ``!``)
+    first and clause boundaries (``,``, ``;``, ``:``) second. Consecutive short segments are
+    greedily grouped up to ``max_duration_s``. Returns ``[]`` if an utterance exceeding
+    ``max_duration_s`` cannot be cleanly split on sentence or clause boundaries.
+    """
+    if sr <= 0 or len(wav) == 0:
+        return []
+    cleaned = (text or "").strip()
+    if not cleaned:
+        return []
+    dur_total = float(len(wav)) / float(sr)
+    if dur_total <= max_duration_s:
+        return [(cleaned, wav, dur_total)] if dur_total >= min_duration_s else []
+
+    # Level 0: sentence boundaries (.!?); Level 1: clause boundaries (,;:)
+    segments: list[str] = []
+    next_level = _split_level + 1
+    if _split_level == 0:
+        segments = [s.strip() for s in re.split(r"(?<=[.!?])\s+", cleaned) if s.strip()]
+        if len(segments) < 2:
+            _split_level = 1
+            next_level = 2
+    if _split_level == 1:
+        segments = [s.strip() for s in re.split(r"(?<=[,;:])\s+", cleaned) if s.strip()]
+        next_level = 2
+
+    if len(segments) < 2:
+        return []
+
+    # Proportional sample bounds by character count (gapless coverage of wav)
+    char_counts = [len(s) for s in segments]
+    total_chars = sum(char_counts)
+    if total_chars <= 0:
+        return []
+    cum_chars = [0]
+    for c in char_counts:
+        cum_chars.append(cum_chars[-1] + c)
+    bounds = [int(round((cc / total_chars) * len(wav))) for cc in cum_chars]
+    bounds[0] = 0
+    bounds[-1] = len(wav)
+
+    # Greedily group consecutive segments up to max_duration_s
+    groups: list[tuple[str, np.ndarray, float]] = []
+    g_start_idx = 0
+    while g_start_idx < len(segments):
+        g_end_idx = g_start_idx + 1
+        while g_end_idx < len(segments):
+            cand_dur = float(bounds[g_end_idx + 1] - bounds[g_start_idx]) / float(sr)
+            if cand_dur <= max_duration_s:
+                g_end_idx += 1
+            else:
+                break
+        s_start = bounds[g_start_idx]
+        s_end = bounds[g_end_idx]
+        if s_end > s_start:
+            g_text = " ".join(segments[g_start_idx:g_end_idx]).strip()
+            g_wav = wav[s_start:s_end]
+            g_dur = float(len(g_wav)) / float(sr)
+            groups.append((g_text, g_wav, g_dur))
+        g_start_idx = g_end_idx
+
+    final: list[tuple[str, np.ndarray, float]] = []
+    for sub_text, sub_wav, sub_dur in groups:
+        if sub_dur > max_duration_s:
+            if next_level <= 1:
+                final.extend(
+                    chunk_long_waxal_row(
+                        sub_text,
+                        sub_wav,
+                        sr,
+                        max_duration_s=max_duration_s,
+                        min_duration_s=min_duration_s,
+                        _split_level=next_level,
+                    )
+                )
+        elif sub_dur >= min_duration_s and sub_text:
+            final.append((sub_text, sub_wav, sub_dur))
+    return final
+
+
 def ingest_waxal_twi_parquets(
     parquet_files: Sequence[Path | str] | None,
     wav_cache_dir: Path | str,
@@ -3868,6 +4283,55 @@ def ingest_waxal_twi_parquets(
                     stats["dropped_decode_error"] += 1
                     continue
 
+                # For waxal_twi rows longer than max_sec, chunk on sentence/clause boundaries
+                # instead of dropping them (recovers ~38% of clean studio WAXAL speech).
+                if dur_f > max_sec:
+                    chunks = chunk_long_waxal_row(text, wav, sr, max_duration_s=max_sec, min_duration_s=min_sec)
+                    valid_chunks = [
+                        (sub_text, sub_wav, sub_dur)
+                        for sub_text, sub_wav, sub_dur in chunks
+                        if min_sec <= sub_dur <= max_sec
+                    ]
+                    if not valid_chunks:
+                        stats["dropped_duration"] += 1
+                        continue
+                    kept_from_row = 0
+                    for ci, (sub_text, sub_wav, sub_dur) in enumerate(valid_chunks):
+                        sub_text_clean = clean_waxal_text_safe(sub_text)
+                        if not _passes_text_and_dialect_gates(
+                            sub_text_clean, excl, stats, dialect="Asante", source="waxal_twi", speaker_id=spk, drop_fante=drop_fante
+                        ):
+                            continue
+                        safe_id = re.sub(r"[^A-Za-z0-9_.-]+", "_", clip_id)
+                        chunk_id = f"waxal_twi_{safe_id}_c{ci}"
+                        dst = cache_dir / f"{chunk_id}.flac"
+                        if not dst.exists():
+                            tmp = dst.with_name(dst.name + ".tmp.flac")
+                            sf.write(str(tmp), sub_wav, sr)
+                            os.replace(tmp, dst)
+                        out.append(
+                            UtteranceCandidate(
+                                id=chunk_id,
+                                speaker_id=spk,
+                                source="waxal_twi",
+                                audio_path=str(dst.resolve()),
+                                untoned_text=sub_text_clean,
+                                duration_s=sub_dur,
+                                orig_id=clip_id,
+                                dialect="Asante",
+                            )
+                        )
+                        stats["kept"] += 1
+                        stats["kept_hours"] += sub_dur / 3600.0
+                        kept_from_row += 1
+                        if limit > 0 and len(out) >= limit:
+                            if kept_from_row > 0:
+                                stats["chunked_long_rows"] += 1
+                            return out, _finalize_filter_stats(stats)
+                    if kept_from_row > 0:
+                        stats["chunked_long_rows"] += 1
+                    continue
+
                 if not (min_sec <= dur_f <= max_sec):
                     stats["dropped_duration"] += 1
                     continue
@@ -3907,6 +4371,7 @@ def ingest_new_twi_tts_top_speakers(
     top_speakers: int = 20,
     max_hours: float = 60.0,
     min_speaker_hours: float = 0.5,
+    min_speaker_seconds: float = 0.0,
     min_sec: float = 1.0,
     max_sec: float = 20.0,
     drop_fante: bool = True,
@@ -3924,12 +4389,14 @@ def ingest_new_twi_tts_top_speakers(
             drop_fante=drop_fante,
             require_qc_pass=True,
             limit=0,
+            audio_cache_dir=wav_cache_dir,
         )
         selected, spk_sum = select_top_speaker_candidates(
             cands,
             top_speakers=top_speakers,
             max_hours=max_hours,
             min_speaker_hours=min_speaker_hours,
+            min_speaker_seconds=min_speaker_seconds,
             speaker_whitelist=speaker_whitelist,
         )
         if limit > 0:
@@ -4019,6 +4486,7 @@ def ingest_new_twi_tts_top_speakers(
         top_speakers=top_speakers,
         max_hours=max_hours,
         min_speaker_hours=min_speaker_hours,
+        min_speaker_seconds=min_speaker_seconds,
         speaker_whitelist=speaker_whitelist,
     )
     if limit > 0:
@@ -4076,6 +4544,70 @@ def _copy_file_atomic(src: Path, dst: Path) -> None:
     os.replace(tmp, dst)
 
 
+def compute_speaker_f0_refs(
+    candidates: Sequence[UtteranceCandidate],
+    *,
+    out_dir: Path | str,
+    max_utterances_per_speaker: int = 50,
+    min_voiced_frames: int = 3,
+) -> dict[str, float]:
+    """Precompute per-speaker median voiced F0 (Hz) across a sample of utterances.
+
+    Caches results in ``speaker_f0_refs.json`` inside ``out_dir`` for resumability.
+    Falls back to per-utterance median (``None``) when a speaker has too few voiced frames.
+    """
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    cache_path = out / "speaker_f0_refs.json"
+
+    # Load cached refs
+    cached: dict[str, float] = {}
+    if cache_path.exists():
+        try:
+            cached = json.loads(cache_path.read_text(encoding="utf-8"))
+        except Exception:
+            cached = {}
+
+    # Group candidates by speaker
+    by_spk: dict[str, list[UtteranceCandidate]] = defaultdict(list)
+    for c in candidates:
+        by_spk[c.speaker_id].append(c)
+
+    refs: dict[str, float] = {}
+    changed = False
+    for spk, items in by_spk.items():
+        if spk in cached:
+            refs[spk] = float(cached[spk])
+            continue
+        # Sample up to N utterances for this speaker
+        sampled = items[:max_utterances_per_speaker]
+        all_f0: list[float] = []
+        for cand in sampled:
+            try:
+                wav, sr, _ = load_audio_mono(cand.audio_path, target_sr=ALIGNER_SR)
+            except Exception:
+                continue
+            track = extract_f0_track_v2(wav, sr=sr)
+            f0_hz = track["f0_hz"]
+            voiced = f0_hz[np.isfinite(f0_hz) & (f0_hz > 0)]
+            all_f0.extend(voiced.tolist())
+        if len(all_f0) >= min_voiced_frames:
+            refs[spk] = float(np.median(all_f0))
+            changed = True
+        else:
+            refs[spk] = 0.0  # sentinel: fallback to per-utterance median
+            changed = True
+
+    # Also carry forward any cached speakers not in current candidates
+    for spk, val in cached.items():
+        if spk not in refs:
+            refs[spk] = float(val)
+
+    if changed:
+        write_json_atomic(cache_path, refs)
+    return refs
+
+
 def _sync_drive_backup(local_out: Path, drive_backup_dir: Path | None) -> None:
     if drive_backup_dir is None:
         return
@@ -4120,6 +4652,8 @@ def run_extraction_pipeline(
     cu_reserve: float = 1.0,
     excl: ExclusionIndex | None = None,
     drop_fante: bool = True,
+    speaker_f0_refs: dict[str, float] | None = None,
+    compute_speaker_refs: bool = True,
 ) -> dict[str, Any]:
     """Resume-safe extraction of candidates to standardized JSONL (`tone_corpus.jsonl`, `train.jsonl`, `val.jsonl`)."""
     out = Path(out_dir)
@@ -4146,6 +4680,12 @@ def run_extraction_pipeline(
                 continue
 
     split_map = assign_splits(candidates, val_ratio=val_ratio, seed=seed)
+
+    # Precompute per-speaker F0 reference Hz for speaker-normalized semitone extraction
+    if speaker_f0_refs is None and compute_speaker_refs:
+        speaker_f0_refs = compute_speaker_f0_refs(candidates, out_dir=out_dir)
+    if speaker_f0_refs is None:
+        speaker_f0_refs = {}
 
     t0 = time.time()
     last_backup_t = t0
@@ -4192,6 +4732,7 @@ def run_extraction_pipeline(
                 split=split_map.get(cand.id, "train"),
                 tone_style=tone_style,
                 language_id=language_id,
+                speaker_ref_hz=speaker_f0_refs.get(cand.speaker_id) or None,
             )
 
             # Enforce exact round-trip invariant
@@ -4246,6 +4787,7 @@ def run_extraction_pipeline(
         "split_counts": dict(sorted(split_counts.items())),
         "tone_counts": dict(sorted(tone_counts.items())),
         "mean_utterance_confidence": round(float(np.mean(confs)), 4) if confs else 0.0,
+        "speaker_f0_refs": {k: round(v, 2) for k, v in sorted(speaker_f0_refs.items())} if speaker_f0_refs else {},
         "output_jsonl": str(corpus_jsonl),
         "train_jsonl": str(train_jsonl),
         "val_jsonl": str(val_jsonl),
@@ -4305,6 +4847,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--top-speakers", type=int, default=20)
     p.add_argument("--max-new-twi-hours", type=float, default=60.0)
     p.add_argument("--min-speaker-hours", type=float, default=0.5)
+    p.add_argument("--min-speaker-seconds", type=float, default=300.0,
+                   help="Per-speaker minimum total audio seconds (skip sliver speakers, default 300s).")
     p.add_argument("--speaker-whitelist", type=Path, default=None)
     p.add_argument("--min-sec", type=float, default=1.0)
     p.add_argument("--max-sec", type=float, default=20.0)
@@ -4414,6 +4958,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         max_sec=args.max_sec,
                         drop_fante=drop_fante,
                         limit=args.limit,
+                        audio_cache_dir=wav_cache / "waxal_twi",
                     )
                 else:
                     c, st = ingest_waxal_twi_parquets(
@@ -4449,6 +4994,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     top_speakers=args.top_speakers,
                     max_hours=args.max_new_twi_hours,
                     min_speaker_hours=args.min_speaker_hours,
+                    min_speaker_seconds=args.min_speaker_seconds,
                     min_sec=args.min_sec,
                     max_sec=args.max_sec,
                     drop_fante=drop_fante,
@@ -4468,6 +5014,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     max_sec=args.max_sec,
                     drop_fante=drop_fante,
                     limit=args.limit,
+                    audio_cache_dir=wav_cache / "manifest",
                 )
                 candidates.extend(c)
                 prep_stats["sources"]["manifest"] = st

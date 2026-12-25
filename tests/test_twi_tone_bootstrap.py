@@ -271,6 +271,26 @@ def test_viterbi_enforces_akan_transition_constraints():
             assert not (prev_t == "L" and curr_t == "!H")
 
 
+def test_hmm_downstep_emission_mean_separated_from_h():
+    """!H emission mean should be lower than H by 0.5 * downstep_st (Audit #1)."""
+    cfg = T.AkanViterbiConfig()
+    means = T._build_terrace_means(cfg)
+    for d in range(cfg.max_downsteps + 1):
+        mu_h = means[d, 0]
+        mu_dh = means[d, 2]
+        assert mu_dh < mu_h, f"!H mean should be < H mean at terrace {d}"
+        assert abs(mu_dh - (mu_h - 0.5 * cfg.downstep_st)) < 1e-9
+
+
+def test_hmm_downstep_transition_priors_raised():
+    """!H transition priors should be raised while preserving legality (Audit #1 & #2)."""
+    cfg = T.AkanViterbiConfig()
+    assert cfg.trans_from_h[2] == 0.28
+    assert cfg.trans_from_downstep_h[2] == 0.22
+    assert cfg.init_probs[2] == 0.0
+    assert cfg.trans_from_l[2] == 0.0
+
+
 def test_viterbi_slope_clamping_monotone_and_nan_handling():
     # Steep negative contour must clamp slope to [-2.0, 0.0]
     steep_obs = [(0.0, 6.0), (0.5, 2.0), (1.0, -2.0), (1.5, -6.0)]
