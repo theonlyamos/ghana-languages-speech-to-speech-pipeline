@@ -43,6 +43,9 @@ CLI subcommands:
   train                        Resume-safe training with 30-min Drive backups & CU watchdog
   build-counterfactual-prompts Build H<->L counterfactual tone-swap pairs from minimal_pairs_40.json
   eval-kill-gate               Run Kill-Gate 2.3 (`--phase {synth,score,all}`) & write report
+  extract-oracle-tones         Extract oracle surface tones for Eval-30 real clips (+ optional ref WAV)
+  synth-eval30                 Synthesize Eval-30 toned prompts as `{k:03d}.wav` (resume-safe)
+  summarize-probe              Summarize Step 2.3 Capped Oracle-Tone Probe results & ear-test bundle
 
 All heavy ML imports (`torch`, `torchaudio`, `transformers`, `accelerate`, `peft`, `omnivoice`,
 `voxcpm`, `huggingface_hub`) are strictly lazy so CPU unit tests run without GPU packages.
@@ -107,7 +110,9 @@ except ImportError:
 # Constants: Tone Inventory, Backbones, Guardrails & Wave 1/2 Contracts
 # ---------------------------------------------------------------------------
 SUPPORTED_BACKBONES: tuple[str, str] = ("omnivoice", "voxcpm2")
-SUPPORTED_MODES: tuple[str, str] = ("lora", "full_sft")
+TRAIN_MODES: tuple[str, str] = ("lora", "full_sft")
+SYNTH_MODES: tuple[str, str, str] = ("lora", "full_sft", "zero_shot")
+SUPPORTED_MODES: tuple[str, str] = TRAIN_MODES
 SUPPORTED_TONE_STYLES: tuple[str, str] = ("unicode", "ascii")
 
 # Default model IDs & upstream pins
@@ -1625,11 +1630,12 @@ def build_omnivoice_train_config(
     lora_dropout: float | None = None,
     seed: int = 42,
     resume_from_checkpoint: str | Path | None = None,
+    keep_last_n: int | None = None,
 ) -> dict[str, Any]:
     """Build Wave 2 Step 2.3 OmniVoice training config carrying forward all Wave 1 fixes."""
     mode_norm = str(mode).strip().lower()
     if mode_norm not in OMNIVOICE_MODE_DEFAULTS:
-        raise ValueError(f"Unsupported OmniVoice mode {mode!r}; expected {SUPPORTED_MODES}")
+        raise ValueError(f"Unsupported OmniVoice mode {mode!r}; expected {TRAIN_MODES}")
     if tone_style not in SUPPORTED_TONE_STYLES:
         raise ValueError(f"Unsupported tone_style {tone_style!r}")
 
@@ -1647,6 +1653,8 @@ def build_omnivoice_train_config(
         cfg["eval_steps"] = int(eval_steps)
     if save_steps is not None:
         cfg["save_steps"] = int(save_steps)
+    if keep_last_n is not None:
+        cfg["keep_last_n_checkpoints"] = int(keep_last_n)
     if batch_tokens is not None:
         cfg["batch_tokens"] = int(batch_tokens)
     if grad_accum is not None:
@@ -1675,6 +1683,18 @@ def build_omnivoice_train_config(
     assert cfg["mixed_precision"] == "bf16"
     assert cfg["attn_implementation"] == "sdpa"
     return cfg
+
+
+def sanitize_omnivoice_train_config(cfg: Mapping[str, Any]) -> dict[str, Any]:
+    """Return a copy of `cfg` without the `wave2_metadata` key.
+
+    OmniVoice's `train_config.json` schema does not recognise `wave2_metadata`;
+    this keeps the metadata for Step 2.3 bookkeeping while writing a clean
+    config the upstream trainer can consume.
+    """
+    out = dict(cfg)
+    out.pop("wave2_metadata", None)
+    return out
 
 
 def build_voxcpm2_train_config(
@@ -1711,7 +1731,7 @@ def build_voxcpm2_train_config(
     assert_no_tone_stripping_g2p(use_g2p=use_g2p, g2p_backend=g2p_backend)
     mode_norm = str(mode).strip().lower()
     if mode_norm not in VOXCPM2_MODE_DEFAULTS:
-        raise ValueError(f"Unsupported VoxCPM2 mode {mode!r}; expected {SUPPORTED_MODES}")
+        raise ValueError(f"Unsupported VoxCPM2 mode {mode!r}; expected {TRAIN_MODES}")
     if tone_style not in SUPPORTED_TONE_STYLES:
         raise ValueError(f"Unsupported tone_style {tone_style!r}")
 
@@ -1778,6 +1798,19 @@ def build_voxcpm2_train_config(
     return cfg
 
 
+def _normalize_for_match(text: str) -> str:
+    """Normalize text for fuzzy matching (lowercase, strip, collapse whitespace)."""
+    return re.sub(r"\s+", " ", str(text or "").strip().lower())
+
+
+def _find_audio_key(rec: Mapping[str, Any]) -> str | None:
+    """Return the first audio-path key present in `rec`."""
+    for key in AUDIO_PATH_KEYS:
+        if key in rec:
+            return key
+    return None
+
+
 def prepare_toned_training_manifests(
     *,
     train_jsonl: Path | str,
@@ -1795,6 +1828,10 @@ def prepare_toned_training_manifests(
     target_rms_dbfs: float | None = None,
     use_g2p: bool = False,
     g2p_backend: str | None = None,
+    sources_filter: Sequence[str] | None = None,
+    rehydrate_waxal_dir: Path | str | None = None,
+    require_existing_audio: bool = False,
+    waxal_rehydrate_fn: Callable[..., Any] | None = None,
 ) -> dict[str, Any]:
     """Consume Step 2.1's 100%-toned JSONL, enforce 100%-consistency law, exclude held-out
     reference utterances (`twi_898`, `twi_50`, `twi_968`), normalize notation/loudness, and
@@ -1812,6 +1849,77 @@ def prepare_toned_training_manifests(
 
     raw_train = load_jsonl(train_jsonl)
     raw_val = load_jsonl(val_jsonl) if val_jsonl else []
+
+    # Filter by source if requested
+    sources_set: set[str] | None = None
+    if sources_filter:
+        sources_set = {str(s).strip() for s in sources_filter if str(s).strip()}
+        if sources_set:
+            raw_train = [r for r in raw_train if str(r.get("source") or "") in sources_set]
+            raw_val = [r for r in raw_val if str(r.get("source") or "") in sources_set]
+
+    # Rehydrate missing or stale waxal_twi audio paths if requested
+    n_rehydrated = 0
+    if rehydrate_waxal_dir:
+        needs_rehydrate = any(
+            str(r.get("source") or "") == "waxal_twi"
+            and not ((ap := _extract_record_audio_path(r)) and Path(ap).is_file())
+            for r in raw_train + raw_val
+        )
+        if needs_rehydrate:
+            rehydrate_fn = waxal_rehydrate_fn
+            if rehydrate_fn is None:
+                # Lazy import of sibling module
+                import wave2_tone_extractor as _WTE
+
+                def _default_rehydrate(rd, **kw):
+                    return _WTE.ingest_waxal_twi_parquets(
+                        None,
+                        Path(rd),
+                        excl=_WTE.build_wave2_exclusions(load_waxal_test=True),
+                        min_sec=1.0,
+                        max_sec=20.0,
+                        drop_fante=True,
+                    )
+
+                rehydrate_fn = _default_rehydrate
+
+            cands, _stats = rehydrate_fn(rehydrate_waxal_dir)
+            # Build lookup by id and normalized untoned_text
+            by_id: dict[str, str] = {}
+            by_text: dict[str, str] = {}
+            for c in cands:
+                cid = str(getattr(c, "id", c.get("id", "")) if isinstance(c, dict) else getattr(c, "id", ""))
+                cpath = str(getattr(c, "audio_path", c.get("audio_path", "")) if isinstance(c, dict) else getattr(c, "audio_path", ""))
+                ctext = str(getattr(c, "untoned_text", c.get("untoned_text", "")) if isinstance(c, dict) else getattr(c, "untoned_text", ""))
+                if cid:
+                    by_id[cid] = cpath
+                if ctext:
+                    by_text[_normalize_for_match(ctext)] = cpath
+
+            for rec in raw_train + raw_val:
+                if str(rec.get("source") or "") != "waxal_twi":
+                    continue
+                ap = _extract_record_audio_path(rec)
+                if ap and Path(ap).is_file():
+                    continue
+                rid = str(rec.get("id") or "")
+                if rid in by_id and by_id[rid]:
+                    rec_key = _find_audio_key(rec)
+                    rec[rec_key or "audio_path"] = by_id[rid]
+                    n_rehydrated += 1
+                    continue
+                utext = str(rec.get("untoned_text") or "")
+                if not utext:
+                    raw_t, _ = _extract_record_toned_text(rec)
+                    if raw_t:
+                        utext = strip_surface_tones(raw_t)
+                if utext:
+                    norm = _normalize_for_match(utext)
+                    if norm in by_text and by_text[norm]:
+                        rec_key = _find_audio_key(rec)
+                        rec[rec_key or "audio_path"] = by_text[norm]
+                        n_rehydrated += 1
 
     # Validate 100% tone consistency BEFORE any filtering or export
     train_val_report = validate_toned_records(
@@ -1916,6 +2024,18 @@ def prepare_toned_training_manifests(
     train_out, excl_train = _transform_records(raw_train, "train")
     val_out, excl_val = _transform_records(raw_val, "val")
 
+    # Fail fast if any exported row is missing its audio file
+    if require_existing_audio:
+        missing: list[str] = []
+        for row in train_out + val_out:
+            ap = str(row.get("audio_path") or row.get("audio") or "")
+            if not ap or not Path(ap).is_file():
+                missing.append(ap or f"<missing:{row.get('id', '')}>")
+        if missing:
+            raise FileNotFoundError(
+                f"require_existing_audio: {len(missing)} audio files missing (showing up to 5): {missing[:5]}"
+            )
+
     # Deterministic speaker/orig_id-grouped split if no explicit val_jsonl was provided
     if not val_out and len(train_out) >= 2 and val_fraction > 0:
         rng = random.Random(int(seed))
@@ -1972,6 +2092,8 @@ def prepare_toned_training_manifests(
         "n_val": len(val_out),
         "n_excluded_holdout": int(excl_train + excl_val),
         "excluded_ids": sorted(excl_set),
+        "n_rehydrated": int(n_rehydrated),
+        "sources_filter": sorted(sources_set) if sources_set else None,
         "input_validation": {
             "train": train_val_report,
             "val": val_val_report,
@@ -2897,6 +3019,7 @@ def _create_backbone_synthesizer(
             base_m = OmniVoice.from_pretrained(str(base_ckpt_dir), device_map=device, dtype=dtype, load_asr=False)
             model = load_lora_adapter(base_m, str(ckpt_dir), merge=True)
         else:
+            # full_sft and zero_shot both load directly from ckpt_dir
             model = OmniVoice.from_pretrained(str(ckpt_dir), device_map=device, dtype=dtype, load_asr=False)
         sr = int(getattr(model, "sampling_rate", OMNIVOICE_SR) or OMNIVOICE_SR)
 
@@ -3377,6 +3500,9 @@ def _cmd_prepare_data(args: argparse.Namespace) -> int:
         target_rms_dbfs=args.target_rms_dbfs,
         use_g2p=args.use_g2p,
         g2p_backend=args.g2p_backend,
+        sources_filter=args.sources.split(",") if args.sources else None,
+        rehydrate_waxal_dir=args.rehydrate_waxal_dir,
+        require_existing_audio=args.require_existing_audio,
     )
     print(json.dumps(res, indent=2), flush=True)
     return 0
@@ -3390,13 +3516,19 @@ def _cmd_build_train_config(args: argparse.Namespace) -> int:
             tone_style=args.tone_style,
             steps=args.steps,
             learning_rate=args.lr,
+            eval_steps=args.eval_steps,
+            save_steps=args.save_steps,
+            keep_last_n=args.keep_last_n,
             lora_r=args.lora_r,
             lora_alpha=args.lora_alpha,
             seed=args.seed,
             resume_from_checkpoint=args.resume_from,
         )
         out_p = Path(args.out)
-        write_json_atomic(out_p, cfg)
+        sanitized = sanitize_omnivoice_train_config(cfg)
+        write_json_atomic(out_p, sanitized)
+        meta_path = out_p.with_name(f"{out_p.name}.wave2_meta.json")
+        write_json_atomic(meta_path, cfg.get("wave2_metadata", {}))
     else:
         if not args.train_manifest or not args.save_path:
             raise SystemExit("error: voxcpm2 build-train-config requires --train-manifest and --save-path")
@@ -3449,6 +3581,17 @@ def _cmd_train(args: argparse.Namespace) -> int:
     if args.backbone == "omnivoice":
         if not args.train_config or not args.data_config:
             raise SystemExit("error: omnivoice train requires --train-config and --data-config")
+        # If train_config carries wave2_metadata, write a sanitized copy for the
+        # upstream trainer and pass that instead.
+        raw_cfg_path = Path(args.train_config).resolve()
+        raw_cfg = json.loads(raw_cfg_path.read_text(encoding="utf-8")) if raw_cfg_path.is_file() else {}
+        if isinstance(raw_cfg, dict) and "wave2_metadata" in raw_cfg:
+            sanitized_path = out_dir / "train_config_sanitized.json"
+            sanitized = sanitize_omnivoice_train_config(raw_cfg)
+            write_json_atomic(sanitized_path, sanitized)
+            effective_train_config = str(sanitized_path)
+        else:
+            effective_train_config = str(raw_cfg_path)
         accel_bin = str(Path(py_bin).resolve().parent / "accelerate")
         if not Path(accel_bin).is_file():
             accel_cmd = [py_bin, "-m", "accelerate.commands.launch"]
@@ -3456,14 +3599,14 @@ def _cmd_train(args: argparse.Namespace) -> int:
             accel_cmd = [accel_bin, "launch"]
         train_cmd = [
             *accel_cmd,
+            "--gpu_ids",
+            "0",
             "--num_processes",
             "1",
-            "--mixed_precision",
-            "bf16",
             "-m",
             "omnivoice.cli.train",
             "--train_config",
-            str(Path(args.train_config).resolve()),
+            effective_train_config,
             "--data_config",
             str(Path(args.data_config).resolve()),
             "--output_dir",
@@ -3513,6 +3656,605 @@ def _cmd_build_counterfactual_prompts(args: argparse.Namespace) -> int:
     }
     write_json_atomic(args.out, payload)
     print(json.dumps({"out": str(args.out), "n_pairs": len(pairs), "tone_style": args.tone_style}, indent=2), flush=True)
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# 11. Oracle Tone Extraction for Eval-30 (Step 2.3)
+# ---------------------------------------------------------------------------
+def extract_oracle_tones_for_eval(
+    *,
+    calibration_bundle: Path | str,
+    sentences: Path | str = DEFAULT_EVAL_SENTENCES,
+    real_parquet: Path | str,
+    out_json: Path | str,
+    tone_style: str = "unicode",
+    ref_wav: Path | str | None = None,
+    ref_text: str | None = None,
+    ref_text_file: Path | str | None = None,
+    out_ref_txt: Path | str | None = None,
+    aligner_backend: str = "mms",
+    aligner_model: str = "MahmoudAshraf/mms-300m-1130-forced-aligner",
+    afrihubert_model: str = "ajesujoba/AfriHuBERT",
+    use_afrihubert_backbone: bool = False,
+    wiktionary_json: Path | str | None = None,
+    device: str = "cuda",
+    extractor_override: Any = None,
+) -> dict[str, Any]:
+    """Extract oracle surface tones from the 30 real audio clips in `--real-parquet`.
+
+    Loads `EnsembleToneExtractor.load_calibration(...)`, decodes the 30 real audio
+    clips matching `id`/`row` in `--sentences`, calls `extractor.extract_utterance(...)`,
+    validates 100% tone consistency, and writes `--out-json` preserving key fields.
+    Optionally extracts oracle tones for a reference WAV and writes ref text atomically.
+    """
+    import wave2_tone_extractor as WTE
+
+    # Load sentences
+    sents_path = Path(sentences)
+    sents_data = json.loads(sents_path.read_text(encoding="utf-8"))
+    if not isinstance(sents_data, list):
+        raise ValueError(f"Expected a list of sentence dicts in {sents_path}, got {type(sents_data).__name__}")
+
+    # Load real audio from parquet
+    import pyarrow.parquet as pq
+
+    pq_path = Path(real_parquet)
+    pf = pq.ParquetFile(str(pq_path))
+    schema_cols = set(pf.schema_arrow.names)
+    text_col = next((c for c in ("text", "transcription", "sentence") if c in schema_cols), None)
+    audio_col = next((c for c in ("audio", "wav", "speech") if c in schema_cols), None)
+    if audio_col is None:
+        raise ValueError(f"No audio column found in {pq_path} (columns: {sorted(schema_cols)})")
+    id_col = "id" if "id" in schema_cols else None
+    row_col = "row" if "row" in schema_cols else None
+
+    # Build lookup: id -> (audio, text) and 0-based global_row_idx -> (audio, text)
+    real_by_id: dict[str, dict[str, Any]] = {}
+    real_by_row: dict[int, dict[str, Any]] = {}
+    global_row_idx = 0
+    for rg in range(pf.num_row_groups):
+        cols = [c for c in (id_col, row_col, text_col, audio_col) if c is not None]
+        batch = pf.read_row_group(rg, columns=cols).to_pydict()
+        audio_list = batch[audio_col]
+        id_list = batch.get(id_col) if id_col else None
+        row_list = batch.get(row_col) if row_col else None
+        text_list = batch.get(text_col) if text_col else None
+        for k in range(len(audio_list)):
+            rid = str(id_list[k]) if (id_list is not None and id_list[k] is not None) else ""
+            rrow = int(row_list[k]) if (row_list is not None and row_list[k] is not None) else global_row_idx
+            entry = {
+                "audio": audio_list[k],
+                "text": str(text_list[k] or "") if text_list is not None else "",
+            }
+            if rid:
+                real_by_id[rid] = entry
+            real_by_row[rrow] = entry
+            if rrow != global_row_idx:
+                real_by_row.setdefault(global_row_idx, entry)
+            global_row_idx += 1
+
+    # Load extractor
+    if extractor_override is not None:
+        extractor = extractor_override
+    else:
+        wiktionary = (
+            WTE.WiktionaryToneLexicon.from_json(wiktionary_json)
+            if wiktionary_json and Path(wiktionary_json).is_file()
+            else None
+        )
+        wte_aligner_backend = "fallback" if aligner_backend == "intensity" else aligner_backend
+        aligner = WTE.TBUForcedAligner(
+            backend=wte_aligner_backend,
+            model_id=aligner_model,
+            device=device,
+        )
+        extractor = WTE.EnsembleToneExtractor.load_calibration(
+            calibration_bundle,
+            aligner=aligner,
+            wiktionary=wiktionary,
+            use_afrihubert_backbone=use_afrihubert_backbone,
+        )
+        if getattr(extractor, "afrihubert", None) is not None:
+            extractor.afrihubert.device = device
+            extractor.afrihubert.requested_device = device
+            extractor.afrihubert.model_id = afrihubert_model
+
+    out_records: list[dict[str, Any]] = []
+    for s in sents_data:
+        k = int(s.get("k", 0))
+        sid = str(s.get("id", ""))
+        srow = int(s.get("row", -1))
+        text = str(s.get("text", ""))
+
+        # Find matching real audio
+        entry = real_by_id.get(sid) if sid else None
+        if entry is None and srow >= 0:
+            entry = real_by_row.get(srow)
+        if entry is None:
+            raise FileNotFoundError(f"Real audio not found for sentence k={k} id={sid!r} row={srow}")
+
+        audio = entry["audio"]
+        if audio is None:
+            raise ValueError(f"Real audio is None for sentence k={k} id={sid!r} row={srow}")
+        untoned_text = str(entry.get("text") or text)
+
+        rec = extractor.extract_utterance(
+            utterance_id=sid,
+            speaker_id="oracle",
+            source="real_eval30",
+            audio_path=str(audio) if isinstance(audio, (str, Path)) else "",
+            untoned_text=untoned_text,
+            split="eval",
+            tone_style=tone_style,
+            wav_override=audio if not isinstance(audio, (str, Path)) else None,
+            sr_override=16000,
+        )
+
+        # Validate 100% tone consistency
+        toned_field = f"toned_{tone_style}"
+        toned_text = rec.get(toned_field, rec.get("toned_text", ""))
+        validate_toned_text(toned_text, expected_style=tone_style, label=f"oracle_eval30[{k}:{sid}]")
+
+        out_records.append({
+            "k": k,
+            "row": srow,
+            "id": sid,
+            "text": text,
+            "untoned_text": rec.get("untoned_text", untoned_text),
+            "toned_unicode": rec.get("toned_unicode", ""),
+            "toned_ascii": rec.get("toned_ascii", ""),
+            "toned_text": toned_text,
+            "mean_confidence": rec.get("mean_confidence", 0.0),
+            "tone_style": tone_style,
+        })
+
+    result = {
+        "n_sentences": len(out_records),
+        "tone_style": tone_style,
+        "calibration_bundle": str(calibration_bundle),
+        "real_parquet": str(real_parquet),
+        "sentences_path": str(sentences),
+        "created_utc": _utc_now(),
+        "records": out_records,
+    }
+    write_json_atomic(out_json, result)
+
+    # Optional ref WAV oracle tone extraction
+    if ref_wav and (ref_text or ref_text_file) and out_ref_txt:
+        ref_txt_content = ref_text
+        if ref_text_file:
+            ref_txt_content = Path(ref_text_file).read_text(encoding="utf-8").strip()
+        if not ref_txt_content:
+            raise ValueError("ref_text or ref_text_file provided but empty")
+        ref_rec = extractor.extract_utterance(
+            utterance_id="ref_wav",
+            speaker_id="ref",
+            source="ref",
+            audio_path=str(ref_wav),
+            untoned_text=ref_txt_content,
+            split="ref",
+            tone_style=tone_style,
+        )
+        ref_toned = ref_rec.get(f"toned_{tone_style}", ref_rec.get("toned_text", ""))
+        validate_toned_text(ref_toned, expected_style=tone_style, label="ref_wav_oracle")
+        write_text_atomic(out_ref_txt, ref_toned)
+        result["ref_wav_toned_text"] = ref_toned
+
+    return result
+
+
+# ---------------------------------------------------------------------------
+# 12. Eval-30 Synthesis (Step 2.3)
+# ---------------------------------------------------------------------------
+def run_eval30_synth(
+    *,
+    backbone: str,
+    mode: str,
+    ckpt_dir: Path | str,
+    prompts_json: Path | str,
+    out_dir: Path | str,
+    base_model: Path | str | None = None,
+    ref_wav: Path | str | None = None,
+    ref_txt: Path | str | None = None,
+    ref_text: str | None = None,
+    tone_style: str = "unicode",
+    device: str = "cuda",
+    seed: int = 42,
+    force: bool = False,
+    use_g2p: bool = False,
+    g2p_backend: str | None = None,
+) -> dict[str, Any]:
+    """Synthesize 30 eval sentences as `{k:03d}.wav` (PCM_16, resume-safe, seed+idx).
+
+    Converts prompts/ref to `--tone-style` if needed, enforces 100% tone consistency,
+    and writes `synth_eval30_manifest.json`.
+    """
+    assert_no_tone_stripping_g2p(use_g2p=use_g2p, g2p_backend=g2p_backend)
+
+    out_root = Path(out_dir).resolve()
+    out_root.mkdir(parents=True, exist_ok=True)
+    wav_dir = out_root / "wavs"
+    wav_dir.mkdir(parents=True, exist_ok=True)
+
+    # Load prompts
+    prompts = load_prompts_file(prompts_json)
+    if not prompts:
+        raise ValueError(f"No prompts found in {prompts_json}")
+
+    # Resolve ref text
+    ref_txt_content = ref_text
+    if ref_txt:
+        ref_txt_content = Path(ref_txt).read_text(encoding="utf-8").strip()
+    if ref_txt_content and tone_style != "auto":
+        ref_parsed = extract_surface_tones(ref_txt_content)
+        if ref_parsed["detected_style"] in SUPPORTED_TONE_STYLES and ref_parsed["detected_style"] != tone_style:
+            ref_txt_content = convert_tone_notation(ref_txt_content, tone_style)
+
+    # Convert prompts to requested tone style if needed
+    processed_prompts: list[dict[str, Any]] = []
+    for p in prompts:
+        k = int(p.get("k", 0))
+        text, _ = _extract_record_toned_text(p, preferred_style=tone_style if tone_style != "auto" else "auto")
+        if not text:
+            raise ValueError(f"Prompt k={k} missing toned text")
+        parsed = extract_surface_tones(text)
+        if tone_style != "auto" and parsed["detected_style"] != tone_style:
+            text = convert_tone_notation(text, tone_style)
+        validate_toned_text(text, expected_style=tone_style if tone_style != "auto" else "auto", label=f"eval30_prompt[{k}]")
+        processed_prompts.append({"k": k, "id": str(p.get("id", "")), "text": text})
+
+    # Build synthesizer
+    synth_fn, cleanup = _create_backbone_synthesizer(
+        backbone=backbone,
+        ckpt_dir=ckpt_dir,
+        mode=mode,
+        base_ckpt_dir=base_model,
+        ref_wav=ref_wav,
+        ref_text=ref_txt_content,
+        device=device,
+        seed=seed,
+        tone_style=tone_style,
+        work_dir=out_root / "refs",
+    )
+
+    manifest_rows: list[dict[str, Any]] = []
+    n_synthesized = 0
+    n_cached = 0
+    try:
+        for idx, p in enumerate(processed_prompts):
+            k = p["k"]
+            wav_path = wav_dir / f"{k:03d}.wav"
+            if (not force) and wav_path.is_file():
+                n_cached += 1
+            else:
+                w, sr = synth_fn(p["text"], seed + idx)
+                sf.write(str(wav_path), np.asarray(w, dtype=np.float32), int(sr), subtype="PCM_16")
+                n_synthesized += 1
+            manifest_rows.append({
+                "k": k,
+                "id": p["id"],
+                "text": p["text"],
+                "wav": str(wav_path),
+                "tone_style": tone_style,
+            })
+    finally:
+        cleanup()
+
+    manifest = {
+        "backbone": backbone,
+        "mode": mode,
+        "ckpt_dir": str(ckpt_dir),
+        "n_prompts": len(processed_prompts),
+        "n_synthesized": n_synthesized,
+        "n_cached": n_cached,
+        "tone_style": tone_style,
+        "seed": seed,
+        "rows": manifest_rows,
+        "created_utc": _utc_now(),
+    }
+    write_json_atomic(out_root / "synth_eval30_manifest.json", manifest)
+    return manifest
+
+
+# ---------------------------------------------------------------------------
+# 13. Oracle Probe Summary (Step 2.3)
+# ---------------------------------------------------------------------------
+WAVE1_BASELINES: dict[str, dict[str, float]] = {
+    "zs_s45000_twi968": {"tone_bacc": 0.6630, "unit_r": 0.3916, "frame_r": 0.5210, "cer_pct": 8.99},
+    "sft_s200_twi968": {"tone_bacc": 0.6818, "unit_r": 0.4004, "frame_r": 0.5204, "cer_pct": 9.27},
+}
+
+EAR_TEST_MP_IDS: tuple[str, ...] = ("mp_01", "mp_02", "mp_05", "mp_06", "mp_17", "mp_21")
+EAR_TEST_CLEAN_KS: tuple[int, ...] = (100, 102, 106, 172, 182, 189)
+
+
+def _load_json_if_exists(path: Path | str | None) -> dict[str, Any] | None:
+    if path is None:
+        return None
+    p = Path(path)
+    if not p.is_file():
+        return None
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def _first_not_none(*vals: Any) -> Any:
+    """Return the first value that is not `None` (preserving `0.0`, `0`, `False`)."""
+    for v in vals:
+        if v is not None:
+            return v
+    return None
+
+
+def _extract_cf_metrics(cf_report: dict[str, Any] | None) -> dict[str, Any]:
+    """Extract counterfactual metrics from a CF report JSON."""
+    if cf_report is None:
+        return {}
+    cf = cf_report.get("counterfactual") or cf_report
+    return {
+        "mean_signed_delta_f0_st": cf.get("mean_signed_delta_f0_st"),
+        "flip_accuracy": cf.get("flip_accuracy"),
+        "p_value": cf.get("p_value"),
+        "counterfactual_pass": cf.get("counterfactual_pass"),
+    }
+
+
+def _extract_eval_v2_metrics(ev2: dict[str, Any] | None) -> dict[str, Any]:
+    """Extract Eval v2 metrics from summary JSON."""
+    if ev2 is None:
+        return {}
+    overall = ev2.get("overall") if isinstance(ev2.get("overall"), Mapping) else ev2
+    return {
+        "tone_bacc_2class": _first_not_none(overall.get("tone_bacc_2class_mean"), overall.get("tone_bacc_2class")),
+        "unit_r": _first_not_none(overall.get("unit_r_mean"), overall.get("unit_r")),
+        "frame_r": _first_not_none(overall.get("frame_r_mean"), overall.get("frame_r")),
+        "locked_tone_bacc": _first_not_none(overall.get("locked_tone_bacc_mean"), overall.get("locked_tone_bacc")),
+        "cer_pct": _first_not_none(overall.get("cer_pct"), ev2.get("cer_pct")),
+    }
+
+
+def _extract_legacy_gate_metrics(gate: dict[str, Any] | None) -> dict[str, Any]:
+    """Extract legacy gate metrics from stage3_eval_gate summary."""
+    if gate is None:
+        return {}
+    g = gate.get("gate") if isinstance(gate.get("gate"), Mapping) else gate
+    cand = gate.get("candidate") if isinstance(gate.get("candidate"), Mapping) else {}
+    asr_griot = gate.get("asr_griot") if isinstance(gate.get("asr_griot"), Mapping) else {}
+    return {
+        "tone_bacc_mean": _first_not_none(g.get("tone_bacc_mean"), cand.get("tone_bacc_mean")),
+        "passed": g.get("passed"),
+        "verdict": g.get("verdict"),
+        "cer_pct": _first_not_none(asr_griot.get("cer_pct"), gate.get("cer_pct")),
+    }
+
+
+def summarize_oracle_probe(
+    *,
+    out_dir: Path | str,
+    zs_cf_report: Path | str | None = None,
+    sft_cf_report: Path | str | None = None,
+    sft_mid_cf_report: Path | str | None = None,
+    oracle_eval_v2: Path | str | None = None,
+    oracle_legacy_gate: Path | str | None = None,
+    byt5_eval_v2: Path | str | None = None,
+    byt5_legacy_gate: Path | str | None = None,
+    sft_cf_wav_dir: Path | str | None = None,
+    oracle_wav_dir: Path | str | None = None,
+    ear_test_out_dir: Path | str | None = None,
+) -> dict[str, Any]:
+    """Summarize the Step 2.3 Capped Oracle-Tone Probe results.
+
+    Reads available JSONs, compares against Wave 1 baselines, sets a verdict,
+    and writes `oracle_probe_summary.{json,md}`.
+    """
+    out_root = Path(out_dir).resolve()
+    out_root.mkdir(parents=True, exist_ok=True)
+
+    zs_cf = _load_json_if_exists(zs_cf_report)
+    sft_cf = _load_json_if_exists(sft_cf_report)
+    sft_mid_cf = _load_json_if_exists(sft_mid_cf_report)
+    ora_ev2 = _load_json_if_exists(oracle_eval_v2)
+    ora_gate = _load_json_if_exists(oracle_legacy_gate)
+    byt5_ev2 = _load_json_if_exists(byt5_eval_v2)
+    byt5_gate = _load_json_if_exists(byt5_legacy_gate)
+
+    zs_cf_m = _extract_cf_metrics(zs_cf)
+    sft_cf_m = _extract_cf_metrics(sft_cf)
+    sft_mid_cf_m = _extract_cf_metrics(sft_mid_cf)
+    ora_ev2_m = _extract_eval_v2_metrics(ora_ev2)
+    byt5_ev2_m = _extract_eval_v2_metrics(byt5_ev2)
+    ora_gate_m = _extract_legacy_gate_metrics(ora_gate)
+    byt5_gate_m = _extract_legacy_gate_metrics(byt5_gate)
+
+    # Resolve Griot CER from Eval v2 or legacy gate (stage3_eval_gate.asr_griot.cer_pct)
+    ora_cer = _first_not_none(ora_ev2_m.get("cer_pct"), ora_gate_m.get("cer_pct"))
+    byt5_cer = _first_not_none(byt5_ev2_m.get("cer_pct"), byt5_gate_m.get("cer_pct"))
+    if ora_ev2_m or ora_cer is not None:
+        ora_ev2_m["cer_pct"] = ora_cer
+    if byt5_ev2_m or byt5_cer is not None:
+        byt5_ev2_m["cer_pct"] = byt5_cer
+
+    # Determine verdict
+    sft_d0 = sft_cf_m.get("mean_signed_delta_f0_st")
+    sft_flip = sft_cf_m.get("flip_accuracy")
+    sft_p = sft_cf_m.get("p_value")
+    ora_bacc = ora_ev2_m.get("tone_bacc_2class")
+    ora_unit_r = ora_ev2_m.get("unit_r")
+
+    sft_cf_pass = (
+        sft_d0 is not None and float(sft_d0) >= 1.5
+        and sft_flip is not None and float(sft_flip) >= 0.75
+        and sft_p is not None and float(sft_p) < 0.05
+    )
+    oracle_ev2_pass = (
+        ora_bacc is not None and float(ora_bacc) >= 0.72
+        and ora_unit_r is not None and float(ora_unit_r) >= 0.45
+        and ora_cer is not None and float(ora_cer) <= 15.0
+    )
+
+    sft_partial = (
+        sft_d0 is not None and float(sft_d0) >= 0.75
+        and sft_flip is not None and float(sft_flip) >= 0.60
+    )
+
+    if sft_cf_pass or oracle_ev2_pass:
+        verdict = "OBEYS_TONES_GO_FIX_DIACRITIZER"
+    elif sft_partial:
+        verdict = "PARTIAL_SIGNAL"
+    else:
+        verdict = "IGNORES_TONES_PIVOT"
+
+    summary = {
+        "verdict": verdict,
+        "wave1_baselines": WAVE1_BASELINES,
+        "zero_shot_counterfactual": zs_cf_m,
+        "sft_counterfactual": sft_cf_m,
+        "sft_mid_counterfactual": sft_mid_cf_m,
+        "oracle_eval_v2": ora_ev2_m,
+        "oracle_legacy_gate": ora_gate_m,
+        "byt5_eval_v2": byt5_ev2_m,
+        "byt5_legacy_gate": byt5_gate_m,
+        "sft_cf_pass": sft_cf_pass,
+        "oracle_ev2_pass": oracle_ev2_pass,
+        "sft_partial_signal": sft_partial,
+        "created_utc": _utc_now(),
+    }
+
+    # Ear test file collection
+    if ear_test_out_dir:
+        ear_dir = Path(ear_test_out_dir).resolve()
+        ear_dir.mkdir(parents=True, exist_ok=True)
+        ear_manifest: list[dict[str, Any]] = []
+
+        # Copy counterfactual wavs for specified mp IDs
+        if sft_cf_wav_dir:
+            cf_dir = Path(sft_cf_wav_dir)
+            for mp_id in EAR_TEST_MP_IDS:
+                for suffix in ("_orig", "_cf"):
+                    fname = f"{mp_id}{suffix}.wav"
+                    src = cf_dir / fname
+                    if not src.is_file():
+                        src = cf_dir / "wavs" / fname
+                    if not src.is_file():
+                        src = cf_dir / "counterfactual_wavs" / fname
+                    if src.is_file():
+                        dst = ear_dir / fname
+                        copy_file_atomic(src, dst)
+                        ear_manifest.append({"id": mp_id, "type": suffix.strip("_"), "wav": str(dst)})
+
+        # Copy clean_ear_6 oracle wavs
+        if oracle_wav_dir:
+            ora_dir = Path(oracle_wav_dir)
+            for k in EAR_TEST_CLEAN_KS:
+                fname = f"{k:03d}.wav"
+                src = ora_dir / fname
+                if not src.is_file():
+                    src = ora_dir / "wavs" / fname
+                if src.is_file():
+                    dst = ear_dir / f"oracle_{fname}"
+                    copy_file_atomic(src, dst)
+                    ear_manifest.append({"k": k, "type": "clean_ear", "wav": str(dst)})
+
+        write_json_atomic(ear_dir / "ear_test_manifest.json", {"files": ear_manifest, "created_utc": _utc_now()})
+        summary["ear_test_out_dir"] = str(ear_dir)
+
+    write_json_atomic(out_root / "oracle_probe_summary.json", summary)
+
+    # Write markdown
+    md_lines = [
+        f"# Step 2.3 Capped Oracle-Tone Probe Summary",
+        "",
+        f"**Verdict: {verdict}**",
+        "",
+        "## Wave 1 Baselines",
+        "",
+        "| Model | tone_bacc | unit_r | frame_r | CER |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for name, m in WAVE1_BASELINES.items():
+        md_lines.append(f"| {name} | {m['tone_bacc']:.4f} | {m['unit_r']:.4f} | {m['frame_r']:.4f} | {m['cer_pct']:.2f}% |")
+    md_lines.extend(["", "## Counterfactual Tone-Swap Results", "", "| Condition | ΔF0 (st) | Flip Acc | p-value | Pass |", "|---|---:|---:|---:|:---:|"])
+    for label, m in (("Zero-shot", zs_cf_m), ("SFT", sft_cf_m), ("SFT-mid", sft_mid_cf_m)):
+        d = m.get("mean_signed_delta_f0_st")
+        f = m.get("flip_accuracy")
+        p = m.get("p_value")
+        md_lines.append(f"| {label} | {d if d is not None else '—'} | {f if f is not None else '—'} | {p if p is not None else '—'} | {'✅' if m.get('counterfactual_pass') else '❌'} |")
+    md_lines.extend(["", "## Eval v2 Results", "", "| Source | 2cl_bacc | unit_r | CER |", "|---|---:|---:|---:|"])
+    for label, m in (("Oracle", ora_ev2_m), ("ByT5", byt5_ev2_m)):
+        b = m.get("tone_bacc_2class")
+        u = m.get("unit_r")
+        c = m.get("cer_pct")
+        md_lines.append(f"| {label} | {b if b is not None else '—'} | {u if u is not None else '—'} | {c if c is not None else '—'} |")
+    md_lines.append("")
+    write_text_atomic(out_root / "oracle_probe_summary.md", "\n".join(md_lines))
+
+    return summary
+
+
+def _cmd_extract_oracle_tones(args: argparse.Namespace) -> int:
+    ref_text = args.ref_text
+    if args.ref_text_file:
+        ref_text = Path(args.ref_text_file).read_text(encoding="utf-8").strip()
+    res = extract_oracle_tones_for_eval(
+        calibration_bundle=args.calibration_bundle,
+        sentences=args.sentences,
+        real_parquet=args.real_parquet,
+        out_json=args.out_json,
+        tone_style=args.tone_style,
+        ref_wav=args.ref_wav,
+        ref_text=ref_text,
+        out_ref_txt=args.out_ref_txt,
+        aligner_backend=args.aligner_backend,
+        aligner_model=args.aligner_model,
+        afrihubert_model=args.afrihubert_model,
+        use_afrihubert_backbone=args.use_afrihubert_backbone,
+        wiktionary_json=args.wiktionary_json,
+        device=args.device,
+    )
+    print(json.dumps({"out_json": str(args.out_json), "n_records": res["n_sentences"]}, indent=2), flush=True)
+    return 0
+
+
+def _cmd_synth_eval30(args: argparse.Namespace) -> int:
+    ref_text = args.ref_text
+    if args.ref_txt:
+        ref_text = Path(args.ref_txt).read_text(encoding="utf-8").strip()
+    res = run_eval30_synth(
+        backbone=args.backbone,
+        mode=args.mode,
+        ckpt_dir=args.ckpt_dir,
+        prompts_json=args.prompts_json,
+        out_dir=args.out_dir,
+        base_model=args.base_model,
+        ref_wav=args.ref_wav,
+        ref_txt=args.ref_txt,
+        ref_text=ref_text,
+        tone_style=args.tone_style,
+        device=args.device,
+        seed=args.seed,
+        force=args.force,
+        use_g2p=args.use_g2p,
+        g2p_backend=args.g2p_backend,
+    )
+    print(json.dumps({"out_dir": str(args.out_dir), "n_synthesized": res["n_synthesized"]}, indent=2), flush=True)
+    return 0
+
+
+def _cmd_summarize_probe(args: argparse.Namespace) -> int:
+    res = summarize_oracle_probe(
+        out_dir=args.out_dir,
+        zs_cf_report=args.zs_cf_report,
+        sft_cf_report=args.sft_cf_report,
+        sft_mid_cf_report=args.sft_mid_cf_report,
+        oracle_eval_v2=args.oracle_eval_v2,
+        oracle_legacy_gate=args.oracle_legacy_gate,
+        byt5_eval_v2=args.byt5_eval_v2,
+        byt5_legacy_gate=args.byt5_legacy_gate,
+        sft_cf_wav_dir=args.sft_cf_wav_dir,
+        oracle_wav_dir=args.oracle_wav_dir,
+        ear_test_out_dir=args.ear_test_out_dir,
+    )
+    print(json.dumps({"out_dir": str(args.out_dir), "verdict": res["verdict"]}, indent=2), flush=True)
     return 0
 
 
@@ -3643,16 +4385,22 @@ def build_parser() -> argparse.ArgumentParser:
     p_prep.add_argument("--target-rms-dbfs", type=float, default=None)
     p_prep.add_argument("--use-g2p", action="store_true")
     p_prep.add_argument("--g2p-backend", default=None)
+    p_prep.add_argument("--sources", default=None, help="Comma-separated source filter (e.g. waxal_twi)")
+    p_prep.add_argument("--rehydrate-waxal-dir", default=None, help="Directory to rehydrate waxal_twi audio from parquets")
+    p_prep.add_argument("--require-existing-audio", action="store_true", help="Fail fast if any audio file is missing")
 
     # 5. build-train-config
     p_cfg = sub.add_parser("build-train-config", help="Emit validated OmniVoice JSON or VoxCPM2 YAML config")
     p_cfg.add_argument("--backbone", choices=SUPPORTED_BACKBONES, required=True)
-    p_cfg.add_argument("--mode", choices=SUPPORTED_MODES, default="lora")
+    p_cfg.add_argument("--mode", choices=TRAIN_MODES, default="lora")
     p_cfg.add_argument("--init-model", required=True)
     p_cfg.add_argument("--out", required=True)
     p_cfg.add_argument("--tone-style", choices=SUPPORTED_TONE_STYLES, default="unicode")
     p_cfg.add_argument("--steps", type=int, default=None)
     p_cfg.add_argument("--lr", type=float, default=None)
+    p_cfg.add_argument("--eval-steps", type=int, default=None)
+    p_cfg.add_argument("--save-steps", type=int, default=None)
+    p_cfg.add_argument("--keep-last-n", type=int, default=None)
     p_cfg.add_argument("--lora-r", type=int, default=None)
     p_cfg.add_argument("--lora-alpha", type=int, default=None)
     p_cfg.add_argument("--no-lora-proj", action="store_true")
@@ -3670,7 +4418,7 @@ def build_parser() -> argparse.ArgumentParser:
     # 6. train
     p_tr = sub.add_parser("train", help="Resume-safe training with 30-min Drive backups & CU watchdog")
     p_tr.add_argument("--backbone", choices=SUPPORTED_BACKBONES, required=True)
-    p_tr.add_argument("--mode", choices=SUPPORTED_MODES, default="lora")
+    p_tr.add_argument("--mode", choices=TRAIN_MODES, default="lora")
     p_tr.add_argument("--train-config", required=True)
     p_tr.add_argument("--data-config", default=None)
     p_tr.add_argument("--upstream-script", default=None)
@@ -3703,7 +4451,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_kg.add_argument("--synth-manifest", default=None)
     p_kg.add_argument("--ckpt-dir", default=None)
     p_kg.add_argument("--base-model", default=None)
-    p_kg.add_argument("--mode", choices=SUPPORTED_MODES, default="lora")
+    p_kg.add_argument("--mode", choices=SYNTH_MODES, default="lora")
     p_kg.add_argument("--ref-wav", default=None)
     p_kg.add_argument("--ref-txt", default=None)
     p_kg.add_argument("--ref-text", default=None)
@@ -3722,6 +4470,68 @@ def build_parser() -> argparse.ArgumentParser:
     p_kg.add_argument("--use-g2p", action="store_true")
     p_kg.add_argument("--g2p-backend", default=None)
 
+    # 9. extract-oracle-tones
+    p_eo = sub.add_parser(
+        "extract-oracle-tones",
+        help="Extract oracle surface tones for Eval-30 real clips (+ optional ref WAV)",
+    )
+    p_eo.add_argument("--calibration-bundle", required=True)
+    p_eo.add_argument("--sentences", default=str(DEFAULT_EVAL_SENTENCES))
+    p_eo.add_argument("--real-parquet", required=True)
+    p_eo.add_argument("--out-json", required=True)
+    p_eo.add_argument("--tone-style", choices=SUPPORTED_TONE_STYLES, default="unicode")
+    p_eo.add_argument("--ref-wav", default=None)
+    p_eo.add_argument("--ref-text", default=None)
+    p_eo.add_argument("--ref-text-file", default=None)
+    p_eo.add_argument("--out-ref-txt", default=None)
+    p_eo.add_argument("--aligner-backend", choices=("mms", "intensity"), default="mms")
+    p_eo.add_argument("--aligner-model", default="MahmoudAshraf/mms-300m-1130-forced-aligner")
+    p_eo.add_argument("--afrihubert-model", default="ajesujoba/AfriHuBERT")
+    p_eo.add_argument("--use-afrihubert-backbone", action="store_true")
+    p_eo.add_argument(
+        "--wiktionary-json",
+        default=str(REPO_ROOT / "results/stage3_tone_distill/wiktionary_akan_tones.json"),
+    )
+    p_eo.add_argument("--device", default="cuda")
+
+    # 10. synth-eval30
+    p_se = sub.add_parser(
+        "synth-eval30",
+        help="Synthesize Eval-30 toned prompts as {k:03d}.wav (resume-safe)",
+    )
+    p_se.add_argument("--backbone", choices=SUPPORTED_BACKBONES, required=True)
+    p_se.add_argument("--mode", choices=SYNTH_MODES, default="full_sft")
+    p_se.add_argument("--ckpt-dir", required=True)
+    p_se.add_argument("--base-model", default=None)
+    p_se.add_argument("--prompts-json", required=True)
+    p_se.add_argument("--out-dir", required=True)
+    p_se.add_argument("--ref-wav", default=None)
+    p_se.add_argument("--ref-txt", default=None)
+    p_se.add_argument("--ref-text", default=None)
+    p_se.add_argument("--tone-style", choices=("auto", "unicode", "ascii"), default="unicode")
+    p_se.add_argument("--device", default="cuda")
+    p_se.add_argument("--seed", type=int, default=42)
+    p_se.add_argument("--force", action="store_true")
+    p_se.add_argument("--use-g2p", action="store_true")
+    p_se.add_argument("--g2p-backend", default=None)
+
+    # 11. summarize-probe
+    p_sp = sub.add_parser(
+        "summarize-probe",
+        help="Summarize Step 2.3 Capped Oracle-Tone Probe results & ear-test bundle",
+    )
+    p_sp.add_argument("--out-dir", required=True)
+    p_sp.add_argument("--zs-cf-report", default=None)
+    p_sp.add_argument("--sft-cf-report", default=None)
+    p_sp.add_argument("--sft-mid-cf-report", default=None)
+    p_sp.add_argument("--oracle-eval-v2", default=None)
+    p_sp.add_argument("--oracle-legacy-gate", default=None)
+    p_sp.add_argument("--byt5-eval-v2", default=None)
+    p_sp.add_argument("--byt5-legacy-gate", default=None)
+    p_sp.add_argument("--sft-cf-wav-dir", default=None)
+    p_sp.add_argument("--oracle-wav-dir", default=None)
+    p_sp.add_argument("--ear-test-out-dir", default=None)
+
     return ap
 
 
@@ -3736,6 +4546,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "train": _cmd_train,
         "build-counterfactual-prompts": _cmd_build_counterfactual_prompts,
         "eval-kill-gate": _cmd_eval_kill_gate,
+        "extract-oracle-tones": _cmd_extract_oracle_tones,
+        "synth-eval30": _cmd_synth_eval30,
+        "summarize-probe": _cmd_summarize_probe,
     }
     return handlers[args.cmd](args)
 

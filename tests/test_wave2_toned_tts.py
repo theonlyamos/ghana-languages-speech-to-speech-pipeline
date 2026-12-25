@@ -713,12 +713,15 @@ def test_colab_notebook_structure_and_python_syntax():
     assert nb["nbformat"] == 4
     full_src = "\n".join("".join(c.get("source", [])) for c in nb["cells"])
 
-    # Key Wave 2 Step 2.3 notebook invariants
+    # Key Wave 2 Step 2.3 Capped Oracle-Tone Probe notebook invariants
     assert "ghana_sts/tts_stage3/wave2_tone/tts" in full_src
     assert "install-py313-patch" in full_src
     assert "check-tokenizer" in full_src
     assert "eval-kill-gate" in full_src
-    assert "CU_CAP = 45.0" in full_src
+    assert "extract-oracle-tones" in full_src
+    assert "synth-eval30" in full_src
+    assert "summarize-probe" in full_src
+    assert "CU_CAP = 15.0" in full_src
     assert "BACKUP_INTERVAL_MINUTES = 30.0" in full_src
     assert "VOXCPM2_LORA_R = 64" in full_src
     assert "VOXCPM2_TARGET_DBFS = -16.0" in full_src
@@ -884,3 +887,729 @@ def test_cli_subcommands_validate_prepare_config_and_counterfactual(tmp_path: Pa
         if getattr(action, "choices", None) and isinstance(action.choices, dict):
             for sub_p in action.choices.values():
                 assert len(sub_p.format_help()) > 0
+
+
+# ---------------------------------------------------------------------------
+# 5. Step 2.3 Capped Oracle-Tone Probe Unit Tests
+# ---------------------------------------------------------------------------
+def test_omnivoice_config_sanitize_sidecar_and_train_accelerate_args(tmp_path: Path, monkeypatch):
+    # (a.1) sanitize_omnivoice_train_config strips wave2_metadata without mutating input
+    raw_cfg = W2.build_omnivoice_train_config(
+        init_from_checkpoint="/ckpt/checkpoint-45000",
+        mode="full_sft",
+        tone_style="unicode",
+        steps=250,
+        keep_last_n=3,
+    )
+    assert "wave2_metadata" in raw_cfg
+    assert raw_cfg["keep_last_n_checkpoints"] == 3
+    assert "keep_last_n" not in raw_cfg
+
+    sanitized = W2.sanitize_omnivoice_train_config(raw_cfg)
+    assert "wave2_metadata" not in sanitized
+    assert "wave2_metadata" in raw_cfg  # original not mutated
+    assert sanitized["keep_last_n_checkpoints"] == 3
+    assert "keep_last_n" not in sanitized
+
+    # (a.2) _cmd_build_train_config writes clean config + .wave2_meta.json sidecar
+    out_cfg = tmp_path / "ov_train.json"
+    rc = W2.main(
+        [
+            "build-train-config",
+            "--backbone",
+            "omnivoice",
+            "--mode",
+            "full_sft",
+            "--init-model",
+            "/ckpt/checkpoint-45000",
+            "--steps",
+            "200",
+            "--keep-last-n",
+            "2",
+            "--out",
+            str(out_cfg),
+        ]
+    )
+    assert rc == 0
+    written = json.loads(out_cfg.read_text(encoding="utf-8"))
+    assert "wave2_metadata" not in written
+    assert written["keep_last_n_checkpoints"] == 2
+    assert "keep_last_n" not in written
+
+    sidecar = out_cfg.with_name(f"{out_cfg.name}.wave2_meta.json")
+    assert sidecar.is_file()
+    meta = json.loads(sidecar.read_text(encoding="utf-8"))
+    assert meta["backbone"] == "omnivoice"
+    assert meta["mode"] == "full_sft"
+    assert meta["require_100pct_toned"] is True
+
+    # (a.3) _cmd_train sanitizes legacy config with wave2_metadata & passes accelerate args
+    dirty_cfg_path = tmp_path / "dirty_train_config.json"
+    W2.write_json_atomic(dirty_cfg_path, raw_cfg)
+    data_cfg_path = tmp_path / "data_config.json"
+    W2.write_json_atomic(data_cfg_path, {"train": []})
+    train_out = tmp_path / "train_out"
+
+    captured: dict[str, Any] = {}
+
+    def _fake_run_supervised(**kwargs):
+        captured.update(kwargs)
+        return {"returncode": 0, "stop_reason": "completed"}
+
+    monkeypatch.setattr(W2, "run_supervised_training", _fake_run_supervised)
+    rc_tr = W2.main(
+        [
+            "train",
+            "--backbone",
+            "omnivoice",
+            "--mode",
+            "full_sft",
+            "--train-config",
+            str(dirty_cfg_path),
+            "--data-config",
+            str(data_cfg_path),
+            "--output-dir",
+            str(train_out),
+        ]
+    )
+    assert rc_tr == 0
+    cmd = list(captured["train_cmd"])
+    assert "--gpu_ids" in cmd
+    assert cmd[cmd.index("--gpu_ids") + 1] == "0"
+    assert "--mixed_precision" not in cmd
+    assert all(not arg.startswith("--mixed_precision") for arg in cmd)
+    tc_idx = cmd.index("--train_config")
+    effective_cfg_path = Path(cmd[tc_idx + 1])
+    assert effective_cfg_path.name == "train_config_sanitized.json"
+    assert effective_cfg_path.is_file()
+    eff_cfg = json.loads(effective_cfg_path.read_text(encoding="utf-8"))
+    assert "wave2_metadata" not in eff_cfg
+    assert eff_cfg["keep_last_n_checkpoints"] == 3
+
+
+def test_prepare_toned_manifests_sources_rehydrate_and_require_existing_audio(tmp_path: Path):
+    # Create real rehydrated WAVs on disk
+    rehyd_dir = tmp_path / "waxal_rehydrated"
+    rehyd_dir.mkdir()
+    real_wavs: dict[str, Path] = {}
+    for uid in ("wx_1", "wx_2", "wx_3", "wx_4"):
+        wp = rehyd_dir / f"{uid}.wav"
+        sf.write(str(wp), _synth_harmonic_contour([(0.3, 175.0)], sr=24000), 24000, subtype="PCM_16")
+        real_wavs[uid] = wp
+
+    # Step 2.1 manifest rows:
+    # - wx_1, wx_2: stale non-existent /content/... paths
+    # - wx_3: NO audio key at all (rehydrated by id)
+    # - wx_4: NO audio key and mismatched id (rehydrated by untoned_text)
+    # - bible_1: different source (filtered out by sources_filter)
+    step21_rows = [
+        {
+            "id": "wx_1",
+            "source": "waxal_twi",
+            "audio_path": "/content/stale_dir/wx_1.wav",
+            "untoned_text": "Saa aduane yi yɛ papa paa.",
+            "toned_text": "Sàá àdùàné yí yɛ̀ pápá páá.",
+        },
+        {
+            "id": "wx_2",
+            "source": "waxal_twi",
+            "audio_path": "/content/stale_dir/wx_2.wav",
+            "untoned_text": "Ama tɔ borɔdeɛ wɔ dwa so.",
+            "toned_text": "Àmá tɔ\u0301 bɔ̀rɔ̀déɛ̀ wɔ\u0300 dwá só.",
+        },
+        {
+            "id": "wx_3",
+            "source": "waxal_twi",
+            "untoned_text": "Me papa kɔɔ afuom anɔpa yi.",
+            "toned_text": "Mè pàpà kɔ̀ɔ̀ àfúóm̀ ànɔ̀pá yí.",
+        },
+        {
+            "id": "wx_4_renamed",
+            "source": "waxal_twi",
+            "untoned_text": "Nsuo tɔ wɔ Kumasi anwummerɛ yi.",
+            "toned_text": "Ǹsúó tɔ\u0300 wɔ\u0300 Kùmàsí àǹwùmmèrɛ́ yí.",
+        },
+        {
+            "id": "bible_1",
+            "source": "bibletts",
+            "audio_path": "/content/stale_dir/bible_1.wav",
+            "untoned_text": "Kwame bɔ twene wɔ afahyɛ no ase.",
+            "toned_text": "Kwàmé bɔ\u0301 twéné wɔ\u0300 àfàhyɛ́ nó àsé.",
+        },
+    ]
+    in_jsonl = tmp_path / "step21.jsonl"
+    W2.write_jsonl_atomic(in_jsonl, step21_rows)
+
+    rehydrate_calls: list[Path] = []
+
+    def _mock_rehydrate(rd):
+        rehydrate_calls.append(Path(rd))
+        cands = [
+            {"id": "wx_1", "audio_path": str(real_wavs["wx_1"]), "untoned_text": "Saa aduane yi yɛ papa paa."},
+            {"id": "wx_2", "audio_path": str(real_wavs["wx_2"]), "untoned_text": "Ama tɔ borɔdeɛ wɔ dwa so."},
+            {"id": "wx_3", "audio_path": str(real_wavs["wx_3"]), "untoned_text": "Me papa kɔɔ afuom anɔpa yi."},
+            {"id": "wx_4", "audio_path": str(real_wavs["wx_4"]), "untoned_text": "Nsuo tɔ wɔ Kumasi anwummerɛ yi."},
+        ]
+        return cands, {"n": len(cands)}
+
+    res = W2.prepare_toned_training_manifests(
+        train_jsonl=in_jsonl,
+        out_dir=tmp_path / "prep_rehyd",
+        backbone="omnivoice",
+        sources_filter=["waxal_twi"],
+        rehydrate_waxal_dir=rehyd_dir,
+        require_existing_audio=True,
+        waxal_rehydrate_fn=_mock_rehydrate,
+        val_fraction=0.25,
+    )
+    assert len(rehydrate_calls) == 1
+    assert res["n_rehydrated"] == 4
+    assert res["n_train"] + res["n_val"] == 4
+    assert res["sources_filter"] == ["waxal_twi"]
+    exported = W2.load_jsonl(res["train_jsonl"]) + W2.load_jsonl(res["val_jsonl"])
+    assert {r["id"] for r in exported} == {"wx_1", "wx_2", "wx_3", "wx_4_renamed"}
+    assert all(Path(r["audio_path"]).is_file() for r in exported)
+
+    # require_existing_audio=True must raise FileNotFoundError listing up to 5 missing files
+    missing_rows = [
+        {
+            "id": f"m_{i}",
+            "source": "waxal_twi",
+            "audio_path": f"/nonexistent/missing_{i}.wav",
+            "toned_text": "Sàá àdùàné yí yɛ̀ pápá páá.",
+        }
+        for i in range(7)
+    ]
+    missing_jsonl = tmp_path / "missing.jsonl"
+    W2.write_jsonl_atomic(missing_jsonl, missing_rows)
+    with pytest.raises(FileNotFoundError) as exc_info:
+        W2.prepare_toned_training_manifests(
+            train_jsonl=missing_jsonl,
+            out_dir=tmp_path / "prep_missing",
+            backbone="omnivoice",
+            require_existing_audio=True,
+        )
+    msg = str(exc_info.value)
+    assert "7 audio files missing" in msg
+    assert msg.count("/nonexistent/missing_") == 5
+
+
+def test_extract_oracle_tones_for_eval_audio_only_parquet_and_ref_wav(tmp_path: Path, monkeypatch):
+    import io
+    import types
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    import wave2_tone_extractor as WTE
+
+    def _wav_bytes(f0: float) -> bytes:
+        buf = io.BytesIO()
+        sf.write(buf, _synth_harmonic_contour([(0.35, f0)], sr=16000), 16000, format="WAV", subtype="PCM_16")
+        return buf.getvalue()
+
+    # Build a real pyarrow parquet with ONLY ["id", "audio"] columns (no "text" or "row" column!)
+    table = pa.table(
+        {
+            "id": pa.array(["utt_a", "utt_b", "utt_c"]),
+            "audio": pa.array(
+                [
+                    {"bytes": _wav_bytes(170.0), "path": "utt_a.wav"},
+                    {"bytes": _wav_bytes(190.0), "path": "utt_b.wav"},
+                    {"bytes": _wav_bytes(155.0), "path": "utt_c.wav"},
+                ]
+            ),
+        }
+    )
+    pq_path = tmp_path / "real_eval.parquet"
+    pq.write_table(table, pq_path, row_group_size=2)
+
+    # Sentences match one by id, one by 0-based global row index (with non-matching id)
+    sents = [
+        {"k": 41, "row": 0, "id": "utt_a", "text": "Saa aduane yi yɛ papa paa."},
+        {"k": 86, "row": 2, "id": "nonmatching_id_use_row", "text": "Ama tɔ borɔdeɛ wɔ dwa so."},
+    ]
+    sents_path = tmp_path / "sentences.json"
+    W2.write_json_atomic(sents_path, sents)
+
+    ref_wav = tmp_path / "ref.wav"
+    sf.write(str(ref_wav), _synth_harmonic_contour([(0.4, 180.0)], sr=16000), 16000, subtype="PCM_16")
+    out_json = tmp_path / "oracle_eval30.json"
+    out_ref_txt = tmp_path / "ref_toned.txt"
+
+    wik_json = tmp_path / "wiktionary.json"
+    W2.write_json_atomic(wik_json, {"entries": [{"orthography": "papa", "dialect": "Asante", "tone_sequence": ["H", "H"]}]})
+    cal_bundle = tmp_path / "calibration_bundle.json"
+    W2.write_json_atomic(cal_bundle, {"dummy": True})
+
+    # Spy on WTE.WiktionaryToneLexicon.from_json, TBUForcedAligner, and EnsembleToneExtractor.load_calibration
+    load_calls: dict[str, Any] = {}
+
+    class _MockExtractor:
+        def __init__(self, aligner, wiktionary):
+            self.aligner = aligner
+            self.wiktionary = wiktionary
+            self.afrihubert = types.SimpleNamespace(device="cpu", requested_device="cpu", model_id="old")
+            self.calls: list[dict[str, Any]] = []
+
+        def extract_utterance(self, **kwargs):
+            self.calls.append(kwargs)
+            base = kwargs["untoned_text"]
+            tbus = W2.find_akan_tbu_positions(base)
+            tones = ["H" if i % 2 == 0 else "L" for i in range(len(tbus))]
+            uni = W2.apply_surface_tones(base, tones, style="unicode", strict=True)
+            asc = W2.apply_surface_tones(base, tones, style="ascii", strict=True)
+            style = kwargs.get("tone_style", "unicode")
+            return {
+                "untoned_text": base,
+                "toned_unicode": uni,
+                "toned_ascii": asc,
+                "toned_text": uni if style == "unicode" else asc,
+                "mean_confidence": 0.91,
+            }
+
+    orig_from_json = WTE.WiktionaryToneLexicon.from_json
+
+    def _spy_from_json(path):
+        load_calls["wiktionary_from_json_path"] = str(path)
+        return orig_from_json(path)
+
+    def _fake_load_calibration(bundle, *, aligner=None, wiktionary=None, use_afrihubert_backbone=False):
+        ext = _MockExtractor(aligner=aligner, wiktionary=wiktionary)
+        load_calls["bundle"] = str(bundle)
+        load_calls["aligner"] = aligner
+        load_calls["wiktionary"] = wiktionary
+        load_calls["use_afrihubert_backbone"] = use_afrihubert_backbone
+        load_calls["extractor"] = ext
+        return ext
+
+    monkeypatch.setattr(WTE.WiktionaryToneLexicon, "from_json", staticmethod(_spy_from_json))
+    monkeypatch.setattr(WTE.EnsembleToneExtractor, "load_calibration", classmethod(lambda cls, *a, **kw: _fake_load_calibration(*a, **kw)))
+
+    res = W2.extract_oracle_tones_for_eval(
+        calibration_bundle=cal_bundle,
+        sentences=sents_path,
+        real_parquet=pq_path,
+        out_json=out_json,
+        tone_style="unicode",
+        ref_wav=ref_wav,
+        ref_text="Kofi dan no si bepɔ no so.",
+        out_ref_txt=out_ref_txt,
+        aligner_backend="intensity",
+        aligner_model="custom/aligner",
+        afrihubert_model="custom/afrihubert",
+        use_afrihubert_backbone=True,
+        wiktionary_json=wik_json,
+        device="cpu",
+    )
+
+    assert res["n_sentences"] == 2
+    assert out_json.is_file()
+    assert out_ref_txt.is_file()
+    assert W2.validate_toned_text(out_ref_txt.read_text(encoding="utf-8"), expected_style="unicode")["tbu_coverage"] == 1.0
+
+    # Verify aligner, wiktionary, and afrihubert wiring
+    assert load_calls["wiktionary_from_json_path"] == str(wik_json)
+    assert isinstance(load_calls["wiktionary"], WTE.WiktionaryToneLexicon)
+    assert "papa" in load_calls["wiktionary"].word_tones
+    assert isinstance(load_calls["aligner"], WTE.TBUForcedAligner)
+    assert load_calls["aligner"].requested_backend == "fallback"
+    assert load_calls["aligner"].model_id == "custom/aligner"
+    assert load_calls["aligner"].requested_device == "cpu"
+    assert load_calls["use_afrihubert_backbone"] is True
+    assert load_calls["extractor"].afrihubert.device == "cpu"
+    assert load_calls["extractor"].afrihubert.model_id == "custom/afrihubert"
+    assert len(load_calls["extractor"].calls) == 3  # 2 eval sentences + 1 ref wav
+
+    # Verify audio=None raises ValueError
+    null_table = pa.table({"id": pa.array(["utt_null"]), "audio": pa.array([None], type=pa.binary())})
+    null_pq = tmp_path / "null_audio.parquet"
+    pq.write_table(null_table, null_pq)
+    null_sents = tmp_path / "null_sents.json"
+    W2.write_json_atomic(null_sents, [{"k": 1, "row": 0, "id": "utt_null", "text": "Saa aduane yi yɛ papa paa."}])
+    with pytest.raises(ValueError, match="Real audio is None"):
+        W2.extract_oracle_tones_for_eval(
+            calibration_bundle=cal_bundle,
+            sentences=null_sents,
+            real_parquet=null_pq,
+            out_json=tmp_path / "null_out.json",
+            extractor_override=load_calls["extractor"],
+        )
+
+
+def test_run_eval30_synth_cache_tone_conversion_and_zero_shot(tmp_path: Path, monkeypatch):
+    prompts = {
+        "records": [
+            {"k": 41, "id": "s41", "toned_text": "Sàá àdùàné yí yɛ̀ pápá páá."},
+            {"k": 100, "id": "s100", "toned_text": "Àmá tɔ\u0301 bɔ̀rɔ̀déɛ̀ wɔ\u0300 dwá só."},
+        ]
+    }
+    prompts_path = tmp_path / "prompts.json"
+    W2.write_json_atomic(prompts_path, prompts)
+    ref_txt = tmp_path / "ref.txt"
+    ref_txt.write_text("Mè pàpà kɔ̀ɔ̀ àfúóm̀ ànɔ̀pá yí.", encoding="utf-8")
+
+    synth_calls: list[tuple[str, int]] = []
+    factory_kwargs: dict[str, Any] = {}
+    cleaned = {"count": 0}
+
+    def _fake_factory(**kwargs):
+        factory_kwargs.update(kwargs)
+
+        def _synth(text: str, s: int):
+            synth_calls.append((text, s))
+            return _synth_harmonic_contour([(0.25, 180.0)], sr=24000), 24000
+
+        def _cleanup():
+            cleaned["count"] += 1
+
+        return _synth, _cleanup
+
+    monkeypatch.setattr(W2, "_create_backbone_synthesizer", _fake_factory)
+
+    out_dir = tmp_path / "eval30_out"
+    res1 = W2.run_eval30_synth(
+        backbone="omnivoice",
+        mode="zero_shot",
+        ckpt_dir="/ckpt/checkpoint-45000",
+        prompts_json=prompts_path,
+        out_dir=out_dir,
+        ref_txt=ref_txt,
+        tone_style="ascii",
+        seed=100,
+    )
+    assert factory_kwargs["mode"] == "zero_shot"
+    assert W2.extract_surface_tones(factory_kwargs["ref_text"])["detected_style"] == "ascii"
+    assert res1["n_synthesized"] == 2
+    assert res1["n_cached"] == 0
+    assert cleaned["count"] == 1
+    assert (out_dir / "wavs" / "041.wav").is_file()
+    assert (out_dir / "wavs" / "100.wav").is_file()
+    assert (out_dir / "synth_eval30_manifest.json").is_file()
+    assert [s for _, s in synth_calls] == [100, 101]
+    assert all(W2.extract_surface_tones(txt)["detected_style"] == "ascii" for txt, _ in synth_calls)
+
+    # Second run without --force hits cache cleanly
+    res2 = W2.run_eval30_synth(
+        backbone="omnivoice",
+        mode="zero_shot",
+        ckpt_dir="/ckpt/checkpoint-45000",
+        prompts_json=prompts_path,
+        out_dir=out_dir,
+        tone_style="ascii",
+        seed=100,
+        force=False,
+    )
+    assert res2["n_synthesized"] == 0
+    assert res2["n_cached"] == 2
+    assert len(synth_calls) == 2
+
+    # Third run with force=True re-synthesizes
+    res3 = W2.run_eval30_synth(
+        backbone="omnivoice",
+        mode="zero_shot",
+        ckpt_dir="/ckpt/checkpoint-45000",
+        prompts_json=prompts_path,
+        out_dir=out_dir,
+        tone_style="ascii",
+        seed=100,
+        force=True,
+    )
+    assert res3["n_synthesized"] == 2
+    assert res3["n_cached"] == 0
+    assert len(synth_calls) == 4
+
+
+def test_summarize_oracle_probe_verdicts_zero_preservation_griot_cer_and_ear_copy(tmp_path: Path):
+    # Real stage3_eval_v2 + stage3_eval_gate JSON shapes (CER lives in stage3_eval_gate.asr_griot.cer_pct!)
+    ev2_pass = {
+        "schema_version": "stage3_eval_v2.1",
+        "overall": {
+            "tone_bacc_2class_mean": 0.742,
+            "unit_r_mean": 0.481,
+            "frame_r_mean": 0.565,
+            "locked_tone_bacc_mean": 0.701,
+        },
+    }
+    gate_pass = {
+        "candidate": {"tone_bacc_mean": 0.701},
+        "gate": {"passed": True, "verdict": "PASS"},
+        "asr_griot": {"cer_pct": 9.4, "wer_pct": 21.0},
+    }
+    byt5_ev2 = {
+        "overall": {
+            "tone_bacc_2class_mean": 0.695,
+            "unit_r_mean": 0.415,
+            "frame_r_mean": 0.520,
+            "locked_tone_bacc_mean": 0.660,
+        }
+    }
+    byt5_gate = {
+        "candidate": {"tone_bacc_mean": 0.660},
+        "gate": {"passed": False, "verdict": "FAIL"},
+        "asr_griot": {"cer_pct": 10.2},
+    }
+    cf_fail = {
+        "counterfactual": {
+            "mean_signed_delta_f0_st": 0.10,
+            "flip_accuracy": 0.50,
+            "p_value": 0.50,
+            "counterfactual_pass": False,
+        }
+    }
+    cf_partial = {
+        "counterfactual": {
+            "mean_signed_delta_f0_st": 0.95,
+            "flip_accuracy": 0.65,
+            "p_value": 0.08,
+            "counterfactual_pass": False,
+        }
+    }
+    cf_pass = {
+        "counterfactual": {
+            "mean_signed_delta_f0_st": 2.1,
+            "flip_accuracy": 0.85,
+            "p_value": 0.002,
+            "counterfactual_pass": True,
+        }
+    }
+
+    p_ev2 = tmp_path / "ora_ev2.json"
+    p_gate = tmp_path / "ora_gate.json"
+    p_b_ev2 = tmp_path / "byt5_ev2.json"
+    p_b_gate = tmp_path / "byt5_gate.json"
+    p_cf_fail = tmp_path / "cf_fail.json"
+    p_cf_partial = tmp_path / "cf_partial.json"
+    p_cf_pass = tmp_path / "cf_pass.json"
+    for p, obj in (
+        (p_ev2, ev2_pass),
+        (p_gate, gate_pass),
+        (p_b_ev2, byt5_ev2),
+        (p_b_gate, byt5_gate),
+        (p_cf_fail, cf_fail),
+        (p_cf_partial, cf_partial),
+        (p_cf_pass, cf_pass),
+    ):
+        W2.write_json_atomic(p, obj)
+
+    # Set up ear-test WAV dirs: flat layout for CF wavs, nested <dir>/wavs/ layout for oracle wavs
+    cf_wav_dir = tmp_path / "cf_wavs"
+    cf_wav_dir.mkdir()
+    wav_sig = _synth_harmonic_contour([(0.2, 175.0)], sr=24000)
+    sf.write(str(cf_wav_dir / "mp_01_orig.wav"), wav_sig, 24000, subtype="PCM_16")
+    sf.write(str(cf_wav_dir / "mp_01_cf.wav"), wav_sig, 24000, subtype="PCM_16")
+
+    ora_wav_root = tmp_path / "ora_eval30"
+    (ora_wav_root / "wavs").mkdir(parents=True)
+    sf.write(str(ora_wav_root / "wavs" / "100.wav"), wav_sig, 24000, subtype="PCM_16")
+    sf.write(str(ora_wav_root / "wavs" / "189.wav"), wav_sig, 24000, subtype="PCM_16")
+    ear_out = tmp_path / "ear_bundle"
+
+    # Verdict 1: OBEYS_TONES_GO_FIX_DIACRITIZER via oracle_eval_v2 + Griot CER from legacy gate
+    s1 = W2.summarize_oracle_probe(
+        out_dir=tmp_path / "sum1",
+        sft_cf_report=p_cf_fail,
+        oracle_eval_v2=p_ev2,
+        oracle_legacy_gate=p_gate,
+        byt5_eval_v2=p_b_ev2,
+        byt5_legacy_gate=p_b_gate,
+        sft_cf_wav_dir=cf_wav_dir,
+        oracle_wav_dir=ora_wav_root,
+        ear_test_out_dir=ear_out,
+    )
+    assert s1["oracle_ev2_pass"] is True
+    assert s1["sft_cf_pass"] is False
+    assert s1["verdict"] == "OBEYS_TONES_GO_FIX_DIACRITIZER"
+    assert s1["oracle_eval_v2"]["cer_pct"] == 9.4
+    assert s1["oracle_eval_v2"]["frame_r"] == 0.565
+    assert s1["oracle_eval_v2"]["locked_tone_bacc"] == 0.701
+    assert s1["byt5_eval_v2"]["cer_pct"] == 10.2
+    assert s1["oracle_legacy_gate"]["cer_pct"] == 9.4
+    md1 = (tmp_path / "sum1" / "oracle_probe_summary.md").read_text(encoding="utf-8")
+    assert "9.4" in md1
+    assert "10.2" in md1
+
+    # Ear-test copy found both flat CF wavs and nested <dir>/wavs/ oracle wavs
+    assert (ear_out / "mp_01_orig.wav").is_file()
+    assert (ear_out / "mp_01_cf.wav").is_file()
+    assert (ear_out / "oracle_100.wav").is_file()
+    assert (ear_out / "oracle_189.wav").is_file()
+    ear_man = json.loads((ear_out / "ear_test_manifest.json").read_text(encoding="utf-8"))
+    assert len(ear_man["files"]) == 4
+
+    # Verdict 1b: OBEYS_TONES_GO_FIX_DIACRITIZER via CF pass alone
+    s1b = W2.summarize_oracle_probe(out_dir=tmp_path / "sum1b", sft_cf_report=p_cf_pass)
+    assert s1b["sft_cf_pass"] is True
+    assert s1b["verdict"] == "OBEYS_TONES_GO_FIX_DIACRITIZER"
+
+    # Verdict 2: PARTIAL_SIGNAL
+    s2 = W2.summarize_oracle_probe(out_dir=tmp_path / "sum2", sft_cf_report=p_cf_partial)
+    assert s2["sft_partial_signal"] is True
+    assert s2["verdict"] == "PARTIAL_SIGNAL"
+
+    # Verdict 3: IGNORES_TONES_PIVOT + 0.0 value preservation (NOT swallowed by `or`)
+    zero_ev2 = tmp_path / "zero_ev2.json"
+    zero_gate = tmp_path / "zero_gate.json"
+    W2.write_json_atomic(
+        zero_ev2,
+        {
+            "overall": {
+                "tone_bacc_2class_mean": 0.0,
+                "tone_bacc_2class": 0.99,
+                "unit_r_mean": 0.0,
+                "unit_r": 0.99,
+                "frame_r_mean": 0.0,
+                "frame_r": 0.99,
+                "locked_tone_bacc_mean": 0.0,
+                "locked_tone_bacc": 0.99,
+            }
+        },
+    )
+    W2.write_json_atomic(
+        zero_gate,
+        {
+            "candidate": {"tone_bacc_mean": 0.0},
+            "gate": {"passed": False, "verdict": "FAIL"},
+            "asr_griot": {"cer_pct": 0.0},
+            "cer_pct": 99.0,
+        },
+    )
+    s3 = W2.summarize_oracle_probe(
+        out_dir=tmp_path / "sum3",
+        sft_cf_report=p_cf_fail,
+        oracle_eval_v2=zero_ev2,
+        oracle_legacy_gate=zero_gate,
+    )
+    assert s3["verdict"] == "IGNORES_TONES_PIVOT"
+    assert s3["oracle_eval_v2"]["tone_bacc_2class"] == 0.0
+    assert s3["oracle_eval_v2"]["unit_r"] == 0.0
+    assert s3["oracle_eval_v2"]["frame_r"] == 0.0
+    assert s3["oracle_eval_v2"]["locked_tone_bacc"] == 0.0
+    assert s3["oracle_eval_v2"]["cer_pct"] == 0.0
+    assert s3["oracle_legacy_gate"]["tone_bacc_mean"] == 0.0
+    assert s3["oracle_legacy_gate"]["cer_pct"] == 0.0
+
+
+def test_cli_parser_all_11_subcommands_and_mode_guards():
+    ap = W2.build_parser()
+    subparsers_action = next(
+        a for a in ap._actions if getattr(a, "choices", None) and isinstance(a.choices, dict)
+    )
+    expected_cmds = {
+        "install-py313-patch",
+        "validate-data",
+        "check-tokenizer",
+        "prepare-data",
+        "build-train-config",
+        "train",
+        "build-counterfactual-prompts",
+        "eval-kill-gate",
+        "extract-oracle-tones",
+        "synth-eval30",
+        "summarize-probe",
+    }
+    assert set(subparsers_action.choices.keys()) == expected_cmds
+    assert len(subparsers_action.choices) == 11
+
+    # Parse all 3 new subcommands with required + optional flags
+    ns_eo = ap.parse_args(
+        [
+            "extract-oracle-tones",
+            "--calibration-bundle",
+            "/tmp/cal.json",
+            "--real-parquet",
+            "/tmp/real.parquet",
+            "--out-json",
+            "/tmp/out.json",
+            "--aligner-backend",
+            "intensity",
+            "--use-afrihubert-backbone",
+            "--ref-wav",
+            "/tmp/ref.wav",
+            "--out-ref-txt",
+            "/tmp/ref.txt",
+        ]
+    )
+    assert ns_eo.cmd == "extract-oracle-tones"
+    assert ns_eo.aligner_backend == "intensity"
+    assert ns_eo.use_afrihubert_backbone is True
+    assert ns_eo.tone_style == "unicode"
+    assert ns_eo.device == "cuda"
+
+    ns_se = ap.parse_args(
+        [
+            "synth-eval30",
+            "--backbone",
+            "omnivoice",
+            "--mode",
+            "zero_shot",
+            "--ckpt-dir",
+            "/tmp/ckpt",
+            "--prompts-json",
+            "/tmp/prompts.json",
+            "--out-dir",
+            "/tmp/out",
+            "--force",
+        ]
+    )
+    assert ns_se.cmd == "synth-eval30"
+    assert ns_se.mode == "zero_shot"
+    assert ns_se.seed == 42
+    assert ns_se.force is True
+
+    ns_sp = ap.parse_args(
+        [
+            "summarize-probe",
+            "--out-dir",
+            "/tmp/probe",
+            "--oracle-eval-v2",
+            "/tmp/ev2.json",
+            "--oracle-legacy-gate",
+            "/tmp/gate.json",
+            "--ear-test-out-dir",
+            "/tmp/ear",
+        ]
+    )
+    assert ns_sp.cmd == "summarize-probe"
+    assert ns_sp.oracle_legacy_gate == "/tmp/gate.json"
+
+    # zero_shot MUST be rejected by build-train-config and train, but accepted by eval-kill-gate & synth-eval30
+    with pytest.raises(SystemExit):
+        ap.parse_args(
+            [
+                "build-train-config",
+                "--backbone",
+                "omnivoice",
+                "--mode",
+                "zero_shot",
+                "--init-model",
+                "/ckpt",
+                "--out",
+                "/tmp/cfg.json",
+            ]
+        )
+    with pytest.raises(SystemExit):
+        ap.parse_args(
+            [
+                "train",
+                "--backbone",
+                "omnivoice",
+                "--mode",
+                "zero_shot",
+                "--train-config",
+                "/tmp/cfg.json",
+                "--output-dir",
+                "/tmp/out",
+            ]
+        )
+    ns_kg = ap.parse_args(
+        [
+            "eval-kill-gate",
+            "--backbone",
+            "omnivoice",
+            "--mode",
+            "zero_shot",
+            "--out-dir",
+            "/tmp/out",
+        ]
+    )
+    assert ns_kg.mode == "zero_shot"
+
