@@ -733,6 +733,97 @@ def test_tbu_confidence_masking():
     assert int(real_masked[-1].item()) == real_tok.eos_token_id
 
 
+def test_tbu_confidence_masking_downstep_threshold():
+    tok = _MockByT5Tokenizer()
+
+    # TBUs: 0=`e` (H), 1=`ɛ` (!H, conf=0.65 -> unmasked), 2=`ɔ` (L, conf=0.80 -> masked),
+    #       3=`ɛ` (H, conf=0.80 -> masked), 4=`ɔ` (!H, conf=0.55 -> masked)
+    untoned = "Me ɛ ɔ ɛ ɔ."
+    tones = ["H", "!H", "L", "H", "!H"]
+    assert len(tones) == len(D.find_akan_tbu_positions(untoned))
+    target_uni = D.apply_surface_tones(untoned, tones, style="unicode", strict=True)
+    confs = [0.95, 0.65, 0.80, 0.80, 0.55]
+
+    raw_ids = tok.encode(target_uni, add_special_tokens=True)
+    masked, n_masked, n_total = D._mask_tbu_diacritic_bytes(
+        raw_ids,
+        target_uni,
+        tones,
+        confs,
+        tok,
+        mask_threshold=0.90,
+        downstep_mask_threshold=0.60,
+        weight_mode="mask",
+        style="unicode",
+    )
+
+    # Spans for each TBU in UTF-8 bytes
+    spans = D._find_tbu_diacritic_byte_spans(target_uni, style="unicode")
+    assert len(spans) == 5
+
+    # TBU 0 (`é`, H, conf=0.95 >= 0.90): NOT masked
+    for s, e in spans[0]:
+        assert all(tid != -100 for tid in masked[s:e])
+    # TBU 1 (`ɛ́ꜜ`, !H, conf=0.65 >= 0.60): NOT masked despite < 0.90
+    for s, e in spans[1]:
+        assert all(tid != -100 for tid in masked[s:e])
+    # TBU 2 (`ɔ̀`, L, conf=0.80 < 0.90): MASKED
+    for s, e in spans[2]:
+        assert all(tid == -100 for tid in masked[s:e])
+    # TBU 3 (`ɛ́`, H, conf=0.80 < 0.90): MASKED
+    for s, e in spans[3]:
+        assert all(tid == -100 for tid in masked[s:e])
+    # TBU 4 (`ɔ́ꜜ`, !H, conf=0.55 < 0.60): MASKED
+    for s, e in spans[4]:
+        assert all(tid == -100 for tid in masked[s:e])
+
+    expected_masked = sum(e - s for idx in (2, 3, 4) for s, e in spans[idx])
+    expected_total = sum(e - s for sp in spans for s, e in sp)
+    assert n_masked == expected_masked
+    assert n_total == expected_total
+    assert masked[-1] == tok.eos_token_id
+
+
+def test_tbu_confidence_masking_downstep_none_fallback():
+    tok = _MockByT5Tokenizer()
+
+    # When downstep_mask_threshold=None, !H must fall back to mask_threshold (0.90)
+    untoned = "Me ɛ ɔ."
+    tones = ["H", "!H", "!H"]
+    assert len(tones) == len(D.find_akan_tbu_positions(untoned))
+    target_uni = D.apply_surface_tones(untoned, tones, style="unicode", strict=True)
+    # TBU 0 (H, 0.95 -> unmasked), TBU 1 (!H, 0.65 < 0.90 -> masked), TBU 2 (!H, 0.92 >= 0.90 -> unmasked)
+    confs = [0.95, 0.65, 0.92]
+
+    raw_ids = tok.encode(target_uni, add_special_tokens=True)
+    masked, n_masked, n_total = D._mask_tbu_diacritic_bytes(
+        raw_ids,
+        target_uni,
+        tones,
+        confs,
+        tok,
+        mask_threshold=0.90,
+        downstep_mask_threshold=None,
+        weight_mode="mask",
+        style="unicode",
+    )
+
+    spans = D._find_tbu_diacritic_byte_spans(target_uni, style="unicode")
+    assert len(spans) == 3
+    for s, e in spans[0]:
+        assert all(tid != -100 for tid in masked[s:e])
+    for s, e in spans[1]:
+        assert all(tid == -100 for tid in masked[s:e])
+    for s, e in spans[2]:
+        assert all(tid != -100 for tid in masked[s:e])
+
+    expected_masked = sum(e - s for s, e in spans[1])
+    expected_total = sum(e - s for sp in spans for s, e in sp)
+    assert n_masked == expected_masked
+    assert n_total == expected_total
+    assert masked[-1] == tok.eos_token_id
+
+
 def test_lexicon_zero_leakage(tmp_path: Path):
     mp_items = _load_minimal_pairs_40()
     mp_path = tmp_path / "minimal_pairs_40.json"
@@ -957,6 +1048,8 @@ def test_colab_notebook_valid_schema_syntax_and_contracts():
     assert "step21_extractor_v2/tone_corpus.jsonl" in full_code
     assert "/content/runs/wave2_byt5_v2" in full_code
     assert "--tbu-conf-mask-threshold" in full_code
+    assert "--tbu-conf-mask-threshold-downstep" in full_code
+    assert "TBU_CONF_MASK_THRESHOLD_DOWNSTEP = 0.60" in full_code
     assert "--tbu-conf-weight-mode" in full_code
     assert "--waxal-upsample" in full_code
     assert "--lexicon-path" in full_code
@@ -966,6 +1059,10 @@ def test_colab_notebook_valid_schema_syntax_and_contracts():
     assert "der_tone_high_conf_pct" in full_code
     assert "google/byt5-small" in full_code
     assert "BACKUP_INTERVAL_MINUTES = 30.0" in full_code
-    assert "CU_CAP = 18.0" in full_code
+    assert "EPOCHS = 5" in full_code
+    assert "EVAL_STEPS = 1000" in full_code
+    assert "SAVE_STEPS = 1000" in full_code
+    assert "CU_CAP = 45.0" in full_code
+    assert "EVAL_CU_RESERVE = 3.0" in full_code
     assert "torch_constraints.txt" in full_code
     assert nb.metadata.get("colab", {}).get("gpuType") == "A100"

@@ -1174,6 +1174,7 @@ def _mask_tbu_diacritic_bytes(
     tokenizer: Any,
     *,
     mask_threshold: float = 0.90,
+    downstep_mask_threshold: float | None = None,
     weight_mode: str = "mask",
     style: str = "unicode",
 ) -> tuple[Any, int, int]:
@@ -1183,11 +1184,15 @@ def _mask_tbu_diacritic_bytes(
     byte `b` -> token ID `b + 3`) and appends EOS at the end.  This function locates
     the exact UTF-8 byte spans of tone diacritics for each TBU, maps them 1-to-1 to
     ByT5 label token positions (never masking EOS, padding, or separate base-character
-    bytes), and sets tokens to `-100` when the TBU confidence is below `mask_threshold`.
+    bytes), and sets tokens to `-100` when the TBU confidence is below `mask_threshold`
+    (or `downstep_mask_threshold` for `!H` TBUs when provided).
 
     Returns `(masked_labels, n_diacritic_bytes_masked, n_diacritic_bytes_total)`.
     """
-    if weight_mode != "mask" or mask_threshold <= 0.0:
+    effective_downstep_threshold = (
+        downstep_mask_threshold if downstep_mask_threshold is not None else mask_threshold
+    )
+    if weight_mode != "mask" or (mask_threshold <= 0.0 and effective_downstep_threshold <= 0.0):
         return labels, 0, 0
     if tbu_confidences is None or len(tbu_confidences) == 0:
         return labels, 0, 0
@@ -1249,12 +1254,17 @@ def _mask_tbu_diacritic_bytes(
             continue
         if not spans:
             continue
+        thresh = (
+            downstep_mask_threshold
+            if (tone == "!H" and downstep_mask_threshold is not None)
+            else mask_threshold
+        )
         for start_byte, end_byte in spans:
             for byte_pos in range(start_byte, end_byte):
                 token_pos = target_start + byte_pos
                 if 0 <= token_pos < content_end:
                     n_total_diacritics += 1
-                    if float(conf) < mask_threshold:
+                    if float(conf) < thresh:
                         new_labels[token_pos] = -100
                         n_masked += 1
 
@@ -2111,6 +2121,7 @@ class ByT5TrainConfig:
     session_start_ts: float | None = None
     # Per-TBU confidence masking (Audit #4 & #2a)
     tbu_conf_mask_threshold: float = 0.90
+    tbu_conf_mask_threshold_downstep: float | None = None
     tbu_conf_weight_mode: str = "mask"  # "mask" or "none"
     # WAXAL upsampling (Audit #5 & #3)
     waxal_upsample: int = 1
@@ -2436,7 +2447,10 @@ def _collate_step21_batch(
     # Per-TBU confidence masking: mask diacritic bytes of low-confidence TBUs
     total_masked = 0
     total_diacritics = 0
-    if cfg.tbu_conf_weight_mode == "mask" and cfg.tbu_conf_mask_threshold > 0.0:
+    if cfg.tbu_conf_weight_mode == "mask" and (
+        cfg.tbu_conf_mask_threshold > 0.0
+        or (cfg.tbu_conf_mask_threshold_downstep or 0.0) > 0.0
+    ):
         for i, rec in enumerate(batch_records):
             tbu_confs = rec.get("tbu_confidences")
             tbu_tones = rec.get("tbu_tones")
@@ -2449,6 +2463,7 @@ def _collate_step21_batch(
                 tbu_confs,
                 tokenizer,
                 mask_threshold=cfg.tbu_conf_mask_threshold,
+                downstep_mask_threshold=cfg.tbu_conf_mask_threshold_downstep,
                 weight_mode=cfg.tbu_conf_weight_mode,
                 style=cfg.target_style,
             )
@@ -2938,6 +2953,7 @@ def train_byt5_diacritizer(
         "split_meta": split_meta,
         "tbu_conf_masking": {
             "threshold": cfg.tbu_conf_mask_threshold,
+            "threshold_downstep": cfg.tbu_conf_mask_threshold_downstep,
             "weight_mode": cfg.tbu_conf_weight_mode,
             "total_diacritics_masked": total_diacritics_masked,
             "total_diacritics_seen": total_diacritics_seen,
@@ -3347,6 +3363,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Mask tone-diacritic bytes of TBUs with confidence below this threshold (0.0 disables).",
     )
     p_train.add_argument(
+        "--tbu-conf-mask-threshold-downstep",
+        type=float,
+        default=None,
+        help="Optional separate confidence mask threshold for !H (downstep) TBUs; defaults to --tbu-conf-mask-threshold when omitted.",
+    )
+    p_train.add_argument(
         "--tbu-conf-weight-mode",
         choices=("mask", "none"),
         default="mask",
@@ -3491,6 +3513,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             session_id=args.session_id,
             session_start_ts=args.session_start_ts,
             tbu_conf_mask_threshold=args.tbu_conf_mask_threshold,
+            tbu_conf_mask_threshold_downstep=args.tbu_conf_mask_threshold_downstep,
             tbu_conf_weight_mode=args.tbu_conf_weight_mode,
             waxal_upsample=args.waxal_upsample,
             lexicon_path=args.lexicon_path,
