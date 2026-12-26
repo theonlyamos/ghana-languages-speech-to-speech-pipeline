@@ -49,6 +49,9 @@ CLI subcommands:
   split-ref-sentence           Split multi-sentence ref text at first sentence boundary
   extract-backup-ckpt          Extract weights/configs from a backup checkpoint tar (safe, atomic)
   summarize-cer-diag           Aggregate CER & truncation diagnostic outputs across arms
+  export-shard-texts           Export untoned texts from cached OmniVoice Higgs token shard JSONLs
+  rewrite-token-shards         Rewrite token shard JSONLs into pure 2-class oracle & v3 manifests
+  summarize-exposure-v2        Aggregate Step 2.3 v2 Exposure-Bias TTS retrain arms & select winner
 
 All heavy ML imports (`torch`, `torchaudio`, `transformers`, `accelerate`, `peft`, `omnivoice`,
 `voxcpm`, `huggingface_hub`) are strictly lazy so CPU unit tests run without GPU packages.
@@ -5189,6 +5192,1361 @@ def summarize_cer_diagnostic(
     return summary
 
 
+# ---------------------------------------------------------------------------
+# 15. Step 2.3 v2 Exposure-Bias TTS Retrain Helpers (Token Shard Rewrite & Summary)
+# ---------------------------------------------------------------------------
+EXPOSURE_V2_EAR_CHECK_KS: tuple[int, ...] = (182, 124, 11, 106, 100, 172)
+
+EXPOSURE_V2_LOCKED_BASELINES: dict[str, dict[str, Any]] = {
+    "wave1_sft_untoned": {
+        "label": "Wave 1 SFT (untoned)",
+        "tone_bacc_2class": 0.6818,
+        "unit_r": 0.4004,
+        "cer_pct": 9.27,
+        "opening_drops": None,
+        "opening_drops_total": None,
+        "tier4_on_means_pass": None,
+        "tier4_total_checks": None,
+    },
+    "probe_oracle_a4": {
+        "label": "Step 2.3 Probe Oracle A4",
+        "tone_bacc_2class": 0.7245,
+        "unit_r": 0.5120,
+        "cer_pct": 11.41,
+        "opening_drops": 1,
+        "opening_drops_total": 30,
+        "tier4_on_means_pass": 6,
+        "tier4_total_checks": 6,
+    },
+    "pre_retrain_v3_2cl": {
+        "label": "Pre-Retrain ckpt-1000 (v3 2-class)",
+        "tone_bacc_2class": 0.6807,
+        "tone_bacc_2class_excl_k106": 0.6958,
+        "unit_r": 0.3955,
+        "unit_r_excl_k106": 0.4162,
+        "cer_pct": 11.14,
+        "opening_drops": 1,
+        "opening_drops_total": 30,
+        "tier4_on_means_pass": 6,
+        "tier4_total_checks": 6,
+    },
+}
+
+EXPOSURE_V2_GATE_DEFAULTS: dict[str, Any] = {
+    "min_tone_bacc_2class": 0.700,
+    "stretch_tone_bacc_2class": 0.720,
+    "min_unit_r": 0.450,
+    "max_cer_pct": 12.5,
+    "max_opening_drops": 2,
+    "min_tier4_on_means_pass": 4,
+    "min_tier4_hnr_db": 13.0,
+    "max_tier4_pitch_glitch_rate": 0.004,
+    "min_cf_flip_accuracy": 0.75,
+    "max_cf_p_value": 0.05,
+    "min_cf_signed_delta_f0_st": 1.5,
+}
+
+_V3_PRED_TONED_KEYS: tuple[str, ...] = (
+    "toned_text",
+    "toned_unicode",
+    "toned_ascii",
+    "text",
+)
+
+
+def _assert_zero_downstep(
+    text: str,
+    parsed: Mapping[str, Any],
+    *,
+    label: str,
+) -> None:
+    """Fail fast if any downstep marker (`ꜜ`, `:!H`, or parsed `!H` TBU) appears in 2-class text."""
+    if (
+        DOWNSTEP_SIGN in text
+        or ":!H" in text
+        or any(t == "!H" for t in (parsed.get("tbu_tones") or ()))
+    ):
+        raise ToneConsistencyError(
+            f"{label}: downstep marker (!H / {DOWNSTEP_SIGN}) forbidden in pure 2-class text ({text!r})"
+        )
+
+
+def export_token_shard_untoned_rows(
+    tokens_dir: Path | str,
+    out_jsonl: Path | str,
+) -> dict[str, Any]:
+    """Export untoned text rows from cached OmniVoice Higgs token shards (`train` + `dev`).
+
+    Reads `<tokens_dir>/{train,dev}/txts/shard-*.jsonl` in deterministic split + shard + line
+    order and writes atomic JSONL records:
+      `{"id": row["id"], "split": split, "shard": shard_file.name, "untoned_text": strip_surface_tones(row["text"])}`
+    """
+    tokens_root = Path(tokens_dir).resolve()
+    out_path = Path(out_jsonl).resolve()
+
+    out_rows: list[dict[str, Any]] = []
+    counts_by_split: dict[str, int] = {"train": 0, "dev": 0}
+    unique_texts: set[str] = set()
+
+    for split in ("train", "dev"):
+        txts_dir = tokens_root / split / "txts"
+        if not txts_dir.is_dir():
+            raise FileNotFoundError(f"Missing {split} shard txts directory: {txts_dir}")
+        shard_files = sorted(txts_dir.glob("shard-*.jsonl"), key=lambda p: p.name)
+        if not shard_files:
+            raise FileNotFoundError(f"No shard-*.jsonl files found in {txts_dir}")
+
+        for shard_file in shard_files:
+            shard_rows = load_jsonl(shard_file)
+            for lineno, row in enumerate(shard_rows, 1):
+                raw_id = row.get("id")
+                if raw_id is None or not str(raw_id).strip():
+                    raise ValueError(f"{split}/txts/{shard_file.name} line {lineno}: missing 'id'")
+                raw_text = row.get("text")
+                if raw_text is None or not str(raw_text).strip():
+                    raise ValueError(
+                        f"{split}/txts/{shard_file.name} line {lineno} (id={raw_id!r}): missing 'text'"
+                    )
+                untoned = strip_surface_tones(str(raw_text))
+                out_rows.append(
+                    {
+                        "id": str(raw_id),
+                        "split": split,
+                        "shard": shard_file.name,
+                        "untoned_text": untoned,
+                    }
+                )
+                counts_by_split[split] += 1
+                unique_texts.add(untoned)
+
+    write_jsonl_atomic(out_path, out_rows)
+    return {
+        "out_jsonl": str(out_path),
+        "n_train": int(counts_by_split["train"]),
+        "n_dev": int(counts_by_split["dev"]),
+        "n_total": int(len(out_rows)),
+        "n_unique_texts": int(len(unique_texts)),
+    }
+
+
+def _new_der_bucket() -> dict[str, int]:
+    return {
+        "n_rows": 0,
+        "n_tbus": 0,
+        "n_tbu_errors": 0,
+        "exact_utt_match_count": 0,
+        "oracle_downstep_tbus_stripped": 0,
+        "h_to_l_flips": 0,
+        "l_to_h_flips": 0,
+    }
+
+
+def _update_der_bucket(
+    bucket: dict[str, int],
+    *,
+    n_tbus: int,
+    n_errors: int,
+    ds_stripped: int,
+    h_to_l: int,
+    l_to_h: int,
+) -> None:
+    bucket["n_rows"] += 1
+    bucket["n_tbus"] += int(n_tbus)
+    bucket["n_tbu_errors"] += int(n_errors)
+    if n_errors == 0:
+        bucket["exact_utt_match_count"] += 1
+    bucket["oracle_downstep_tbus_stripped"] += int(ds_stripped)
+    bucket["h_to_l_flips"] += int(h_to_l)
+    bucket["l_to_h_flips"] += int(l_to_h)
+
+
+def _finalize_der_bucket(bucket: Mapping[str, int], extra: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    n_rows = int(bucket["n_rows"])
+    n_tbus = int(bucket["n_tbus"])
+    n_err = int(bucket["n_tbu_errors"])
+    n_exact = int(bucket["exact_utt_match_count"])
+    out: dict[str, Any] = {
+        "n_rows": n_rows,
+        "n_tbus": n_tbus,
+        "n_tbu_errors": n_err,
+        "der_2class": round(n_err / float(n_tbus), 6) if n_tbus > 0 else 0.0,
+        "exact_utt_match_count": n_exact,
+        "exact_utt_match_rate": round(n_exact / float(n_rows), 6) if n_rows > 0 else 0.0,
+        "oracle_downstep_tbus_stripped": int(bucket["oracle_downstep_tbus_stripped"]),
+        "h_to_l_flips": int(bucket["h_to_l_flips"]),
+        "l_to_h_flips": int(bucket["l_to_h_flips"]),
+    }
+    if extra:
+        out.update(extra)
+    return out
+
+
+def rewrite_token_shards_for_exposure(
+    *,
+    tokens_dir: Path | str,
+    v3_predictions_jsonl: Path | str,
+    tone_style: str = "unicode",
+    step21_meta_jsonls: Sequence[Path | str] | Path | str | None = None,
+    out_stats_json: Path | str | None = None,
+) -> dict[str, Any]:
+    """Rewrite cached OmniVoice Higgs token shard JSONLs into pure 2-class `oracle_2cl` and `v3_2cl`.
+
+    Reuses `<split>/audios/shard-*.tar` with zero audio re-tokenization or duplication,
+    NEVER mutates `<split>/txts/`, `<split>/audios/`, or `<split>/data.lst`, and atomically
+    emits:
+      - `<split>/txts_oracle_2cl/<shard>` & `<split>/txts_v3_2cl/<shard>`
+      - `<split>/data_oracle_2cl.lst` & `<split>/data_v3_2cl.lst`
+      - `<tokens_dir>/data_config_mix50.json`
+      - `<tokens_dir>/data_config_v3_only.json`
+      - `<out_stats_json>` (defaults to `<tokens_dir>/exposure_tagging_stats.json`)
+    """
+    if tone_style not in SUPPORTED_TONE_STYLES:
+        raise ValueError(f"Unsupported tone_style {tone_style!r}; expected {SUPPORTED_TONE_STYLES}")
+
+    tokens_root = Path(tokens_dir).resolve()
+    v3_path = Path(v3_predictions_jsonl).resolve()
+    v3_rows = load_jsonl(v3_path)
+    if not v3_rows:
+        raise ValueError(f"v3_predictions_jsonl is empty: {v3_path}")
+
+    # Build v3 lookup by id (primary) and normalized untoned_text (fallback)
+    pred_by_id: dict[str, str] = {}
+    pred_by_norm_text: dict[str, str] = {}
+    for idx, rec in enumerate(v3_rows):
+        v3_txt = ""
+        for key in _V3_PRED_TONED_KEYS:
+            val = rec.get(key)
+            if val is not None and str(val).strip():
+                v3_txt = str(val)
+                break
+        if not v3_txt:
+            raise ValueError(
+                f"v3_predictions_jsonl row {idx} (id={rec.get('id')!r}) missing toned text "
+                f"(expected one of {_V3_PRED_TONED_KEYS})"
+            )
+        rid = str(rec.get("id") or "").strip()
+        if rid:
+            pred_by_id[rid] = v3_txt
+        raw_utxt = rec.get("untoned_text")
+        utxt = str(raw_utxt) if (raw_utxt is not None and str(raw_utxt).strip()) else strip_surface_tones(v3_txt)
+        norm_u = _normalize_for_match(utxt)
+        if norm_u:
+            pred_by_norm_text.setdefault(norm_u, v3_txt)
+
+    # Optionally load id -> speaker_id metadata for per-speaker DER stats
+    speaker_map: dict[str, str] = {}
+    if step21_meta_jsonls:
+        meta_paths: list[Path | str]
+        if isinstance(step21_meta_jsonls, (str, Path)):
+            meta_paths = [step21_meta_jsonls]
+        else:
+            meta_paths = list(step21_meta_jsonls)
+        for mp in meta_paths:
+            if not mp:
+                continue
+            for mrow in load_jsonl(mp):
+                spk = _first_not_none(mrow.get("speaker_id"), mrow.get("speaker"))
+                if spk is None or not str(spk).strip():
+                    continue
+                spk_str = str(spk).strip()
+                mid = str(mrow.get("id") or "").strip()
+                if mid:
+                    speaker_map[mid] = spk_str
+                orig_id = str(mrow.get("orig_id") or "").strip()
+                if orig_id:
+                    speaker_map.setdefault(orig_id, spk_str)
+
+    overall_bucket = _new_der_bucket()
+    split_buckets: dict[str, dict[str, int]] = {"train": _new_der_bucket(), "dev": _new_der_bucket()}
+    speaker_buckets: dict[str, dict[str, int]] = {}
+    split_extras: dict[str, dict[str, Any]] = {}
+    manifests_out: dict[str, dict[str, str]] = {}
+
+    n_matched_by_id = 0
+    n_matched_by_text = 0
+    total_shards = 0
+
+    for split in ("train", "dev"):
+        split_dir = tokens_root / split
+        lst_path = split_dir / "data.lst"
+        if not lst_path.is_file():
+            raise FileNotFoundError(f"Missing {split} data.lst: {lst_path}")
+        raw_lines = [ln.strip() for ln in lst_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        if not raw_lines:
+            raise ValueError(f"Empty {split} data.lst: {lst_path}")
+
+        oracle_txts_dir = split_dir / "txts_oracle_2cl"
+        v3_txts_dir = split_dir / "txts_v3_2cl"
+        oracle_txts_dir.mkdir(parents=True, exist_ok=True)
+        v3_txts_dir.mkdir(parents=True, exist_ok=True)
+
+        oracle_lst_lines: list[str] = []
+        v3_lst_lines: list[str] = []
+        split_total_count = 0
+        split_total_secs = 0.0
+
+        for line_idx, ln in enumerate(raw_lines, 1):
+            parts = ln.split()
+            if len(parts) < 4:
+                raise ValueError(f"Malformed {split}/data.lst line {line_idx}: {ln!r}")
+            tar_path = (split_dir / "audios" / Path(parts[0]).name).resolve()
+            orig_jsonl_path = (split_dir / "txts" / Path(parts[1]).name).resolve()
+            if not tar_path.is_file():
+                raise FileNotFoundError(f"Missing {split} audio shard tar: {tar_path}")
+            if not orig_jsonl_path.is_file():
+                raise FileNotFoundError(f"Missing {split} text shard jsonl: {orig_jsonl_path}")
+
+            cnt = int(parts[2])
+            secs = float(parts[3])
+            split_total_count += cnt
+            split_total_secs += secs
+            total_shards += 1
+
+            shard_name = orig_jsonl_path.name
+            orig_rows = load_jsonl(orig_jsonl_path)
+            oracle_out_rows: list[dict[str, Any]] = []
+            v3_out_rows: list[dict[str, Any]] = []
+
+            for row_idx, row in enumerate(orig_rows):
+                row_id = str(row.get("id") or "").strip()
+                if not row_id:
+                    raise ValueError(f"{split}/txts/{shard_name} row {row_idx}: missing 'id'")
+                orig_text = str(row.get("text") or "")
+                if not orig_text.strip():
+                    raise ToneConsistencyError(f"{split}/txts/{shard_name}[{row_id}]: empty 'text'")
+
+                # 1. Build & validate pure 2-class oracle_2cl (!H -> H)
+                orig_parsed = extract_surface_tones(orig_text)
+                ds_stripped = sum(1 for t in orig_parsed["tbu_tones"] if t == "!H")
+                oracle_2cl = strip_downstep_markers(orig_text)
+                oracle_pre_parsed = extract_surface_tones(oracle_2cl)
+                if (
+                    oracle_pre_parsed["detected_style"] in SUPPORTED_TONE_STYLES
+                    and oracle_pre_parsed["detected_style"] != tone_style
+                ):
+                    oracle_2cl = convert_tone_notation(oracle_2cl, tone_style)
+                oracle_parsed = validate_toned_text(
+                    oracle_2cl,
+                    expected_style=tone_style,
+                    label=f"{split}/{shard_name}[{row_id}]:oracle_2cl",
+                )
+                _assert_zero_downstep(
+                    oracle_2cl,
+                    oracle_parsed,
+                    label=f"{split}/{shard_name}[{row_id}]:oracle_2cl",
+                )
+                oracle_base = strip_surface_tones(oracle_2cl)
+
+                # 2. Lookup & validate pure 2-class v3_2cl (fail fast on missing, base mismatch, untoned, or downstep)
+                v3_raw = pred_by_id.get(row_id)
+                if v3_raw is not None:
+                    n_matched_by_id += 1
+                else:
+                    v3_raw = pred_by_norm_text.get(_normalize_for_match(oracle_base))
+                    if v3_raw is not None:
+                        n_matched_by_text += 1
+                if v3_raw is None:
+                    raise ToneConsistencyError(
+                        f"{split}/{shard_name}[{row_id}]: missing v3 prediction in {v3_path}"
+                    )
+
+                v3_pre_parsed = extract_surface_tones(v3_raw)
+                _assert_zero_downstep(
+                    v3_raw,
+                    v3_pre_parsed,
+                    label=f"{split}/{shard_name}[{row_id}]:v3_2cl",
+                )
+                if (
+                    v3_pre_parsed["detected_style"] in SUPPORTED_TONE_STYLES
+                    and v3_pre_parsed["detected_style"] != tone_style
+                ):
+                    v3_2cl = convert_tone_notation(v3_raw, tone_style)
+                else:
+                    v3_2cl = v3_raw
+
+                v3_base = strip_surface_tones(v3_2cl)
+                if v3_base != oracle_base:
+                    raise ToneConsistencyError(
+                        f"{split}/{shard_name}[{row_id}]: v3_2cl base text mismatch "
+                        f"(expected {oracle_base!r}, got {v3_base!r})"
+                    )
+                v3_parsed = validate_toned_text(
+                    v3_2cl,
+                    expected_style=tone_style,
+                    label=f"{split}/{shard_name}[{row_id}]:v3_2cl",
+                )
+                _assert_zero_downstep(
+                    v3_2cl,
+                    v3_parsed,
+                    label=f"{split}/{shard_name}[{row_id}]:v3_2cl",
+                )
+
+                # 3. Exact TBU-level 2-class DER (v3_2cl vs oracle_2cl)
+                o_tones = oracle_parsed["tbu_tones"]
+                v_tones = v3_parsed["tbu_tones"]
+                row_n_tbus = len(o_tones)
+                row_errors = 0
+                row_h_to_l = 0
+                row_l_to_h = 0
+                for ot, vt in zip(o_tones, v_tones):
+                    if ot != vt:
+                        row_errors += 1
+                        if ot == "H" and vt == "L":
+                            row_h_to_l += 1
+                        elif ot == "L" and vt == "H":
+                            row_l_to_h += 1
+
+                spk_id = (
+                    speaker_map.get(row_id)
+                    or str(_first_not_none(row.get("speaker_id"), row.get("speaker"), "")).strip()
+                    or "unknown"
+                )
+                spk_bucket = speaker_buckets.setdefault(spk_id, _new_der_bucket())
+                for b in (overall_bucket, split_buckets[split], spk_bucket):
+                    _update_der_bucket(
+                        b,
+                        n_tbus=row_n_tbus,
+                        n_errors=row_errors,
+                        ds_stripped=ds_stripped,
+                        h_to_l=row_h_to_l,
+                        l_to_h=row_l_to_h,
+                    )
+
+                # Preserve exact row order and all non-'text' fields
+                oracle_row = dict(row)
+                oracle_row["text"] = oracle_2cl
+                oracle_out_rows.append(oracle_row)
+
+                v3_row = dict(row)
+                v3_row["text"] = v3_2cl
+                v3_out_rows.append(v3_row)
+
+            new_oracle_jsonl = (oracle_txts_dir / shard_name).resolve()
+            new_v3_jsonl = (v3_txts_dir / shard_name).resolve()
+            write_jsonl_atomic(new_oracle_jsonl, oracle_out_rows)
+            write_jsonl_atomic(new_v3_jsonl, v3_out_rows)
+
+            oracle_lst_lines.append(f"{tar_path.as_posix()} {new_oracle_jsonl.as_posix()} {cnt} {secs}")
+            v3_lst_lines.append(f"{tar_path.as_posix()} {new_v3_jsonl.as_posix()} {cnt} {secs}")
+
+        oracle_lst_path = (split_dir / "data_oracle_2cl.lst").resolve()
+        v3_lst_path = (split_dir / "data_v3_2cl.lst").resolve()
+        write_text_atomic(oracle_lst_path, "\n".join(oracle_lst_lines) + "\n")
+        write_text_atomic(v3_lst_path, "\n".join(v3_lst_lines) + "\n")
+
+        manifests_out[split] = {
+            "oracle_2cl": oracle_lst_path.as_posix(),
+            "v3_2cl": v3_lst_path.as_posix(),
+        }
+        split_extras[split] = {
+            "n_shards": len(raw_lines),
+            "manifest_samples": int(split_total_count),
+            "manifest_seconds": round(split_total_secs, 3),
+        }
+
+    # Write OmniVoice data_config_mix50.json and data_config_v3_only.json atomically
+    data_config_mix50 = {
+        "train": [
+            {
+                "manifest_path": [
+                    manifests_out["train"]["v3_2cl"],
+                    manifests_out["train"]["oracle_2cl"],
+                ],
+                "repeat": 1,
+            }
+        ],
+        "dev": [
+            {
+                "manifest_path": [
+                    manifests_out["dev"]["v3_2cl"],
+                ],
+                "repeat": 1,
+            }
+        ],
+    }
+    data_config_v3_only = {
+        "train": [
+            {
+                "manifest_path": [
+                    manifests_out["train"]["v3_2cl"],
+                ],
+                "repeat": 1,
+            }
+        ],
+        "dev": [
+            {
+                "manifest_path": [
+                    manifests_out["dev"]["v3_2cl"],
+                ],
+                "repeat": 1,
+            }
+        ],
+    }
+
+    mix50_path = (tokens_root / "data_config_mix50.json").resolve()
+    v3_only_path = (tokens_root / "data_config_v3_only.json").resolve()
+    write_json_atomic(mix50_path, data_config_mix50)
+    write_json_atomic(v3_only_path, data_config_v3_only)
+
+    stats_path = (
+        Path(out_stats_json).resolve()
+        if out_stats_json is not None
+        else (tokens_root / "exposure_tagging_stats.json").resolve()
+    )
+
+    stats: dict[str, Any] = {
+        "tokens_dir": tokens_root.as_posix(),
+        "v3_predictions_jsonl": v3_path.as_posix(),
+        "tone_style": tone_style,
+        "data_config_mix50": mix50_path.as_posix(),
+        "data_config_v3_only": v3_only_path.as_posix(),
+        "stats_json": stats_path.as_posix(),
+        "manifests": manifests_out,
+        "matching": {
+            "n_matched_by_id": int(n_matched_by_id),
+            "n_matched_by_text": int(n_matched_by_text),
+            "n_speaker_meta_loaded": int(len(speaker_map)),
+        },
+        "overall": _finalize_der_bucket(overall_bucket, {"n_shards": int(total_shards)}),
+        "by_split": {
+            sp: _finalize_der_bucket(split_buckets[sp], split_extras[sp])
+            for sp in ("train", "dev")
+        },
+        "by_speaker": {
+            spk: _finalize_der_bucket(speaker_buckets[spk])
+            for spk in sorted(speaker_buckets.keys())
+        },
+        "created_utc": _utc_now(),
+    }
+    write_json_atomic(stats_path, stats)
+    return stats
+
+
+def _safe_float(val: Any) -> float | None:
+    if val is None or val == "":
+        return None
+    try:
+        fv = float(val)
+        return fv if math.isfinite(fv) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _safe_int(val: Any) -> int | None:
+    fv = _safe_float(val)
+    if fv is None:
+        return None
+    return int(round(fv))
+
+
+def _extract_eval30_bundle(
+    candidate_roots: Sequence[Path | None],
+) -> dict[str, Any]:
+    """Extract Eval v2, Griot ASR, opening drops, excl-k=106, and k=106 metrics from an Eval-30 dir."""
+    ev2_dirs: list[Path | None] = []
+    asr_dirs: list[Path | None] = []
+    wav_dirs: list[Path | None] = []
+    for root in candidate_roots:
+        if root is None:
+            continue
+        p = Path(root)
+        ev2_dirs.extend([p / "eval_v2", p])
+        asr_dirs.extend([p / "legacy_gate", p / "asr", p])
+        wav_dirs.extend([p / "wavs", p])
+
+    ev2_sum_path = _find_first_file(ev2_dirs, "eval_v2_summary.json")
+    ev2_csv_path = _find_first_file(ev2_dirs, "eval_v2_per_clip.csv")
+    asr_sum_path = _find_first_file(asr_dirs, "asr_griot_summary.json")
+    gate_sum_path = _find_first_file(asr_dirs, "stage3_eval_gate_summary.json")
+    asr_csv_path = _find_first_file(asr_dirs, "asr_griot_per_clip.csv")
+
+    ev2_sum = _load_json_if_exists(ev2_sum_path)
+    asr_sum = _load_json_if_exists(asr_sum_path)
+    gate_sum = _load_json_if_exists(gate_sum_path)
+
+    # 1. Extract Eval v2 summary metrics
+    tone_bacc_2cl: float | None = None
+    unit_r: float | None = None
+    frame_r: float | None = None
+    trans_r: float | None = None
+    big_sign_acc: float | None = None
+    locked_tone_bacc: float | None = None
+    hnr_db: float | None = None
+    pitch_glitch_rate: float | None = None
+    tier4_on_means_pass: int | None = None
+    tier4_total_checks: int | None = None
+    tier4_clip_all_pass_rate: float | None = None
+    n_ok: int | None = None
+    expected_n: int | None = None
+    ev2_cer_fallback: float | None = None
+    slices_out: dict[str, dict[str, float | None]] = {}
+
+    if isinstance(ev2_sum, Mapping):
+        overall = ev2_sum.get("overall") if isinstance(ev2_sum.get("overall"), Mapping) else ev2_sum
+        tone_bacc_2cl = _safe_float(_first_not_none(overall.get("tone_bacc_2class_mean"), overall.get("tone_bacc_2class")))
+        unit_r = _safe_float(_first_not_none(overall.get("unit_r_mean"), overall.get("unit_r")))
+        frame_r = _safe_float(_first_not_none(overall.get("frame_r_mean"), overall.get("frame_r")))
+        trans_r = _safe_float(_first_not_none(overall.get("trans_r_mean"), overall.get("trans_r")))
+        big_sign_acc = _safe_float(_first_not_none(overall.get("big_sign_acc_mean"), overall.get("big_sign_acc")))
+        locked_tone_bacc = _safe_float(_first_not_none(overall.get("locked_tone_bacc_mean"), overall.get("locked_tone_bacc")))
+        hnr_db = _safe_float(_first_not_none(overall.get("hnr_db_mean"), overall.get("hnr_db")))
+        pitch_glitch_rate = _safe_float(_first_not_none(overall.get("pitch_glitch_rate_mean"), overall.get("pitch_glitch_rate")))
+        n_ok = _safe_int(overall.get("n_ok"))
+        expected_n = _safe_int(overall.get("expected_n"))
+        ev2_cer_fallback = _safe_float(_first_not_none(overall.get("cer_pct"), ev2_sum.get("cer_pct")))
+
+        t4 = ev2_sum.get("tier4_guardrail") if isinstance(ev2_sum.get("tier4_guardrail"), Mapping) else {}
+        on_means = (
+            t4.get("on_means")
+            if isinstance(t4.get("on_means"), Mapping)
+            else (overall.get("tier4_on_means") if isinstance(overall.get("tier4_on_means"), Mapping) else {})
+        )
+        tier4_on_means_pass = _safe_int(on_means.get("tier4_pass_count"))
+        tier4_total_checks = _safe_int(_first_not_none(on_means.get("tier4_total_checks"), 6 if tier4_on_means_pass is not None else None))
+        tier4_clip_all_pass_rate = _safe_float(_first_not_none(t4.get("clip_all_pass_rate"), overall.get("tier4_clip_all_pass_rate")))
+
+        raw_slices = ev2_sum.get("slices") if isinstance(ev2_sum.get("slices"), Mapping) else {}
+        for sname in ("asante_24", "asante_clean_18", "clean_ear_6"):
+            sl = raw_slices.get(sname)
+            if isinstance(sl, Mapping):
+                slices_out[sname] = {
+                    "tone_bacc_2class": _safe_float(_first_not_none(sl.get("tone_bacc_2class_mean"), sl.get("tone_bacc_2class"))),
+                    "unit_r": _safe_float(_first_not_none(sl.get("unit_r_mean"), sl.get("unit_r"))),
+                }
+
+    # 2. Parse eval_v2_per_clip.csv for excl-k=106, k=106 individual metrics, and summary fallbacks
+    excl_k106: dict[str, Any] = {}
+    k106_metrics: dict[str, Any] = {}
+    if ev2_csv_path is not None and ev2_csv_path.is_file():
+        all_bacc: list[float] = []
+        all_unit_r: list[float] = []
+        all_frame_r: list[float] = []
+        all_hnr: list[float] = []
+        all_glitch: list[float] = []
+        ex_bacc: list[float] = []
+        ex_unit_r: list[float] = []
+        ex_frame_r: list[float] = []
+        n_ok_csv = 0
+        n_ex_ok = 0
+
+        with open(ev2_csv_path, "r", encoding="utf-8") as fh:
+            for row in csv.DictReader(fh):
+                err = (row.get("error") or "").strip()
+                k_val = _safe_int(row.get("k"))
+                b_val = _safe_float(row.get("tone_bacc_2class"))
+                u_val = _safe_float(row.get("unit_r"))
+                f_val = _safe_float(row.get("frame_r"))
+                h_val = _safe_float(row.get("hnr_db"))
+                g_val = _safe_float(row.get("pitch_glitch_rate"))
+                t4_val = _safe_int(row.get("tier4_pass_count"))
+
+                if k_val == 106:
+                    k106_metrics.update(
+                        {
+                            "k": 106,
+                            "tone_bacc_2class": b_val,
+                            "unit_r": u_val,
+                            "frame_r": f_val,
+                            "hnr_db": h_val,
+                            "pitch_glitch_rate": g_val,
+                            "tier4_pass_count": t4_val,
+                            "error": err,
+                        }
+                    )
+
+                if err:
+                    continue
+                n_ok_csv += 1
+                if b_val is not None:
+                    all_bacc.append(b_val)
+                if u_val is not None:
+                    all_unit_r.append(u_val)
+                if f_val is not None:
+                    all_frame_r.append(f_val)
+                if h_val is not None:
+                    all_hnr.append(h_val)
+                if g_val is not None:
+                    all_glitch.append(g_val)
+
+                if k_val != 106:
+                    n_ex_ok += 1
+                    if b_val is not None:
+                        ex_bacc.append(b_val)
+                    if u_val is not None:
+                        ex_unit_r.append(u_val)
+                    if f_val is not None:
+                        ex_frame_r.append(f_val)
+
+        if tone_bacc_2cl is None and all_bacc:
+            tone_bacc_2cl = float(np.mean(all_bacc))
+        if unit_r is None and all_unit_r:
+            unit_r = float(np.mean(all_unit_r))
+        if frame_r is None and all_frame_r:
+            frame_r = float(np.mean(all_frame_r))
+        if hnr_db is None and all_hnr:
+            hnr_db = float(np.mean(all_hnr))
+        if pitch_glitch_rate is None and all_glitch:
+            pitch_glitch_rate = float(np.mean(all_glitch))
+        if n_ok is None and n_ok_csv > 0:
+            n_ok = n_ok_csv
+
+        excl_k106.update(
+            {
+                "n_ok": int(n_ex_ok),
+                "tone_bacc_2class": round(float(np.mean(ex_bacc)), 6) if ex_bacc else None,
+                "unit_r": round(float(np.mean(ex_unit_r)), 6) if ex_unit_r else None,
+                "frame_r": round(float(np.mean(ex_frame_r)), 6) if ex_frame_r else None,
+            }
+        )
+
+    # 3. Extract Griot ASR (corpus CER, per-clip opening drops, excl-k=106, k=106)
+    summary_cer: float | None = None
+    summary_n_scored: int | None = None
+    if isinstance(asr_sum, Mapping):
+        summary_cer = _safe_float(asr_sum.get("cer_pct"))
+        summary_n_scored = _safe_int(asr_sum.get("n_scored"))
+    if summary_cer is None and isinstance(gate_sum, Mapping):
+        ag = gate_sum.get("asr_griot") if isinstance(gate_sum.get("asr_griot"), Mapping) else {}
+        summary_cer = _safe_float(_first_not_none(ag.get("cer_pct"), gate_sum.get("cer_pct")))
+        if summary_n_scored is None:
+            summary_n_scored = _safe_int(ag.get("n_scored"))
+
+    csv_mean_cer, csv_n_clips = _read_csv_mean_cer(asr_csv_path) if asr_csv_path is not None else (None, 0)
+    cer_pct = _first_not_none(summary_cer, ev2_cer_fallback, csv_mean_cer)
+    n_asr_scored = _first_not_none(summary_n_scored, csv_n_clips if csv_n_clips > 0 else None)
+
+    opening_drops: int | None = None
+    opening_drop_ks: list[int] = []
+    mean_len_ratio: float | None = None
+    mean_audio_secs: float | None = None
+
+    if asr_csv_path is not None and asr_csv_path.is_file():
+        opening_drops = 0
+        opening_drops_excl_k106 = 0
+        len_ratios: list[float] = []
+        audio_secs_vals: list[float] = []
+        ex_cer_vals: list[float] = []
+        n_asr_rows_valid = 0
+
+        with open(asr_csv_path, "r", encoding="utf-8") as fh:
+            for row in csv.DictReader(fh):
+                if (row.get("error") or "").strip() == "missing_wav":
+                    continue
+                k_val = _safe_int(row.get("k"))
+                c_val = _safe_float(
+                    _first_not_none(
+                        row.get("cer_pct") if row.get("cer_pct") not in (None, "") else None,
+                        row.get("cer") if row.get("cer") not in (None, "") else None,
+                        row.get("CER") if row.get("CER") not in (None, "") else None,
+                    )
+                )
+                w_val = _safe_float(
+                    _first_not_none(
+                        row.get("wer_pct") if row.get("wer_pct") not in (None, "") else None,
+                        row.get("wer") if row.get("wer") not in (None, "") else None,
+                    )
+                )
+                asec = _safe_float(row.get("audio_secs"))
+                if asec is not None:
+                    audio_secs_vals.append(asec)
+
+                ref_t = row.get("ref_n") or row.get("ref") or row.get("ref_text") or row.get("reference_text")
+                hyp_t = row.get("hyp_n") or row.get("hyp") or row.get("hyp_text") or row.get("hypothesis_text") or ""
+
+                odm: dict[str, Any] | None = None
+                if ref_t and ref_t.strip():
+                    n_asr_rows_valid += 1
+                    odm = compute_opening_drop_metrics(ref_t, hyp_t)
+                    if odm["opening_dropped"]:
+                        opening_drops += 1
+                        if k_val is not None:
+                            opening_drop_ks.append(k_val)
+                        if k_val != 106:
+                            opening_drops_excl_k106 += 1
+                    len_ratios.append(float(odm["len_ratio"]))
+
+                if k_val != 106 and c_val is not None:
+                    ex_cer_vals.append(c_val)
+
+                if k_val == 106:
+                    k106_metrics.setdefault("k", 106)
+                    k106_metrics.update(
+                        {
+                            "cer_pct": c_val,
+                            "wer_pct": w_val,
+                            "audio_secs": asec,
+                            "opening_word_recall": odm["opening_word_recall"] if odm else None,
+                            "opening_dropped": odm["opening_dropped"] if odm else None,
+                            "len_ratio": odm["len_ratio"] if odm else None,
+                        }
+                    )
+
+        if len_ratios:
+            mean_len_ratio = round(float(np.mean(len_ratios)), 4)
+        if audio_secs_vals:
+            mean_audio_secs = round(float(np.mean(audio_secs_vals)), 4)
+        if n_asr_scored is None and n_asr_rows_valid > 0:
+            n_asr_scored = n_asr_rows_valid
+        excl_k106["cer_pct_mean_clip"] = round(float(np.mean(ex_cer_vals)), 4) if ex_cer_vals else None
+        excl_k106["opening_drops"] = int(opening_drops_excl_k106)
+
+    present = any(v is not None for v in (tone_bacc_2cl, unit_r, cer_pct, opening_drops))
+    return {
+        "present": bool(present),
+        "n_ok": n_ok,
+        "expected_n": expected_n,
+        "tone_bacc_2class": round(tone_bacc_2cl, 6) if tone_bacc_2cl is not None else None,
+        "unit_r": round(unit_r, 6) if unit_r is not None else None,
+        "frame_r": round(frame_r, 6) if frame_r is not None else None,
+        "trans_r": round(trans_r, 6) if trans_r is not None else None,
+        "big_sign_acc": round(big_sign_acc, 6) if big_sign_acc is not None else None,
+        "locked_tone_bacc": round(locked_tone_bacc, 6) if locked_tone_bacc is not None else None,
+        "cer_pct": round(cer_pct, 4) if cer_pct is not None else None,
+        "n_asr_scored": n_asr_scored,
+        "opening_drops": opening_drops,
+        "opening_drop_ks": sorted(opening_drop_ks),
+        "mean_len_ratio": mean_len_ratio,
+        "mean_audio_secs": mean_audio_secs,
+        "tier4": {
+            "on_means_pass": tier4_on_means_pass,
+            "total_checks": tier4_total_checks,
+            "hnr_db": round(hnr_db, 4) if hnr_db is not None else None,
+            "pitch_glitch_rate": round(pitch_glitch_rate, 6) if pitch_glitch_rate is not None else None,
+            "clip_all_pass_rate": round(tier4_clip_all_pass_rate, 4) if tier4_clip_all_pass_rate is not None else None,
+        },
+        "slices": slices_out,
+        "excl_k106": excl_k106,
+        "k106": k106_metrics if k106_metrics else None,
+        "paths": {
+            "eval_v2_summary": str(ev2_sum_path) if ev2_sum_path else None,
+            "eval_v2_per_clip": str(ev2_csv_path) if ev2_csv_path else None,
+            "asr_griot_summary": str(asr_sum_path) if asr_sum_path else None,
+            "asr_griot_per_clip": str(asr_csv_path) if asr_csv_path else None,
+        },
+        "_wav_dirs": [str(d) for d in wav_dirs if d is not None],
+    }
+
+
+def _extract_cf40_bundle(candidate_roots: Sequence[Path | None]) -> dict[str, Any]:
+    kg_path = _find_first_file(candidate_roots, "kill_gate_23_report.json")
+    kg = _load_json_if_exists(kg_path)
+    if not isinstance(kg, Mapping):
+        return {
+            "present": False,
+            "n_pairs_valid": None,
+            "n_pairs_total": None,
+            "mean_signed_delta_f0_st": None,
+            "median_signed_delta_f0_st": None,
+            "flip_accuracy": None,
+            "p_value": None,
+            "mean_abs_carrier_delta_st": None,
+            "counterfactual_pass": None,
+            "report_path": None,
+        }
+    cf = kg.get("counterfactual") if isinstance(kg.get("counterfactual"), Mapping) else kg
+    return {
+        "present": True,
+        "n_pairs_valid": _safe_int(_first_not_none(cf.get("n_pairs_valid"), cf.get("n_valid"))),
+        "n_pairs_total": _safe_int(_first_not_none(cf.get("n_pairs_total"), cf.get("n_total"))),
+        "mean_signed_delta_f0_st": _safe_float(cf.get("mean_signed_delta_f0_st")),
+        "median_signed_delta_f0_st": _safe_float(cf.get("median_signed_delta_f0_st")),
+        "flip_accuracy": _safe_float(cf.get("flip_accuracy")),
+        "p_value": _safe_float(cf.get("p_value")),
+        "mean_abs_carrier_delta_st": _safe_float(cf.get("mean_abs_carrier_delta_st")),
+        "counterfactual_pass": bool(cf["counterfactual_pass"]) if cf.get("counterfactual_pass") is not None else None,
+        "report_path": str(kg_path) if kg_path else None,
+    }
+
+
+def _evaluate_exposure_v2_gates(
+    eval30_v3: Mapping[str, Any],
+    cf40: Mapping[str, Any],
+    th: Mapping[str, Any],
+) -> dict[str, Any]:
+    bacc = _safe_float(eval30_v3.get("tone_bacc_2class"))
+    unit_r = _safe_float(eval30_v3.get("unit_r"))
+    cer = _safe_float(eval30_v3.get("cer_pct"))
+    drops = _safe_int(eval30_v3.get("opening_drops"))
+    t4 = eval30_v3.get("tier4") if isinstance(eval30_v3.get("tier4"), Mapping) else {}
+    t4_pass = _safe_int(t4.get("on_means_pass"))
+    hnr = _safe_float(t4.get("hnr_db"))
+    glitch = _safe_float(t4.get("pitch_glitch_rate"))
+
+    pass_bacc = bool(bacc is not None and bacc >= float(th["min_tone_bacc_2class"]))
+    pass_bacc_stretch = bool(bacc is not None and bacc >= float(th["stretch_tone_bacc_2class"]))
+    pass_unit_r = bool(unit_r is not None and unit_r >= float(th["min_unit_r"]))
+    pass_cer = bool(cer is not None and cer <= float(th["max_cer_pct"]))
+    pass_drops = bool(drops is not None and drops <= int(th["max_opening_drops"]))
+    pass_t4_count = bool(t4_pass is not None and t4_pass >= int(th["min_tier4_on_means_pass"]))
+    pass_t4_hnr = bool(hnr is not None and hnr >= float(th["min_tier4_hnr_db"]))
+    pass_t4_glitch = bool(glitch is not None and glitch <= float(th["max_tier4_pitch_glitch_rate"]))
+    pass_tier4 = bool(pass_t4_count and pass_t4_hnr and pass_t4_glitch)
+
+    core_checks = {
+        "pass_tone_bacc_2class": pass_bacc,
+        "pass_tone_bacc_2class_stretch": pass_bacc_stretch,
+        "pass_unit_r": pass_unit_r,
+        "pass_cer_pct": pass_cer,
+        "pass_opening_drops": pass_drops,
+        "pass_tier4_on_means": pass_t4_count,
+        "pass_tier4_hnr": pass_t4_hnr,
+        "pass_tier4_glitch": pass_t4_glitch,
+        "pass_tier4": pass_tier4,
+    }
+    eval30_gate_pass = bool(pass_bacc and pass_unit_r and pass_cer and pass_drops and pass_tier4)
+    core_pass_count = int(sum(1 for v in (pass_bacc, pass_unit_r, pass_cer, pass_drops, pass_tier4) if v))
+
+    if cf40.get("present"):
+        cf_flip = _safe_float(cf40.get("flip_accuracy"))
+        cf_p = _safe_float(cf40.get("p_value"))
+        cf_d0 = _safe_float(cf40.get("mean_signed_delta_f0_st"))
+        pass_cf_flip = bool(cf_flip is not None and cf_flip >= float(th["min_cf_flip_accuracy"]))
+        pass_cf_p = bool(cf_p is not None and cf_p < float(th["max_cf_p_value"]))
+        pass_cf_d0 = bool(cf_d0 is not None and cf_d0 >= float(th["min_cf_signed_delta_f0_st"]))
+        pass_cf40: bool | None = bool(pass_cf_flip and pass_cf_p and pass_cf_d0)
+        cf_checks: dict[str, bool | None] = {
+            "pass_cf_flip_accuracy": pass_cf_flip,
+            "pass_cf_p_value": pass_cf_p,
+            "pass_cf_signed_delta_f0": pass_cf_d0,
+            "pass_cf40": pass_cf40,
+        }
+    else:
+        pass_cf40 = None
+        cf_checks = {
+            "pass_cf_flip_accuracy": None,
+            "pass_cf_p_value": None,
+            "pass_cf_signed_delta_f0": None,
+            "pass_cf40": None,
+        }
+
+    overall_gate_pass = bool(eval30_gate_pass and (pass_cf40 is not False))
+    return {
+        **core_checks,
+        **cf_checks,
+        "core_gates_passed": core_pass_count,
+        "core_gates_total": 5,
+        "eval30_gate_pass": eval30_gate_pass,
+        "overall_gate_pass": overall_gate_pass,
+    }
+
+
+def _find_clip_wav(dirs: Sequence[Path | str], k: int) -> Path | None:
+    seen: set[Path] = set()
+    for d in dirs:
+        dp = Path(d)
+        for fname in (f"{k:03d}.wav", f"{k}.wav"):
+            cand = dp / fname
+            try:
+                key = cand.resolve()
+            except OSError:
+                key = cand
+            if key in seen:
+                continue
+            seen.add(key)
+            if cand.is_file():
+                return cand
+    return None
+
+
+def _load_cu_ledger_summary(cu_ledger_json: Path | str | None) -> dict[str, Any] | None:
+    doc = _load_json_if_exists(cu_ledger_json)
+    if not isinstance(doc, Mapping):
+        return None
+    sessions = doc.get("sessions") if isinstance(doc.get("sessions"), list) else []
+    if sessions:
+        total_cu = round(sum(float(s.get("cu", 0.0) or 0.0) for s in sessions if isinstance(s, Mapping)), 4)
+    else:
+        total_cu = _safe_float(doc.get("total_cu"))
+    return {
+        "path": str(Path(cu_ledger_json).resolve()) if cu_ledger_json else None,
+        "cu_cap": _safe_float(doc.get("cu_cap")),
+        "total_cu": total_cu,
+        "n_sessions": len(sessions),
+        "sessions": sessions,
+    }
+
+
+def _format_exposure_v2_markdown(summary: Mapping[str, Any]) -> str:
+    def _f(v: Any, fmt: str = ".4f", suffix: str = "") -> str:
+        fv = _safe_float(v)
+        if fv is None:
+            return "—"
+        return f"{fv:{fmt}}{suffix}"
+
+    def _badge(val: bool | None) -> str:
+        if val is True:
+            return "PASS"
+        if val is False:
+            return "FAIL"
+        return "SKIP"
+
+    th = summary.get("gate_thresholds") or EXPOSURE_V2_GATE_DEFAULTS
+    lines = [
+        "# Stage 3 Wave 2 Step 2.3 v2 — Exposure-Bias TTS Retrain Summary",
+        "",
+        f"- **Verdict:** **{summary.get('verdict', 'FAIL')}**",
+        f"- **Winner Arm:** `{summary.get('winner_arm') or 'NONE'}`",
+        "",
+        "## Locked Baselines",
+        "",
+        "| Baseline | `tone_bacc_2cl` | excl `k=106` | `unit_r` | excl `k=106` | Griot CER | Opening Drops | Tier-4 |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for bkey, bval in (summary.get("locked_baselines") or {}).items():
+        drops_str = (
+            f"{bval['opening_drops']}/{bval.get('opening_drops_total', 30)}"
+            if bval.get("opening_drops") is not None
+            else "—"
+        )
+        t4_str = (
+            f"{bval['tier4_on_means_pass']}/{bval.get('tier4_total_checks', 6)}"
+            if bval.get("tier4_on_means_pass") is not None
+            else "—"
+        )
+        lines.append(
+            f"| `{bkey}` | {_f(bval.get('tone_bacc_2class'))} | "
+            f"{_f(bval.get('tone_bacc_2class_excl_k106'))} | "
+            f"{_f(bval.get('unit_r'))} | {_f(bval.get('unit_r_excl_k106'))} | "
+            f"{_f(bval.get('cer_pct'), '.2f', '%')} | {drops_str} | {t4_str} |"
+        )
+
+    lines.extend(
+        [
+            "",
+            "## Retrain Arms (`eval30_v3_2cl` Primary Gate + Optional Oracle & CF-40)",
+            "",
+            "| Arm | Done | `bacc_2cl` (excl 106) | `unit_r` (excl 106) | CER | Drops | Tier-4 (HNR / glitch) | `k=106` bacc / CER | Oracle `bacc_2cl` / `unit_r` | CF-40 `ΔF0` / flip / p | Gate |",
+            "|---|:---:|---:|---:|---:|---:|---:|---:|---:|---:|:---:|",
+        ]
+    )
+    for arm in summary.get("arms") or []:
+        ev = arm.get("eval30_v3_2cl") or {}
+        ex = ev.get("excl_k106") or {}
+        k106 = ev.get("k106") or {}
+        t4 = ev.get("tier4") or {}
+        ora = arm.get("eval30_oracle") or {}
+        cf = arm.get("cf40") or {}
+        gates = arm.get("gates") or {}
+
+        bacc_cell = f"{_f(ev.get('tone_bacc_2class'))} ({_f(ex.get('tone_bacc_2class'))})"
+        ur_cell = f"{_f(ev.get('unit_r'))} ({_f(ex.get('unit_r'))})"
+        drops_cell = str(ev["opening_drops"]) if ev.get("opening_drops") is not None else "—"
+        t4_cnt = f"{t4['on_means_pass']}/{t4.get('total_checks', 6)}" if t4.get("on_means_pass") is not None else "—"
+        t4_cell = f"{t4_cnt} ({_f(t4.get('hnr_db'), '.1f')} / {_f(t4.get('pitch_glitch_rate'), '.4f')})"
+        k106_cell = f"{_f(k106.get('tone_bacc_2class'))} / {_f(k106.get('cer_pct'), '.1f', '%')}" if k106 else "—"
+        ora_cell = (
+            f"{_f(ora.get('tone_bacc_2class'))} / {_f(ora.get('unit_r'))}"
+            if ora.get("present")
+            else "—"
+        )
+        cf_flip_pct = (float(cf["flip_accuracy"]) * 100.0) if _safe_float(cf.get("flip_accuracy")) is not None else None
+        cf_cell = (
+            f"{_f(cf.get('mean_signed_delta_f0_st'), '+.2f')} / {_f(cf_flip_pct, '.1f', '%')} / {_f(cf.get('p_value'), '.3g')}"
+            if cf.get("present")
+            else "—"
+        )
+        lines.append(
+            f"| `{arm['name']}` | {'YES' if arm.get('completed') else 'NO'} | "
+            f"{bacc_cell} | {ur_cell} | {_f(ev.get('cer_pct'), '.2f', '%')} | {drops_cell} | "
+            f"{t4_cell} | {k106_cell} | {ora_cell} | {cf_cell} | **{_badge(gates.get('overall_gate_pass') if arm.get('completed') else None)}** |"
+        )
+
+    lines.extend(
+        [
+            "",
+            "## Gate Thresholds (`eval30_v3_2cl`)",
+            "",
+            f"- `tone_bacc_2class >= {th['min_tone_bacc_2class']:.3f}` (stretch `>= {th['stretch_tone_bacc_2class']:.3f}`)",
+            f"- `unit_r >= {th['min_unit_r']:.3f}`",
+            f"- `cer_pct <= {th['max_cer_pct']:.1f}%`, `opening_drops <= {th['max_opening_drops']}`",
+            f"- Tier-4: `>= {th['min_tier4_on_means_pass']}/6`, `hnr_db >= {th['min_tier4_hnr_db']:.1f}`, `pitch_glitch_rate <= {th['max_tier4_pitch_glitch_rate']:.4f}`",
+            f"- CF-40 (when scored): `flip_accuracy >= {th['min_cf_flip_accuracy']:.2f}`, `p < {th['max_cf_p_value']}`, `signed_delta_f0 >= +{th['min_cf_signed_delta_f0_st']:.1f} st`",
+            "",
+        ]
+    )
+
+    tag_stats = summary.get("tagging_stats")
+    if isinstance(tag_stats, Mapping):
+        ov = tag_stats.get("overall") or {}
+        der_pct = (float(ov["der_2class"]) * 100.0) if _safe_float(ov.get("der_2class")) is not None else None
+        lines.extend(
+            [
+                "## Token Shard Tagging Stats (`v3_2cl` vs `oracle_2cl`)",
+                "",
+                f"- Rows: `{ov.get('n_rows', '—')}` | TBUs: `{ov.get('n_tbus', '—')}` | "
+                f"2-class DER: `{_f(der_pct, '.2f', '%')}` | "
+                f"Oracle `!H` stripped: `{ov.get('oracle_downstep_tbus_stripped', '—')}`",
+                "",
+            ]
+        )
+
+    cu = summary.get("cu_ledger")
+    if isinstance(cu, Mapping):
+        lines.extend(
+            [
+                "## Compute Ledger",
+                "",
+                f"- Total CU: `{_f(cu.get('total_cu'), '.3f')}` / `{_f(cu.get('cu_cap'), '.1f')}` CU "
+                f"across `{cu.get('n_sessions', 0)}` session(s)",
+                "",
+            ]
+        )
+
+    ear = summary.get("ear_test_bundle")
+    if isinstance(ear, Mapping):
+        lines.extend(
+            [
+                "## Ear-Check WAV Bundle",
+                "",
+                f"- Output dir: `{ear.get('out_dir')}` (`{ear.get('n_files', 0)}` WAVs copied)",
+                "",
+            ]
+        )
+
+    return "\n".join(lines)
+
+
+def summarize_exposure_v2(
+    arms: Sequence[Mapping[str, Any]],
+    *,
+    out_dir: Path | str,
+    tagging_stats_json: Path | str | None = None,
+    cu_ledger_json: Path | str | None = None,
+    ear_test_out_dir: Path | str | None = None,
+    thresholds: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Aggregate Step 2.3 v2 Exposure-Bias TTS retrain arms, evaluate gates against locked
+    baselines, deterministically select `winner_arm`, write `exposure_v2_summary.{json,md}`
+    atomically, and optionally copy matched ear-check WAVs into `ear_test_out_dir`."""
+    out_root = Path(out_dir).resolve()
+    out_root.mkdir(parents=True, exist_ok=True)
+
+    th = dict(EXPOSURE_V2_GATE_DEFAULTS)
+    if thresholds:
+        th.update(thresholds)
+
+    pre_base = EXPOSURE_V2_LOCKED_BASELINES["pre_retrain_v3_2cl"]
+    w1_base = EXPOSURE_V2_LOCKED_BASELINES["wave1_sft_untoned"]
+    ora_base = EXPOSURE_V2_LOCKED_BASELINES["probe_oracle_a4"]
+
+    arm_results: list[dict[str, Any]] = []
+    arm_wav_sources: list[dict[str, Any]] = []
+
+    for idx, arm in enumerate(arms):
+        arm_name = str(arm.get("name") or f"arm_{idx}")
+        arm_status = str(arm.get("status") or "").strip().lower()
+        arm_dir = Path(arm["out_dir"]) if arm.get("out_dir") else None
+
+        v3_explicit = _first_not_none(
+            arm.get("eval30_v3_2cl_dir"),
+            arm.get("eval30_v3_dir"),
+            arm.get("eval30_dir"),
+        )
+        v3_roots: list[Path | None] = [
+            Path(v3_explicit) if v3_explicit else None,
+            (arm_dir / "eval30_v3_2cl") if arm_dir else None,
+            (arm_dir / "eval30_v3") if arm_dir else None,
+            (arm_dir / "eval30") if arm_dir else None,
+            arm_dir,
+        ]
+        eval30_v3 = _extract_eval30_bundle(v3_roots)
+
+        ora_explicit = _first_not_none(arm.get("eval30_oracle_dir"), arm.get("eval30_oracle_2cl_dir"))
+        ora_roots: list[Path | None] = [
+            Path(ora_explicit) if ora_explicit else None,
+            (arm_dir / "eval30_oracle_2cl") if arm_dir else None,
+            (arm_dir / "eval30_oracle") if arm_dir else None,
+        ]
+        eval30_oracle = _extract_eval30_bundle(ora_roots)
+
+        cf_explicit = _first_not_none(arm.get("cf40_dir"), arm.get("cf_dir"))
+        cf_roots: list[Path | None] = [
+            Path(cf_explicit) if cf_explicit else None,
+            (arm_dir / "cf40") if arm_dir else None,
+            (arm_dir / "cf40_v3_2cl") if arm_dir else None,
+            (arm_dir / "cf") if arm_dir else None,
+            arm_dir,
+        ]
+        cf40 = _extract_cf40_bundle(cf_roots)
+
+        v3_wav_dirs = eval30_v3.pop("_wav_dirs", [])
+        ora_wav_dirs = eval30_oracle.pop("_wav_dirs", [])
+
+        completed = (
+            arm_status not in ("skipped", "pending", "failed")
+            and eval30_v3.get("tone_bacc_2class") is not None
+            and eval30_v3.get("unit_r") is not None
+        )
+        gates = _evaluate_exposure_v2_gates(eval30_v3, cf40, th)
+
+        def _delta(val: float | None, ref: float | None) -> float | None:
+            if val is None or ref is None:
+                return None
+            return round(float(val) - float(ref), 6)
+
+        v3_bacc = eval30_v3.get("tone_bacc_2class")
+        v3_ur = eval30_v3.get("unit_r")
+        v3_cer = eval30_v3.get("cer_pct")
+        deltas = {
+            "vs_pre_retrain_v3_2cl": {
+                "tone_bacc_2class": _delta(v3_bacc, pre_base["tone_bacc_2class"]),
+                "unit_r": _delta(v3_ur, pre_base["unit_r"]),
+                "cer_pct": _delta(v3_cer, pre_base["cer_pct"]),
+            },
+            "vs_wave1_sft_untoned": {
+                "tone_bacc_2class": _delta(v3_bacc, w1_base["tone_bacc_2class"]),
+                "unit_r": _delta(v3_ur, w1_base["unit_r"]),
+                "cer_pct": _delta(v3_cer, w1_base["cer_pct"]),
+            },
+            "vs_probe_oracle_a4": {
+                "tone_bacc_2class": _delta(v3_bacc, ora_base["tone_bacc_2class"]),
+                "unit_r": _delta(v3_ur, ora_base["unit_r"]),
+                "cer_pct": _delta(v3_cer, ora_base["cer_pct"]),
+            },
+        }
+
+        arm_entry: dict[str, Any] = {
+            "name": arm_name,
+            "label": str(arm.get("label") or arm_name),
+            "status": arm_status or ("completed" if completed else "incomplete"),
+            "completed": bool(completed),
+            "ckpt_dir": str(arm["ckpt_dir"]) if arm.get("ckpt_dir") else None,
+            "eval30_v3_2cl": eval30_v3,
+            "eval30_oracle": eval30_oracle,
+            "cf40": cf40,
+            "gates": gates,
+            "deltas": deltas,
+        }
+        arm_results.append(arm_entry)
+        arm_wav_sources.append(
+            {
+                "name": arm_name,
+                "v3_wav_dirs": v3_wav_dirs,
+                "ora_wav_dirs": ora_wav_dirs,
+                "cf_roots": [str(p) for p in cf_roots if p is not None],
+            }
+        )
+
+    # Deterministically rank completed arms and select winner_arm
+    completed_arms = [a for a in arm_results if a["completed"]]
+
+    def _arm_rank_key(a: Mapping[str, Any]) -> tuple[Any, ...]:
+        g = a["gates"]
+        ev = a["eval30_v3_2cl"]
+        bacc = float(ev["tone_bacc_2class"]) if ev.get("tone_bacc_2class") is not None else -1.0
+        ur = float(ev["unit_r"]) if ev.get("unit_r") is not None else -1.0
+        cer = float(ev["cer_pct"]) if ev.get("cer_pct") is not None else 999.0
+        drops = int(ev["opening_drops"]) if ev.get("opening_drops") is not None else 999
+        return (
+            0 if g.get("overall_gate_pass") else 1,
+            0 if g.get("eval30_gate_pass") else 1,
+            0 if g.get("pass_tone_bacc_2class_stretch") else 1,
+            -int(g.get("core_gates_passed", 0)),
+            -round(bacc, 6),
+            -round(ur, 6),
+            round(cer, 4),
+            drops,
+            str(a["name"]),
+        )
+
+    ranked_completed = sorted(completed_arms, key=_arm_rank_key)
+    winner_arm: str | None = ranked_completed[0]["name"] if ranked_completed else None
+
+    if not ranked_completed:
+        verdict = "NO_COMPLETED_ARMS"
+    else:
+        win = ranked_completed[0]
+        wg = win["gates"]
+        wev = win["eval30_v3_2cl"]
+        if wg.get("overall_gate_pass") and wg.get("pass_tone_bacc_2class_stretch"):
+            verdict = "PASS_STRETCH"
+        elif wg.get("overall_gate_pass"):
+            verdict = "PASS"
+        elif (
+            wev.get("tone_bacc_2class") is not None
+            and float(wev["tone_bacc_2class"]) > pre_base["tone_bacc_2class"]
+            and wev.get("unit_r") is not None
+            and float(wev["unit_r"]) > pre_base["unit_r"]
+            and (wev.get("cer_pct") is None or float(wev["cer_pct"]) <= float(th["max_cer_pct"]))
+        ):
+            verdict = "PARTIAL_IMPROVEMENT"
+        else:
+            verdict = "FAIL"
+
+    # Optional ear-check WAV bundle
+    ear_bundle: dict[str, Any] | None = None
+    if ear_test_out_dir:
+        ear_dir = Path(ear_test_out_dir).resolve()
+        ear_dir.mkdir(parents=True, exist_ok=True)
+        ear_files: list[dict[str, Any]] = []
+
+        for src_info in arm_wav_sources:
+            aname = src_info["name"]
+            for k in EXPOSURE_V2_EAR_CHECK_KS:
+                v3_src = _find_clip_wav(src_info["v3_wav_dirs"], k)
+                if v3_src is not None:
+                    dst = ear_dir / f"{aname}_v3_2cl_k{k:03d}.wav"
+                    copy_file_atomic(v3_src, dst)
+                    ear_files.append({"arm": aname, "source": "eval30_v3_2cl", "k": int(k), "wav": str(dst)})
+                ora_src = _find_clip_wav(src_info["ora_wav_dirs"], k)
+                if ora_src is not None:
+                    dst = ear_dir / f"{aname}_oracle_2cl_k{k:03d}.wav"
+                    copy_file_atomic(ora_src, dst)
+                    ear_files.append({"arm": aname, "source": "eval30_oracle", "k": int(k), "wav": str(dst)})
+
+            cf_wav_candidates: list[Path] = []
+            for cr in src_info["cf_roots"]:
+                cp = Path(cr)
+                cf_wav_candidates.extend([cp / "counterfactual_wavs", cp / "wavs", cp])
+            for mp_id in EAR_TEST_MP_IDS:
+                for suffix in ("_orig", "_cf"):
+                    fname = f"{mp_id}{suffix}.wav"
+                    src = _find_first_file(cf_wav_candidates, fname)
+                    if src is not None:
+                        dst = ear_dir / f"{aname}_cf_{fname}"
+                        copy_file_atomic(src, dst)
+                        ear_files.append(
+                            {
+                                "arm": aname,
+                                "source": "cf40",
+                                "mp_id": mp_id,
+                                "side": suffix.lstrip("_"),
+                                "wav": str(dst),
+                            }
+                        )
+
+        ear_manifest_path = ear_dir / "ear_test_manifest.json"
+        write_json_atomic(ear_manifest_path, {"files": ear_files, "created_utc": _utc_now()})
+        ear_bundle = {
+            "out_dir": str(ear_dir),
+            "manifest": str(ear_manifest_path),
+            "n_files": len(ear_files),
+            "ear_check_ks": list(EXPOSURE_V2_EAR_CHECK_KS),
+            "cf_mp_ids": list(EAR_TEST_MP_IDS),
+        }
+
+    tagging_stats = _load_json_if_exists(tagging_stats_json)
+    cu_ledger = _load_cu_ledger_summary(cu_ledger_json)
+
+    summary: dict[str, Any] = {
+        "schema_version": "exposure_v2.1",
+        "verdict": verdict,
+        "winner_arm": winner_arm,
+        "ranked_completed_arms": [a["name"] for a in ranked_completed],
+        "gate_thresholds": th,
+        "locked_baselines": EXPOSURE_V2_LOCKED_BASELINES,
+        "arms": arm_results,
+        "tagging_stats": tagging_stats,
+        "cu_ledger": cu_ledger,
+        "ear_test_bundle": ear_bundle,
+        "created_utc": _utc_now(),
+    }
+
+    write_json_atomic(out_root / "exposure_v2_summary.json", summary)
+    write_text_atomic(out_root / "exposure_v2_summary.md", _format_exposure_v2_markdown(summary))
+    return summary
+
+
 def _cmd_extract_oracle_tones(args: argparse.Namespace) -> int:
     ref_text = args.ref_text
     if args.ref_text_file:
@@ -5619,6 +6977,42 @@ def build_parser() -> argparse.ArgumentParser:
     p_scd.add_argument("--arms-json", required=True, help="JSON file with list of arm dicts {name, out_dir, zero_shot}")
     p_scd.add_argument("--out-dir", required=True)
 
+    # 15. export-shard-texts
+    p_est = sub.add_parser(
+        "export-shard-texts",
+        help="Export untoned texts from cached OmniVoice Higgs token shard JSONLs",
+    )
+    p_est.add_argument("--tokens-dir", required=True, help="Directory with train/ and dev/ Higgs token shards")
+    p_est.add_argument("--out-jsonl", required=True, help="Output JSONL path for untoned shard rows")
+
+    # 16. rewrite-token-shards
+    p_rts = sub.add_parser(
+        "rewrite-token-shards",
+        help="Rewrite token shard JSONLs into pure 2-class oracle & v3 manifests + OmniVoice data configs",
+    )
+    p_rts.add_argument("--tokens-dir", required=True, help="Directory with train/ and dev/ Higgs token shards")
+    p_rts.add_argument("--v3-predictions-jsonl", required=True, help="Step 2.2 v3 2-class predictions JSONL")
+    p_rts.add_argument("--tone-style", choices=SUPPORTED_TONE_STYLES, default="unicode")
+    p_rts.add_argument(
+        "--step21-meta-jsonl",
+        dest="step21_meta_jsonls",
+        action="append",
+        default=None,
+        help="Optional Step 2.1 metadata JSONL(s) for id -> speaker_id DER breakdown (repeatable)",
+    )
+    p_rts.add_argument("--out-stats-json", default=None, help="Optional path for exposure_tagging_stats.json")
+
+    # 17. summarize-exposure-v2
+    p_sev = sub.add_parser(
+        "summarize-exposure-v2",
+        help="Aggregate Step 2.3 v2 Exposure-Bias TTS retrain arms & select winner",
+    )
+    p_sev.add_argument("--arms-json", required=True, help="JSON file with list of arm dicts (or {'arms': [...]})")
+    p_sev.add_argument("--out-dir", required=True, help="Output directory for exposure_v2_summary.{json,md}")
+    p_sev.add_argument("--tagging-stats-json", default=None, help="Optional exposure_tagging_stats.json")
+    p_sev.add_argument("--cu-ledger-json", default=None, help="Optional cu_ledger.json")
+    p_sev.add_argument("--ear-test-out-dir", default=None, help="Optional directory to collect matched ear-check WAVs")
+
     return ap
 
 
@@ -5656,6 +7050,53 @@ def _cmd_summarize_cer_diag(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_export_shard_texts(args: argparse.Namespace) -> int:
+    res = export_token_shard_untoned_rows(
+        tokens_dir=args.tokens_dir,
+        out_jsonl=args.out_jsonl,
+    )
+    print(json.dumps(res, indent=2, ensure_ascii=False), flush=True)
+    return 0
+
+
+def _cmd_rewrite_token_shards(args: argparse.Namespace) -> int:
+    res = rewrite_token_shards_for_exposure(
+        tokens_dir=args.tokens_dir,
+        v3_predictions_jsonl=args.v3_predictions_jsonl,
+        tone_style=args.tone_style,
+        step21_meta_jsonls=args.step21_meta_jsonls,
+        out_stats_json=args.out_stats_json,
+    )
+    print(json.dumps(res, indent=2, ensure_ascii=False), flush=True)
+    return 0
+
+
+def _cmd_summarize_exposure_v2(args: argparse.Namespace) -> int:
+    raw = json.loads(Path(args.arms_json).read_text(encoding="utf-8"))
+    arms = raw["arms"] if isinstance(raw, Mapping) and isinstance(raw.get("arms"), list) else raw
+    res = summarize_exposure_v2(
+        arms,
+        out_dir=args.out_dir,
+        tagging_stats_json=args.tagging_stats_json,
+        cu_ledger_json=args.cu_ledger_json,
+        ear_test_out_dir=args.ear_test_out_dir,
+    )
+    print(
+        json.dumps(
+            {
+                "out_dir": str(args.out_dir),
+                "winner_arm": res["winner_arm"],
+                "verdict": res["verdict"],
+                "n_arms": len(res["arms"]),
+            },
+            indent=2,
+            ensure_ascii=False,
+        ),
+        flush=True,
+    )
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     handlers = {
@@ -5673,6 +7114,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "split-ref-sentence": _cmd_split_ref_sentence,
         "extract-backup-ckpt": _cmd_extract_backup_ckpt,
         "summarize-cer-diag": _cmd_summarize_cer_diag,
+        "export-shard-texts": _cmd_export_shard_texts,
+        "rewrite-token-shards": _cmd_rewrite_token_shards,
+        "summarize-exposure-v2": _cmd_summarize_exposure_v2,
     }
     return handlers[args.cmd](args)
 

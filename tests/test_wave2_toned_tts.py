@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import csv
 import json
 import math
 import sys
@@ -1508,9 +1509,12 @@ def test_cli_parser_all_14_subcommands_and_mode_guards():
         "split-ref-sentence",
         "extract-backup-ckpt",
         "summarize-cer-diag",
+        "export-shard-texts",
+        "rewrite-token-shards",
+        "summarize-exposure-v2",
     }
     assert set(subparsers_action.choices.keys()) == expected_cmds
-    assert len(subparsers_action.choices) == 14
+    assert len(subparsers_action.choices) == 17
 
     # Parse all 3 new subcommands with required + optional flags
     ns_eo = ap.parse_args(
@@ -1573,6 +1577,62 @@ def test_cli_parser_all_14_subcommands_and_mode_guards():
     )
     assert ns_sp.cmd == "summarize-probe"
     assert ns_sp.oracle_legacy_gate == "/tmp/gate.json"
+
+    # Parse all 3 new exposure-v2 subcommands with required + optional flags
+    ns_est = ap.parse_args(
+        [
+            "export-shard-texts",
+            "--tokens-dir",
+            "/tmp/tokens",
+            "--out-jsonl",
+            "/tmp/untoned.jsonl",
+        ]
+    )
+    assert ns_est.cmd == "export-shard-texts"
+    assert ns_est.tokens_dir == "/tmp/tokens"
+    assert ns_est.out_jsonl == "/tmp/untoned.jsonl"
+
+    ns_rts = ap.parse_args(
+        [
+            "rewrite-token-shards",
+            "--tokens-dir",
+            "/tmp/tokens",
+            "--v3-predictions-jsonl",
+            "/tmp/v3.jsonl",
+            "--tone-style",
+            "ascii",
+            "--step21-meta-jsonl",
+            "/tmp/m1.jsonl",
+            "--step21-meta-jsonl",
+            "/tmp/m2.jsonl",
+            "--out-stats-json",
+            "/tmp/stats.json",
+        ]
+    )
+    assert ns_rts.cmd == "rewrite-token-shards"
+    assert ns_rts.tone_style == "ascii"
+    assert ns_rts.step21_meta_jsonls == ["/tmp/m1.jsonl", "/tmp/m2.jsonl"]
+    assert ns_rts.out_stats_json == "/tmp/stats.json"
+
+    ns_sev = ap.parse_args(
+        [
+            "summarize-exposure-v2",
+            "--arms-json",
+            "/tmp/arms.json",
+            "--out-dir",
+            "/tmp/out",
+            "--tagging-stats-json",
+            "/tmp/tag.json",
+            "--cu-ledger-json",
+            "/tmp/cu.json",
+            "--ear-test-out-dir",
+            "/tmp/ear",
+        ]
+    )
+    assert ns_sev.cmd == "summarize-exposure-v2"
+    assert ns_sev.tagging_stats_json == "/tmp/tag.json"
+    assert ns_sev.cu_ledger_json == "/tmp/cu.json"
+    assert ns_sev.ear_test_out_dir == "/tmp/ear"
 
     # zero_shot MUST be rejected by build-train-config and train, but accepted by eval-kill-gate & synth-eval30
     with pytest.raises(SystemExit):
@@ -3018,3 +3078,705 @@ def test_cli_production_defaults_precedence_and_auto_split_ref_wiring(tmp_path: 
     assert captured_factory_kwargs["ref_text"] == "Sàá àdùàné yí yɛ̀ pápá páá."
     assert captured_factory_kwargs["duration_mode"] == "short_floor_only"
     assert captured_factory_kwargs["min_duration_s"] == pytest.approx(2.2)
+
+
+# ---------------------------------------------------------------------------
+# 18. Step 2.3 v2 Exposure-Bias TTS Retrain Helpers & CLI Tests
+# ---------------------------------------------------------------------------
+def _make_dummy_token_shards(
+    tokens_dir: Path,
+    *,
+    train_shards: dict[str, list[dict[str, Any]]],
+    dev_shards: dict[str, list[dict[str, Any]]],
+) -> dict[str, bytes]:
+    """Create a synthetic cached Higgs token shard tree and return original file bytes."""
+    original_bytes: dict[str, bytes] = {}
+    for split, shards in (("train", train_shards), ("dev", dev_shards)):
+        split_dir = tokens_dir / split
+        aud_dir = split_dir / "audios"
+        txt_dir = split_dir / "txts"
+        aud_dir.mkdir(parents=True, exist_ok=True)
+        txt_dir.mkdir(parents=True, exist_ok=True)
+        lst_lines: list[str] = []
+        for idx, shard_name in enumerate(sorted(shards.keys())):
+            rows = shards[shard_name]
+            tar_name = shard_name.replace(".jsonl", ".tar")
+            tar_path = aud_dir / tar_name
+            with tarfile.open(tar_path, "w") as tf:
+                pass
+            jsonl_path = txt_dir / shard_name
+            W2.write_jsonl_atomic(jsonl_path, rows)
+            # Simulate stale Colab paths in data.lst to prove basename resolution under audios/ & txts/
+            lst_lines.append(
+                f"/stale/colab/{split}/audios/{tar_name} /stale/colab/{split}/txts/{shard_name} {len(rows)} {3.5 * len(rows):.2f}"
+            )
+            original_bytes[str(tar_path)] = tar_path.read_bytes()
+            original_bytes[str(jsonl_path)] = jsonl_path.read_bytes()
+        lst_path = split_dir / "data.lst"
+        W2.write_text_atomic(lst_path, "\n".join(lst_lines) + "\n")
+        original_bytes[str(lst_path)] = lst_path.read_bytes()
+    return original_bytes
+
+
+def test_export_token_shard_untoned_rows_and_cli(tmp_path: Path, capsys):
+    tokens_dir = tmp_path / "tokens"
+    # Create shards intentionally in non-sorted key order to verify deterministic sorting
+    train_shards = {
+        "shard-000001.jsonl": [
+            {"id": "tr_3", "text": "Kófí dá\uA71Cǹ nó sì bèpɔ́ nó só.", "duration": 2.1},
+            {"id": "tr_4", "text": "pa:Hpa:H", "duration": 1.2},  # duplicate untoned with dev_2
+        ],
+        "shard-000000.jsonl": [
+            {"id": "tr_1", "text": "Sàá àdùàné yí yɛ̀ pápá páá.", "duration": 2.4},
+            {"id": "tr_2", "text": "da:!Hn", "duration": 1.5},
+        ],
+    }
+    dev_shards = {
+        "shard-000000.jsonl": [
+            {"id": "dv_1", "text": "Àmá tɔ\u0301 bɔ̀rɔ̀déɛ̀ wɔ\u0300 dwá só.", "duration": 2.8},
+            {"id": "dv_2", "text": "pàpá", "duration": 1.0},  # same untoned "papa" as tr_4
+        ],
+    }
+    _make_dummy_token_shards(tokens_dir, train_shards=train_shards, dev_shards=dev_shards)
+
+    out_jsonl = tmp_path / "untoned_rows.jsonl"
+    res = W2.export_token_shard_untoned_rows(tokens_dir, out_jsonl)
+    assert res["out_jsonl"] == str(out_jsonl.resolve())
+    assert res["n_train"] == 4
+    assert res["n_dev"] == 2
+    assert res["n_total"] == 6
+    assert res["n_unique_texts"] == 5  # tr_4 and dv_2 both strip to "papa"
+
+    exported = W2.load_jsonl(out_jsonl)
+    assert [(r["split"], r["shard"], r["id"]) for r in exported] == [
+        ("train", "shard-000000.jsonl", "tr_1"),
+        ("train", "shard-000000.jsonl", "tr_2"),
+        ("train", "shard-000001.jsonl", "tr_3"),
+        ("train", "shard-000001.jsonl", "tr_4"),
+        ("dev", "shard-000000.jsonl", "dv_1"),
+        ("dev", "shard-000000.jsonl", "dv_2"),
+    ]
+    assert exported[0]["untoned_text"] == "Saa aduane yi yɛ papa paa."
+    assert exported[1]["untoned_text"] == "dan"
+    assert exported[2]["untoned_text"] == "Kofi dan no si bepɔ no so."
+    assert exported[3]["untoned_text"] == "papa"
+    assert exported[5]["untoned_text"] == "papa"
+    assert all(set(r.keys()) == {"id", "split", "shard", "untoned_text"} for r in exported)
+
+    # CLI roundtrip
+    cli_out = tmp_path / "cli_untoned.jsonl"
+    rc = W2.main(["export-shard-texts", "--tokens-dir", str(tokens_dir), "--out-jsonl", str(cli_out)])
+    assert rc == 0
+    cli_stdout = json.loads(capsys.readouterr().out)
+    assert cli_stdout["n_total"] == 6
+    assert cli_stdout["n_unique_texts"] == 5
+    assert cli_out.is_file()
+
+    # Error cases: missing dir, missing id, missing text
+    with pytest.raises(FileNotFoundError):
+        W2.export_token_shard_untoned_rows(tmp_path / "nonexistent", tmp_path / "x.jsonl")
+
+    bad_dir = tmp_path / "bad_tokens"
+    (bad_dir / "train" / "txts").mkdir(parents=True)
+    (bad_dir / "dev" / "txts").mkdir(parents=True)
+    W2.write_jsonl_atomic(bad_dir / "train" / "txts" / "shard-000000.jsonl", [{"text": "pápá"}])
+    W2.write_jsonl_atomic(bad_dir / "dev" / "txts" / "shard-000000.jsonl", [{"id": "d1", "text": "pápá"}])
+    with pytest.raises(ValueError, match="missing 'id'"):
+        W2.export_token_shard_untoned_rows(bad_dir, tmp_path / "bad.jsonl")
+
+
+def test_rewrite_token_shards_for_exposure_happy_path_der_immutability_and_cli(tmp_path: Path, capsys):
+    tokens_dir = tmp_path / "tokens_exp"
+    # Construct known exact TBU tones:
+    # tr_1: "papa" -> oracle orig H.!H (1 downstep -> oracle_2cl H.H), v3 = H.L -> 1 error (H->L) / 2 TBUs
+    # tr_2: "kɔkɔɔ" -> oracle orig L.L.H (ascii), v3 = L.H.H -> 1 error (L->H) / 3 TBUs
+    # tr_3: "dáꜜn" -> oracle orig !H (1 downstep -> oracle_2cl H on 'a', plus nasal? Let's use "Kofi dan" with strict tones)
+    tr1_orig = W2.apply_surface_tones("papa", ["H", "!H"], style="unicode", strict=True)
+    tr2_orig = W2.apply_surface_tones("kɔkɔɔ", ["L", "L", "H"], style="ascii", strict=True)
+    tr3_orig = W2.apply_surface_tones("Kofi dan", ["H", "H", "!H", "L"], style="unicode", strict=True)
+    dv1_orig = W2.apply_surface_tones("papa", ["L", "H"], style="unicode", strict=True)
+
+    train_shards = {
+        "shard-000000.jsonl": [
+            {"id": "tr_1", "text": tr1_orig, "language_id": "twi-asante", "duration": 1.8, "extra_meta": {"a": 1}},
+            {"id": "tr_2", "text": tr2_orig, "language_id": "twi-asante", "duration": 2.2},
+        ],
+        "shard-000001.jsonl": [
+            {"id": "tr_3", "text": tr3_orig, "language_id": "twi-asante", "duration": 2.9},
+        ],
+    }
+    dev_shards = {
+        "shard-000000.jsonl": [
+            {"id": "dv_1", "text": dv1_orig, "language_id": "twi-asante", "duration": 1.5},
+        ],
+    }
+    orig_bytes = _make_dummy_token_shards(tokens_dir, train_shards=train_shards, dev_shards=dev_shards)
+
+    # Predictions: exercise id lookup, normalized untoned_text fallback, and all 4 toned key aliases
+    v3_preds = [
+        {
+            "id": "tr_1",
+            "toned_text": W2.apply_surface_tones("papa", ["H", "L"], style="unicode", strict=True),
+        },
+        {
+            "id": "tr_2",
+            "toned_ascii": W2.apply_surface_tones("kɔkɔɔ", ["L", "H", "H"], style="ascii", strict=True),
+        },
+        {
+            # Different id -> tests fallback lookup by normalized untoned_text + toned_unicode key
+            "id": "renamed_tr_3",
+            "untoned_text": "  kofi   dan ",
+            "toned_unicode": W2.apply_surface_tones("Kofi dan", ["H", "H", "H", "L"], style="unicode", strict=True),
+        },
+        {
+            "id": "dv_1",
+            "text": W2.apply_surface_tones("papa", ["L", "H"], style="unicode", strict=True),
+        },
+    ]
+    v3_jsonl = tmp_path / "v3_preds.jsonl"
+    W2.write_jsonl_atomic(v3_jsonl, v3_preds)
+
+    # Two Step 2.1 metadata JSONLs for speaker DER breakdown
+    meta1 = tmp_path / "step21_train.jsonl"
+    meta2 = tmp_path / "step21_val.jsonl"
+    W2.write_jsonl_atomic(meta1, [{"id": "tr_1", "speaker_id": "spk_A"}, {"id": "tr_2", "speaker_id": "spk_A"}, {"id": "tr_3", "speaker_id": "spk_B"}])
+    W2.write_jsonl_atomic(meta2, [{"id": "dv_1", "speaker": "spk_C"}])
+
+    stats = W2.rewrite_token_shards_for_exposure(
+        tokens_dir=tokens_dir,
+        v3_predictions_jsonl=v3_jsonl,
+        tone_style="unicode",
+        step21_meta_jsonls=[meta1, meta2],
+    )
+
+    # 1. Original txts/, audios/, and data.lst MUST be 100% untouched byte-for-byte
+    for path_str, expected_data in orig_bytes.items():
+        assert Path(path_str).read_bytes() == expected_data
+
+    # 2. Verify new shard JSONLs preserve exact row order, all non-text fields, zero downstep, valid tones
+    tr0_ora = W2.load_jsonl(tokens_dir / "train" / "txts_oracle_2cl" / "shard-000000.jsonl")
+    tr0_v3 = W2.load_jsonl(tokens_dir / "train" / "txts_v3_2cl" / "shard-000000.jsonl")
+    assert [r["id"] for r in tr0_ora] == ["tr_1", "tr_2"]
+    assert [r["id"] for r in tr0_v3] == ["tr_1", "tr_2"]
+    assert tr0_ora[0]["extra_meta"] == {"a": 1}
+    assert tr0_v3[0]["extra_meta"] == {"a": 1}
+    assert tr0_ora[0]["duration"] == 1.8
+    assert W2.DOWNSTEP_SIGN not in tr0_ora[0]["text"]
+    assert ":!H" not in tr0_ora[0]["text"]
+    assert W2.extract_surface_tones(tr0_ora[0]["text"])["tbu_tones"] == ["H", "H"]
+    assert W2.extract_surface_tones(tr0_v3[0]["text"])["tbu_tones"] == ["H", "L"]
+    # tr_2 was ascii in input -> converted to unicode in both oracle_2cl & v3_2cl
+    assert W2.extract_surface_tones(tr0_ora[1]["text"])["detected_style"] == "unicode"
+    assert W2.extract_surface_tones(tr0_v3[1]["text"])["detected_style"] == "unicode"
+
+    # 3. Verify data_*.lst point to existing audios/shard-*.tar without duplicating .tar files
+    assert sorted(p.name for p in (tokens_dir / "train" / "audios").glob("*.tar")) == [
+        "shard-000000.tar",
+        "shard-000001.tar",
+    ]
+    lst_v3 = (tokens_dir / "train" / "data_v3_2cl.lst").read_text(encoding="utf-8").strip().splitlines()
+    assert len(lst_v3) == 2
+    p0_tar, p0_jsonl, p0_cnt, p0_secs = lst_v3[0].split()
+    assert Path(p0_tar) == (tokens_dir / "train" / "audios" / "shard-000000.tar").resolve()
+    assert Path(p0_jsonl) == (tokens_dir / "train" / "txts_v3_2cl" / "shard-000000.jsonl").resolve()
+    assert int(p0_cnt) == 2
+    assert float(p0_secs) == pytest.approx(7.0)
+
+    # 4. Verify OmniVoice data_config_mix50.json & data_config_v3_only.json schemas
+    mix50 = json.loads((tokens_dir / "data_config_mix50.json").read_text(encoding="utf-8"))
+    v3_only = json.loads((tokens_dir / "data_config_v3_only.json").read_text(encoding="utf-8"))
+    assert mix50 == {
+        "train": [
+            {
+                "manifest_path": [
+                    (tokens_dir / "train" / "data_v3_2cl.lst").resolve().as_posix(),
+                    (tokens_dir / "train" / "data_oracle_2cl.lst").resolve().as_posix(),
+                ],
+                "repeat": 1,
+            }
+        ],
+        "dev": [
+            {
+                "manifest_path": [(tokens_dir / "dev" / "data_v3_2cl.lst").resolve().as_posix()],
+                "repeat": 1,
+            }
+        ],
+    }
+    assert v3_only == {
+        "train": [
+            {
+                "manifest_path": [(tokens_dir / "train" / "data_v3_2cl.lst").resolve().as_posix()],
+                "repeat": 1,
+            }
+        ],
+        "dev": [
+            {
+                "manifest_path": [(tokens_dir / "dev" / "data_v3_2cl.lst").resolve().as_posix()],
+                "repeat": 1,
+            }
+        ],
+    }
+
+    # 5. Verify exact DER & downstep stats overall, per split, and per speaker
+    # TBUs: tr_1 (2, 1 err H->L, 1 ds), tr_2 (3, 1 err L->H, 0 ds), tr_3 (4, 0 err, 1 ds), dv_1 (2, 0 err, 0 ds)
+    # Total: 11 TBUs, 2 errors -> DER = 2/11; 2 exact matches / 4 rows = 0.5; 2 ds stripped
+    assert stats["matching"]["n_matched_by_id"] == 3
+    assert stats["matching"]["n_matched_by_text"] == 1
+    assert stats["overall"]["n_rows"] == 4
+    assert stats["overall"]["n_tbus"] == 11
+    assert stats["overall"]["n_tbu_errors"] == 2
+    assert stats["overall"]["der_2class"] == pytest.approx(2.0 / 11.0, abs=1e-5)
+    assert stats["overall"]["exact_utt_match_rate"] == pytest.approx(0.5)
+    assert stats["overall"]["oracle_downstep_tbus_stripped"] == 2
+    assert stats["overall"]["h_to_l_flips"] == 1
+    assert stats["overall"]["l_to_h_flips"] == 1
+    assert stats["by_split"]["train"]["n_tbu_errors"] == 2
+    assert stats["by_split"]["dev"]["der_2class"] == 0.0
+    assert stats["by_speaker"]["spk_A"]["n_tbus"] == 5
+    assert stats["by_speaker"]["spk_A"]["n_tbu_errors"] == 2
+    assert stats["by_speaker"]["spk_B"]["oracle_downstep_tbus_stripped"] == 1
+    assert stats["by_speaker"]["spk_C"]["der_2class"] == 0.0
+    assert (tokens_dir / "exposure_tagging_stats.json").is_file()
+
+    # 6. CLI roundtrip with --tone-style ascii, repeatable --step21-meta-jsonl, and custom --out-stats-json
+    custom_stats = tmp_path / "custom_stats.json"
+    rc = W2.main(
+        [
+            "rewrite-token-shards",
+            "--tokens-dir",
+            str(tokens_dir),
+            "--v3-predictions-jsonl",
+            str(v3_jsonl),
+            "--tone-style",
+            "ascii",
+            "--step21-meta-jsonl",
+            str(meta1),
+            "--step21-meta-jsonl",
+            str(meta2),
+            "--out-stats-json",
+            str(custom_stats),
+        ]
+    )
+    assert rc == 0
+    cli_res = json.loads(capsys.readouterr().out)
+    assert cli_res["tone_style"] == "ascii"
+    assert custom_stats.is_file()
+    tr0_v3_ascii = W2.load_jsonl(tokens_dir / "train" / "txts_v3_2cl" / "shard-000000.jsonl")
+    assert W2.extract_surface_tones(tr0_v3_ascii[0]["text"])["detected_style"] == "ascii"
+
+
+def test_rewrite_token_shards_for_exposure_error_cases(tmp_path: Path):
+    def _build_base(sub: str) -> Path:
+        td = tmp_path / sub
+        _make_dummy_token_shards(
+            td,
+            train_shards={"shard-000000.jsonl": [{"id": "tr_1", "text": "pápá"}]},
+            dev_shards={"shard-000000.jsonl": [{"id": "dv_1", "text": "kɔ̀kɔ̀ɔ́"}]},
+        )
+        return td
+
+    # 1. Missing v3 prediction -> fail fast
+    td1 = _build_base("err_missing_pred")
+    p1 = tmp_path / "pred_missing.jsonl"
+    W2.write_jsonl_atomic(p1, [{"id": "tr_1", "toned_text": "pápá"}])  # dv_1 missing!
+    with pytest.raises(W2.ToneConsistencyError, match="missing v3 prediction"):
+        W2.rewrite_token_shards_for_exposure(tokens_dir=td1, v3_predictions_jsonl=p1)
+
+    # 2. Base text mismatch -> ToneConsistencyError
+    td2 = _build_base("err_base_mismatch")
+    p2 = tmp_path / "pred_mismatch.jsonl"
+    W2.write_jsonl_atomic(
+        p2,
+        [{"id": "tr_1", "toned_text": "pápáá"}, {"id": "dv_1", "toned_text": "kɔ̀kɔ̀ɔ́"}],
+    )
+    with pytest.raises(W2.ToneConsistencyError, match="base text mismatch"):
+        W2.rewrite_token_shards_for_exposure(tokens_dir=td2, v3_predictions_jsonl=p2)
+
+    # 3. Untoned v3 prediction -> ToneConsistencyError
+    td3 = _build_base("err_untoned")
+    p3 = tmp_path / "pred_untoned.jsonl"
+    W2.write_jsonl_atomic(
+        p3,
+        [{"id": "tr_1", "toned_text": "papa"}, {"id": "dv_1", "toned_text": "kɔ̀kɔ̀ɔ́"}],
+    )
+    with pytest.raises(W2.ToneConsistencyError, match="untoned"):
+        W2.rewrite_token_shards_for_exposure(tokens_dir=td3, v3_predictions_jsonl=p3)
+
+    # 4. Downstep marker in v3 prediction (unicode ꜜ and ascii :!H) -> ToneConsistencyError
+    td4 = _build_base("err_downstep_uni")
+    p4 = tmp_path / "pred_ds_uni.jsonl"
+    W2.write_jsonl_atomic(
+        p4,
+        [{"id": "tr_1", "toned_text": f"pá{W2.DOWNSTEP_SIGN}pá"}, {"id": "dv_1", "toned_text": "kɔ̀kɔ̀ɔ́"}],
+    )
+    with pytest.raises(W2.ToneConsistencyError, match="downstep marker"):
+        W2.rewrite_token_shards_for_exposure(tokens_dir=td4, v3_predictions_jsonl=p4)
+
+    td5 = _build_base("err_downstep_asc")
+    p5 = tmp_path / "pred_ds_asc.jsonl"
+    W2.write_jsonl_atomic(
+        p5,
+        [{"id": "tr_1", "toned_text": "pa:Hpa:!H"}, {"id": "dv_1", "toned_text": "kɔ:Lkɔ:Lɔ:H"}],
+    )
+    with pytest.raises(W2.ToneConsistencyError, match="downstep marker"):
+        W2.rewrite_token_shards_for_exposure(tokens_dir=td5, v3_predictions_jsonl=p5)
+
+    # 5. Missing audio tar referenced in data.lst -> FileNotFoundError
+    td6 = _build_base("err_missing_tar")
+    (td6 / "train" / "audios" / "shard-000000.tar").unlink()
+    p6 = tmp_path / "pred_ok.jsonl"
+    W2.write_jsonl_atomic(p6, [{"id": "tr_1", "toned_text": "pápá"}, {"id": "dv_1", "toned_text": "kɔ̀kɔ̀ɔ́"}])
+    with pytest.raises(FileNotFoundError, match="Missing train audio shard tar"):
+        W2.rewrite_token_shards_for_exposure(tokens_dir=td6, v3_predictions_jsonl=p6)
+
+    # 6. Missing text jsonl referenced in data.lst -> FileNotFoundError
+    td7 = _build_base("err_missing_jsonl")
+    (td7 / "dev" / "txts" / "shard-000000.jsonl").unlink()
+    with pytest.raises(FileNotFoundError, match="Missing dev text shard jsonl"):
+        W2.rewrite_token_shards_for_exposure(tokens_dir=td7, v3_predictions_jsonl=p6)
+
+
+def _write_exposure_eval30_fixture(
+    root: Path,
+    *,
+    bacc: float,
+    unit_r: float,
+    cer_pct: float,
+    hnr_db: float,
+    glitch: float,
+    t4_pass: int,
+    per_clip_ev2: list[dict[str, Any]],
+    per_clip_asr: list[dict[str, Any]],
+    wav_ks: list[int] | None = None,
+) -> None:
+    (root / "eval_v2").mkdir(parents=True, exist_ok=True)
+    (root / "legacy_gate").mkdir(parents=True, exist_ok=True)
+    W2.write_json_atomic(
+        root / "eval_v2" / "eval_v2_summary.json",
+        {
+            "schema_version": "stage3_eval_v2.1",
+            "overall": {
+                "n_ok": len(per_clip_ev2),
+                "expected_n": 30,
+                "tone_bacc_2class_mean": bacc,
+                "unit_r_mean": unit_r,
+                "frame_r_mean": 0.54,
+                "hnr_db_mean": hnr_db,
+                "pitch_glitch_rate_mean": glitch,
+            },
+            "tier4_guardrail": {
+                "on_means": {"tier4_pass_count": t4_pass, "tier4_total_checks": 6},
+                "clip_all_pass_rate": 0.60,
+            },
+        },
+    )
+    ev2_fields = ["k", "id", "tone_bacc_2class", "unit_r", "frame_r", "hnr_db", "pitch_glitch_rate", "tier4_pass_count", "error"]
+    with open(root / "eval_v2" / "eval_v2_per_clip.csv", "w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=ev2_fields)
+        w.writeheader()
+        for r in per_clip_ev2:
+            w.writerow(r)
+
+    W2.write_json_atomic(
+        root / "legacy_gate" / "asr_griot_summary.json",
+        {"cer_pct": cer_pct, "n_scored": len(per_clip_asr)},
+    )
+    asr_fields = ["k", "id", "ref", "ref_n", "hyp", "hyp_n", "cer_pct", "wer_pct", "audio_secs", "error"]
+    with open(root / "legacy_gate" / "asr_griot_per_clip.csv", "w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=asr_fields)
+        w.writeheader()
+        for r in per_clip_asr:
+            w.writerow(r)
+
+    if wav_ks:
+        (root / "wavs").mkdir(parents=True, exist_ok=True)
+        sig = _synth_harmonic_contour([(0.2, 175.0)], sr=24000)
+        for k in wav_ks:
+            sf.write(str(root / "wavs" / f"{k:03d}.wav"), sig, 24000, subtype="PCM_16")
+
+
+def test_summarize_exposure_v2_baselines_gates_k106_winner_ear_bundle_and_cli(tmp_path: Path, capsys):
+    # 1. Verify locked baselines & gate defaults
+    assert W2.EXPOSURE_V2_LOCKED_BASELINES["wave1_sft_untoned"]["tone_bacc_2class"] == pytest.approx(0.6818)
+    assert W2.EXPOSURE_V2_LOCKED_BASELINES["wave1_sft_untoned"]["unit_r"] == pytest.approx(0.4004)
+    assert W2.EXPOSURE_V2_LOCKED_BASELINES["wave1_sft_untoned"]["cer_pct"] == pytest.approx(9.27)
+    assert W2.EXPOSURE_V2_LOCKED_BASELINES["probe_oracle_a4"]["tone_bacc_2class"] == pytest.approx(0.7245)
+    assert W2.EXPOSURE_V2_LOCKED_BASELINES["probe_oracle_a4"]["unit_r"] == pytest.approx(0.5120)
+    assert W2.EXPOSURE_V2_LOCKED_BASELINES["probe_oracle_a4"]["cer_pct"] == pytest.approx(11.41)
+    assert W2.EXPOSURE_V2_LOCKED_BASELINES["probe_oracle_a4"]["opening_drops"] == 1
+    assert W2.EXPOSURE_V2_LOCKED_BASELINES["probe_oracle_a4"]["tier4_on_means_pass"] == 6
+    pre = W2.EXPOSURE_V2_LOCKED_BASELINES["pre_retrain_v3_2cl"]
+    assert pre["tone_bacc_2class"] == pytest.approx(0.6807)
+    assert pre["tone_bacc_2class_excl_k106"] == pytest.approx(0.6958)
+    assert pre["unit_r"] == pytest.approx(0.3955)
+    assert pre["unit_r_excl_k106"] == pytest.approx(0.4162)
+    assert pre["cer_pct"] == pytest.approx(11.14)
+    assert W2.EXPOSURE_V2_GATE_DEFAULTS["min_tone_bacc_2class"] == pytest.approx(0.700)
+    assert W2.EXPOSURE_V2_GATE_DEFAULTS["stretch_tone_bacc_2class"] == pytest.approx(0.720)
+    assert W2.EXPOSURE_V2_GATE_DEFAULTS["min_unit_r"] == pytest.approx(0.450)
+    assert W2.EXPOSURE_V2_GATE_DEFAULTS["max_cer_pct"] == pytest.approx(12.5)
+    assert W2.EXPOSURE_V2_GATE_DEFAULTS["max_opening_drops"] == 2
+
+    # 2. Build Arm A (passes primary + stretch + CF-40) and Arm B (passes Eval-30 primary, fails CF-40 p >= 0.05)
+    arm_a_dir = tmp_path / "arm_a_mix50_from_45k"
+    long_ref = "saa aduane yi yɛ papa paa na me kɔɔ afuom"
+    _write_exposure_eval30_fixture(
+        arm_a_dir / "eval30_v3_2cl",
+        bacc=0.7250,
+        unit_r=0.4900,
+        cer_pct=10.80,
+        hnr_db=15.4,
+        glitch=0.0021,
+        t4_pass=5,
+        per_clip_ev2=[
+            {"k": 100, "id": "s100", "tone_bacc_2class": 0.76, "unit_r": 0.54, "frame_r": 0.60, "hnr_db": 16.0, "pitch_glitch_rate": 0.002, "tier4_pass_count": 6, "error": ""},
+            {"k": 106, "id": "s106", "tone_bacc_2class": 0.64, "unit_r": 0.36, "frame_r": 0.42, "hnr_db": 14.2, "pitch_glitch_rate": 0.003, "tier4_pass_count": 5, "error": ""},
+            {"k": 182, "id": "s182", "tone_bacc_2class": 0.78, "unit_r": 0.56, "frame_r": 0.62, "hnr_db": 16.0, "pitch_glitch_rate": 0.001, "tier4_pass_count": 6, "error": ""},
+        ],
+        per_clip_asr=[
+            {"k": 100, "id": "s100", "ref": long_ref, "ref_n": long_ref, "hyp": long_ref, "hyp_n": long_ref, "cer_pct": 4.0, "wer_pct": 8.0, "audio_secs": 3.1, "error": ""},
+            # k=106 with empty hyp -> counts as opening_dropped=True!
+            {"k": 106, "id": "s106", "ref": long_ref, "ref_n": long_ref, "hyp": "", "hyp_n": "", "cer_pct": 80.0, "wer_pct": 100.0, "audio_secs": 0.9, "error": ""},
+            {"k": 182, "id": "s182", "ref": long_ref, "ref_n": long_ref, "hyp": long_ref, "hyp_n": long_ref, "cer_pct": 6.0, "wer_pct": 10.0, "audio_secs": 2.9, "error": ""},
+        ],
+        wav_ks=[182, 124, 11, 106, 100, 172],
+    )
+    _write_exposure_eval30_fixture(
+        arm_a_dir / "eval30_oracle_2cl",
+        bacc=0.7380,
+        unit_r=0.5210,
+        cer_pct=10.50,
+        hnr_db=15.8,
+        glitch=0.0019,
+        t4_pass=6,
+        per_clip_ev2=[
+            {"k": 100, "id": "s100", "tone_bacc_2class": 0.74, "unit_r": 0.52, "frame_r": 0.58, "hnr_db": 15.8, "pitch_glitch_rate": 0.0019, "tier4_pass_count": 6, "error": ""},
+        ],
+        per_clip_asr=[
+            {"k": 100, "id": "s100", "ref": long_ref, "ref_n": long_ref, "hyp": long_ref, "hyp_n": long_ref, "cer_pct": 5.0, "wer_pct": 9.0, "audio_secs": 3.0, "error": ""},
+        ],
+        wav_ks=[106, 182],
+    )
+    (arm_a_dir / "cf40" / "counterfactual_wavs").mkdir(parents=True)
+    W2.write_json_atomic(
+        arm_a_dir / "cf40" / "kill_gate_23_report.json",
+        {
+            "counterfactual": {
+                "n_pairs_valid": 39,
+                "n_pairs_total": 40,
+                "mean_signed_delta_f0_st": 2.35,
+                "median_signed_delta_f0_st": 2.20,
+                "flip_accuracy": 0.875,
+                "p_value": 0.0005,
+                "mean_abs_carrier_delta_st": 0.31,
+                "counterfactual_pass": True,
+            }
+        },
+    )
+    cf_sig = _synth_harmonic_contour([(0.2, 170.0)], sr=24000)
+    sf.write(str(arm_a_dir / "cf40" / "counterfactual_wavs" / "mp_01_orig.wav"), cf_sig, 24000, subtype="PCM_16")
+    sf.write(str(arm_a_dir / "cf40" / "counterfactual_wavs" / "mp_01_cf.wav"), cf_sig, 24000, subtype="PCM_16")
+
+    arm_b_dir = tmp_path / "arm_b_v3_adapt_from_ckpt1000"
+    _write_exposure_eval30_fixture(
+        arm_b_dir / "eval30_v3_2cl",
+        bacc=0.7080,
+        unit_r=0.4620,
+        cer_pct=11.50,
+        hnr_db=14.8,
+        glitch=0.0032,
+        t4_pass=5,
+        per_clip_ev2=[
+            {"k": 100, "id": "s100", "tone_bacc_2class": 0.71, "unit_r": 0.46, "frame_r": 0.50, "hnr_db": 14.8, "pitch_glitch_rate": 0.0032, "tier4_pass_count": 5, "error": ""},
+        ],
+        per_clip_asr=[
+            {"k": 100, "id": "s100", "ref": long_ref, "ref_n": long_ref, "hyp": long_ref, "hyp_n": long_ref, "cer_pct": 11.5, "wer_pct": 22.0, "audio_secs": 3.0, "error": ""},
+        ],
+    )
+    (arm_b_dir / "cf40").mkdir(parents=True)
+    # p_value == 0.05 must FAIL strict `p < 0.05`
+    W2.write_json_atomic(
+        arm_b_dir / "cf40" / "kill_gate_23_report.json",
+        {
+            "counterfactual": {
+                "n_pairs_valid": 38,
+                "n_pairs_total": 40,
+                "mean_signed_delta_f0_st": 1.80,
+                "flip_accuracy": 0.78,
+                "p_value": 0.05,
+                "counterfactual_pass": False,
+            }
+        },
+    )
+
+    tagging_stats_path = tmp_path / "exposure_tagging_stats.json"
+    W2.write_json_atomic(
+        tagging_stats_path,
+        {"overall": {"n_rows": 5000, "n_tbus": 60000, "der_2class": 0.0912, "oracle_downstep_tbus_stripped": 420}},
+    )
+    cu_ledger_path = tmp_path / "cu_ledger.json"
+    W2.write_json_atomic(
+        cu_ledger_path,
+        {"cu_cap": 15.0, "sessions": [{"id": "s1", "cu": 4.25}, {"id": "s2", "cu": 3.10}]},
+    )
+
+    arms_spec = [
+        {"name": "arm_b_v3_adapt_from_ckpt1000", "out_dir": str(arm_b_dir)},
+        {"name": "arm_a_mix50_from_45k", "out_dir": str(arm_a_dir)},
+        {"name": "arm_c_skipped", "out_dir": str(tmp_path / "arm_c_empty"), "status": "skipped"},
+    ]
+    arms_json = tmp_path / "arms.json"
+    W2.write_json_atomic(arms_json, {"arms": arms_spec})
+
+    out_dir = tmp_path / "exp_v2_out"
+    ear_dir = tmp_path / "ear_out"
+    rc = W2.main(
+        [
+            "summarize-exposure-v2",
+            "--arms-json",
+            str(arms_json),
+            "--out-dir",
+            str(out_dir),
+            "--tagging-stats-json",
+            str(tagging_stats_path),
+            "--cu-ledger-json",
+            str(cu_ledger_path),
+            "--ear-test-out-dir",
+            str(ear_dir),
+        ]
+    )
+    assert rc == 0
+    cli_out = json.loads(capsys.readouterr().out)
+    assert cli_out["winner_arm"] == "arm_a_mix50_from_45k"
+    assert cli_out["verdict"] == "PASS_STRETCH"
+
+    summary = json.loads((out_dir / "exposure_v2_summary.json").read_text(encoding="utf-8"))
+    md = (out_dir / "exposure_v2_summary.md").read_text(encoding="utf-8")
+    assert summary["winner_arm"] == "arm_a_mix50_from_45k"
+    assert summary["verdict"] == "PASS_STRETCH"
+    assert summary["ranked_completed_arms"] == ["arm_a_mix50_from_45k", "arm_b_v3_adapt_from_ckpt1000"]
+    assert summary["cu_ledger"]["total_cu"] == pytest.approx(7.35)
+    assert summary["tagging_stats"]["overall"]["der_2class"] == pytest.approx(0.0912)
+
+    by_name = {a["name"]: a for a in summary["arms"]}
+    a_arm = by_name["arm_a_mix50_from_45k"]
+    assert a_arm["completed"] is True
+    assert a_arm["gates"]["overall_gate_pass"] is True
+    assert a_arm["gates"]["pass_tone_bacc_2class_stretch"] is True
+    assert a_arm["eval30_v3_2cl"]["opening_drops"] == 1
+    assert a_arm["eval30_v3_2cl"]["opening_drop_ks"] == [106]
+    # excl_k106 averages k=100 (0.76, 0.54) and k=182 (0.78, 0.56) -> (0.77, 0.55)
+    assert a_arm["eval30_v3_2cl"]["excl_k106"]["tone_bacc_2class"] == pytest.approx(0.77)
+    assert a_arm["eval30_v3_2cl"]["excl_k106"]["unit_r"] == pytest.approx(0.55)
+    assert a_arm["eval30_v3_2cl"]["excl_k106"]["cer_pct_mean_clip"] == pytest.approx(5.0)
+    assert a_arm["eval30_v3_2cl"]["excl_k106"]["opening_drops"] == 0
+    # k106 individual metrics
+    assert a_arm["eval30_v3_2cl"]["k106"]["tone_bacc_2class"] == pytest.approx(0.64)
+    assert a_arm["eval30_v3_2cl"]["k106"]["unit_r"] == pytest.approx(0.36)
+    assert a_arm["eval30_v3_2cl"]["k106"]["cer_pct"] == pytest.approx(80.0)
+    assert a_arm["eval30_v3_2cl"]["k106"]["opening_dropped"] is True
+    # Optional oracle & CF-40 extracted
+    assert a_arm["eval30_oracle"]["present"] is True
+    assert a_arm["eval30_oracle"]["tone_bacc_2class"] == pytest.approx(0.7380)
+    assert a_arm["cf40"]["present"] is True
+    assert a_arm["cf40"]["mean_signed_delta_f0_st"] == pytest.approx(2.35)
+
+    b_arm = by_name["arm_b_v3_adapt_from_ckpt1000"]
+    assert b_arm["gates"]["eval30_gate_pass"] is True
+    assert b_arm["gates"]["pass_tone_bacc_2class_stretch"] is False
+    assert b_arm["gates"]["pass_cf_p_value"] is False  # p == 0.05 fails strict p < 0.05
+    assert b_arm["gates"]["overall_gate_pass"] is False
+
+    assert by_name["arm_c_skipped"]["completed"] is False
+
+    # Ear-check WAVs copied (6 v3 + 2 oracle + 2 CF = 10 files)
+    assert summary["ear_test_bundle"]["n_files"] == 10
+    for k in (182, 124, 11, 106, 100, 172):
+        assert (ear_dir / f"arm_a_mix50_from_45k_v3_2cl_k{k:03d}.wav").is_file()
+    assert (ear_dir / "arm_a_mix50_from_45k_oracle_2cl_k106.wav").is_file()
+    assert (ear_dir / "arm_a_mix50_from_45k_cf_mp_01_orig.wav").is_file()
+    assert (ear_dir / "arm_a_mix50_from_45k_cf_mp_01_cf.wav").is_file()
+    assert (ear_dir / "ear_test_manifest.json").is_file()
+
+    # Markdown report checks
+    assert "PASS_STRETCH" in md
+    assert "arm_a_mix50_from_45k" in md
+    assert "pre_retrain_v3_2cl" in md
+    assert "7.350" in md
+    assert "9.12%" in md
+
+
+def test_summarize_exposure_v2_verdicts_zero_preservation_and_no_completed_arms(tmp_path: Path):
+    long_ref = "saa aduane yi yɛ papa paa na me kɔɔ afuom"
+
+    # 1. No completed arms -> NO_COMPLETED_ARMS, winner_arm=None
+    s_none = W2.summarize_exposure_v2(
+        [{"name": "pending_arm", "out_dir": str(tmp_path / "empty")}],
+        out_dir=tmp_path / "out_none",
+    )
+    assert s_none["winner_arm"] is None
+    assert s_none["verdict"] == "NO_COMPLETED_ARMS"
+
+    # 2. PASS (non-stretch) + zero-value preservation (cer=0.0, opening_drops=0, glitch=0.0) without CF-40
+    arm_pass = tmp_path / "arm_pass_zero"
+    _write_exposure_eval30_fixture(
+        arm_pass / "eval30_v3_2cl",
+        bacc=0.7050,
+        unit_r=0.4550,
+        cer_pct=0.0,
+        hnr_db=14.0,
+        glitch=0.0,
+        t4_pass=4,
+        per_clip_ev2=[
+            {"k": 100, "id": "s100", "tone_bacc_2class": 0.705, "unit_r": 0.455, "frame_r": 0.50, "hnr_db": 14.0, "pitch_glitch_rate": 0.0, "tier4_pass_count": 4, "error": ""},
+        ],
+        per_clip_asr=[
+            {"k": 100, "id": "s100", "ref": long_ref, "ref_n": long_ref, "hyp": long_ref, "hyp_n": long_ref, "cer_pct": 0.0, "wer_pct": 0.0, "audio_secs": 3.0, "error": ""},
+        ],
+    )
+    s_pass = W2.summarize_exposure_v2(
+        [{"name": "arm_pass_zero", "out_dir": str(arm_pass)}],
+        out_dir=tmp_path / "out_pass",
+    )
+    assert s_pass["verdict"] == "PASS"
+    assert s_pass["winner_arm"] == "arm_pass_zero"
+    ev = s_pass["arms"][0]["eval30_v3_2cl"]
+    assert ev["cer_pct"] == 0.0
+    assert ev["opening_drops"] == 0
+    assert ev["tier4"]["pitch_glitch_rate"] == 0.0
+    assert s_pass["arms"][0]["gates"]["pass_cf40"] is None
+    assert s_pass["arms"][0]["gates"]["overall_gate_pass"] is True
+
+    # 3. PARTIAL_IMPROVEMENT (beats pre_retrain_v3_2cl on bacc & unit_r, CER <= 12.5, below 0.700 gate)
+    arm_partial = tmp_path / "arm_partial"
+    _write_exposure_eval30_fixture(
+        arm_partial / "eval30_v3_2cl",
+        bacc=0.6920,
+        unit_r=0.4300,
+        cer_pct=11.0,
+        hnr_db=15.0,
+        glitch=0.002,
+        t4_pass=5,
+        per_clip_ev2=[
+            {"k": 100, "id": "s100", "tone_bacc_2class": 0.692, "unit_r": 0.43, "frame_r": 0.50, "hnr_db": 15.0, "pitch_glitch_rate": 0.002, "tier4_pass_count": 5, "error": ""},
+        ],
+        per_clip_asr=[
+            {"k": 100, "id": "s100", "ref": long_ref, "ref_n": long_ref, "hyp": long_ref, "hyp_n": long_ref, "cer_pct": 11.0, "wer_pct": 20.0, "audio_secs": 3.0, "error": ""},
+        ],
+    )
+    s_part = W2.summarize_exposure_v2(
+        [{"name": "arm_partial", "out_dir": str(arm_partial)}],
+        out_dir=tmp_path / "out_part",
+    )
+    assert s_part["verdict"] == "PARTIAL_IMPROVEMENT"
+
+    # 4. Deterministic tie-breaking by name when two arms have identical metrics
+    s_tie = W2.summarize_exposure_v2(
+        [
+            {"name": "arm_z", "eval30_v3_2cl_dir": str(arm_pass / "eval30_v3_2cl")},
+            {"name": "arm_a", "eval30_v3_2cl_dir": str(arm_pass / "eval30_v3_2cl")},
+        ],
+        out_dir=tmp_path / "out_tie",
+    )
+    assert s_tie["winner_arm"] == "arm_a"
+    assert s_tie["ranked_completed_arms"] == ["arm_a", "arm_z"]
