@@ -1488,7 +1488,7 @@ def test_summarize_oracle_probe_verdicts_zero_preservation_griot_cer_and_ear_cop
     assert s3["oracle_legacy_gate"]["cer_pct"] == 0.0
 
 
-def test_cli_parser_all_11_subcommands_and_mode_guards():
+def test_cli_parser_all_14_subcommands_and_mode_guards():
     ap = W2.build_parser()
     subparsers_action = next(
         a for a in ap._actions if getattr(a, "choices", None) and isinstance(a.choices, dict)
@@ -1505,9 +1505,12 @@ def test_cli_parser_all_11_subcommands_and_mode_guards():
         "extract-oracle-tones",
         "synth-eval30",
         "summarize-probe",
+        "split-ref-sentence",
+        "extract-backup-ckpt",
+        "summarize-cer-diag",
     }
     assert set(subparsers_action.choices.keys()) == expected_cmds
-    assert len(subparsers_action.choices) == 11
+    assert len(subparsers_action.choices) == 14
 
     # Parse all 3 new subcommands with required + optional flags
     ns_eo = ap.parse_args(
@@ -1613,3 +1616,960 @@ def test_cli_parser_all_11_subcommands_and_mode_guards():
     )
     assert ns_kg.mode == "zero_shot"
 
+
+
+
+# ---------------------------------------------------------------------------
+# 15. Wave 2 Step 2.3 CER & Truncation Diagnostic Tests
+# ---------------------------------------------------------------------------
+def test_evaluate_kill_gate_23_eval_v2_mean_keys():
+    """evaluate_kill_gate_23 must accept *_mean suffixed keys from real stage3_eval_v2.py schema."""
+    cf_ok = {
+        "counterfactual_pass": True,
+        "mean_signed_delta_f0_st": 2.5,
+        "flip_accuracy": 0.85,
+        "p_value": 0.01,
+        "n_valid": 10,
+        "n_total": 10,
+    }
+    ev2_mean = {
+        "overall": {
+            "unit_r_mean": 0.52,
+            "tone_bacc_2class_mean": 0.78,
+            "hnr_db_mean": 16.5,
+            "pitch_glitch_rate_mean": 0.002,
+            "cer_pct": 7.5,
+        },
+        "tier4_guardrail": {
+            "on_means": {"tier4_pass_count": 5},
+            "clip_all_pass_rate": 0.50,
+        },
+    }
+    rep = W2.evaluate_kill_gate_23(cf_ok, eval_v2_summary=ev2_mean)
+    assert rep["verdict"] == "PASS"
+    assert rep["eval_v2"]["unit_r"] == 0.52
+    assert rep["eval_v2"]["tone_bacc_2class"] == 0.78
+    assert rep["eval_v2"]["tier4"]["hnr_db"] == 16.5
+    assert rep["eval_v2"]["tier4"]["pitch_glitch_rate"] == 0.002
+    assert rep["eval_v2"]["tier4"]["on_means_pass_count"] == 5
+    assert rep["eval_v2"]["tier4"]["clip_all_pass_rate"] == 0.50
+    assert rep["eval_v2"]["cer_pct"] == 7.5
+
+    # Legacy flat keys still work
+    ev2_flat = {
+        "overall": {
+            "unit_r": 0.48,
+            "tone_bacc_2class": 0.74,
+            "hnr_db": 14.0,
+            "pitch_glitch_rate": 0.003,
+            "cer_pct": 10.0,
+        },
+        "tier4_guardrail": {"on_means": {"tier4_pass_count": 4}},
+    }
+    rep2 = W2.evaluate_kill_gate_23(cf_ok, eval_v2_summary=ev2_flat)
+    assert rep2["verdict"] == "PASS"
+    assert rep2["eval_v2"]["unit_r"] == 0.48
+    assert rep2["eval_v2"]["tone_bacc_2class"] == 0.74
+
+    # tone_bacc fallback
+    ev2_bacc = {"overall": {"tone_bacc": 0.73, "unit_r": 0.50, "hnr_db": 15.0, "pitch_glitch_rate": 0.001}}
+    rep3 = W2.evaluate_kill_gate_23(cf_ok, eval_v2_summary=ev2_bacc)
+    assert rep3["eval_v2"]["tone_bacc_2class"] == 0.73
+
+
+def test_strip_downstep_markers():
+    assert W2.strip_downstep_markers("dá" + W2.DOWNSTEP_SIGN + "n") == "dán"
+    assert W2.strip_downstep_markers("pá:!H") == "pá:H"
+    assert W2.strip_downstep_markers("kɔ:!H mɛ́ꜜ") == "kɔ:H mɛ́"
+    # H/L marks preserved
+    assert ":H" in W2.strip_downstep_markers("a:H b:L")
+    assert ":L" in W2.strip_downstep_markers("a:H b:L")
+
+
+def test_normalize_toned_text():
+    # preserve by default
+    text = "Sàá àdùàné yí yɛ̀ pápá páá."
+    assert W2.normalize_toned_text(text) == text
+    # strip downstep
+    ds_text = "dá" + W2.DOWNSTEP_SIGN + "n"
+    assert W2.normalize_toned_text(ds_text, strip_downstep=True) == "dán"
+    # nfc normalization
+    nfd_text = unicodedata.normalize("NFD", "Sàá")
+    assert W2.normalize_toned_text(nfd_text, unicode_form="nfc") == unicodedata.normalize("NFC", nfd_text)
+    # nfd normalization
+    nfc_text = "Sàá"
+    assert W2.normalize_toned_text(nfc_text, unicode_form="nfd") == unicodedata.normalize("NFD", nfc_text)
+    # invalid form
+    with pytest.raises(ValueError):
+        W2.normalize_toned_text("test", unicode_form="invalid")
+
+
+def test_compute_opening_drop_metrics():
+    # Normal case: all opening words present
+    ref = "Sàá àdùàné yí yɛ̀ pápá páá na mè kɔ́ɔ̀."
+    hyp = "Sàá àdùàné yí yɛ̀ pápá páá na mè kɔ́ɔ̀."
+    m = W2.compute_opening_drop_metrics(ref, hyp)
+    assert m["opening_word_recall"] == 1.0
+    assert m["opening_dropped"] is False
+    assert m["len_ratio"] == 1.0
+
+    # Opening dropped: hyp missing first words
+    ref2 = "Sàá àdùàné yí yɛ̀ pápá páá na mè kɔ́ɔ̀ hɛ."
+    hyp2 = "na mè kɔ́ɔ̀ hɛ."
+    m2 = W2.compute_opening_drop_metrics(ref2, hyp2)
+    assert m2["opening_word_recall"] <= 0.2
+    assert m2["opening_dropped"] is True
+    assert m2["len_ratio"] < 1.0
+
+    # Short ref text: not flagged as dropped even with low recall
+    ref3 = "Sàá pápá."
+    hyp3 = "pápá."
+    m3 = W2.compute_opening_drop_metrics(ref3, hyp3)
+    assert m3["opening_dropped"] is False  # len(ref_words) < 6
+
+    # Empty hyp
+    m4 = W2.compute_opening_drop_metrics("Sàá àdùàné yí yɛ̀ pápá páá.", "")
+    assert m4["opening_dropped"] is True
+    assert m4["len_ratio"] == 0.0
+
+
+def test_split_ref_first_sentence(tmp_path: Path):
+    sr = 16000
+    # 2 seconds of audio: 1s loud + 1s quiet (trough at ~1s)
+    loud = _synth_harmonic_contour([(1.0, 200.0)], sr=sr, amp=0.3)
+    quiet = _synth_harmonic_contour([(1.0, 200.0)], sr=sr, amp=0.05)
+    y = np.concatenate([loud, quiet])
+    ref_wav = tmp_path / "ref.wav"
+    sf.write(str(ref_wav), y, sr, subtype="PCM_16")
+
+    ref_text = "Sàá àdùàné yí yɛ̀ pápá páá. Mè kɔ́ɔ̀ àfúóm̀ ànɔ̀pá yí."
+    out_wav = tmp_path / "out.wav"
+    out_txt = tmp_path / "out.txt"
+    res = W2.split_ref_first_sentence(ref_wav, ref_text, out_wav, out_txt, target_rms_dbfs=-20.0)
+    assert out_wav.is_file()
+    assert out_txt.is_file()
+    assert res["sent1"].endswith(".")
+    assert "Mè" not in res["sent1"]
+    assert res["expected_frac"] > 0.0
+    assert res["expected_frac"] < 1.0
+    assert res["cut_sample"] is not None
+    # Read output audio
+    out_data, out_sr = sf.read(str(out_wav), dtype="float32")
+    assert out_sr == sr
+    assert len(out_data) < len(y)  # should be shorter than full
+
+    # Single sentence: no split needed
+    ref_text_single = "Sàá àdùàné yí yɛ̀ pápá páá."
+    out_wav2 = tmp_path / "out2.wav"
+    out_txt2 = tmp_path / "out2.txt"
+    res2 = W2.split_ref_first_sentence(ref_wav, ref_text_single, out_wav2, out_txt2)
+    assert res2["expected_frac"] == 1.0
+    assert out_wav2.is_file()
+
+    # No sentence boundary
+    with pytest.raises(ValueError):
+        W2.split_ref_first_sentence(ref_wav, "no boundary here", tmp_path / "x.wav", tmp_path / "x.txt")
+
+
+def test_extract_checkpoint_weights_from_tar(tmp_path: Path):
+    import io
+    import tarfile
+
+    # Build a tar with two checkpoint dirs
+    tar_path = tmp_path / "backup.tar"
+    with tarfile.open(str(tar_path), "w") as tar:
+        # checkpoint-800 dir
+        d1 = tarfile.TarInfo(name="checkpoint-800")
+        d1.type = tarfile.DIRTYPE
+        tar.addfile(d1)
+        for name, data in [
+            ("checkpoint-800/model.safetensors", b"weights"),
+            ("checkpoint-800/config.json", b'{"test": true}'),
+            ("checkpoint-800/optimizer.pt", b"opt"),
+            ("checkpoint-800/scheduler.pt", b"sched"),
+            ("checkpoint-800/random_states_0.pkl", b"rs"),
+            ("checkpoint-800/file.tmp", b"tmp"),
+        ]:
+            info = tarfile.TarInfo(name=name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+        # checkpoint-1000 dir
+        d2 = tarfile.TarInfo(name="checkpoint-1000")
+        d2.type = tarfile.DIRTYPE
+        tar.addfile(d2)
+        for name, data in [
+            ("checkpoint-1000/model.safetensors", b"weights2"),
+            ("checkpoint-1000/config.json", b'{"test": true}'),
+        ]:
+            info = tarfile.TarInfo(name=name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+
+    out_dir = tmp_path / "extracted"
+    res = W2.extract_checkpoint_weights_from_tar(tar_path, out_dir, checkpoint_name="non_latest")
+    assert res["selected_checkpoint"] == "checkpoint-800"
+    assert "checkpoint-800" in res["all_checkpoints"]
+    assert "checkpoint-1000" in res["all_checkpoints"]
+    assert res["n_extracted_files"] >= 2  # model.safetensors + config.json
+    # optimizer/scheduler/random_states/.tmp should be skipped
+    extracted_files = res["extracted_files"]
+    assert not any("optimizer" in f for f in extracted_files)
+    assert not any("scheduler" in f for f in extracted_files)
+    assert not any("random_states" in f for f in extracted_files)
+    assert not any(".tmp" in f for f in extracted_files)
+    # Files actually exist
+    assert (out_dir / "checkpoint-800" / "model.safetensors").is_file()
+    assert (out_dir / "checkpoint-800" / "config.json").is_file()
+    assert not (out_dir / "checkpoint-800" / "optimizer.pt").exists()
+
+    # Explicit checkpoint name
+    res2 = W2.extract_checkpoint_weights_from_tar(tar_path, out_dir / "exp", checkpoint_name="checkpoint-1000")
+    assert res2["selected_checkpoint"] == "checkpoint-1000"
+    assert (out_dir / "exp" / "checkpoint-1000" / "model.safetensors").is_file()
+
+    # Non-existent checkpoint
+    with pytest.raises(ValueError):
+        W2.extract_checkpoint_weights_from_tar(tar_path, out_dir / "bad", checkpoint_name="checkpoint-999")
+
+    # Unsafe tar with absolute path
+    bad_tar = tmp_path / "bad.tar"
+    with tarfile.open(str(bad_tar), "w") as tar:
+        info = tarfile.TarInfo(name="/etc/passwd")
+        info.size = 4
+        tar.addfile(info, io.BytesIO(b"test"))
+    with pytest.raises(ValueError):
+        W2.extract_checkpoint_weights_from_tar(bad_tar, out_dir / "bad2")
+
+    # Unsafe tar with symlink
+    sym_tar = tmp_path / "sym.tar"
+    with tarfile.open(str(sym_tar), "w") as tar:
+        info = tarfile.TarInfo(name="link")
+        info.type = tarfile.SYMTYPE
+        info.linkname = "/etc/passwd"
+        tar.addfile(info)
+    with pytest.raises(ValueError):
+        W2.extract_checkpoint_weights_from_tar(sym_tar, out_dir / "bad3")
+
+
+def test_summarize_cer_diagnostic(tmp_path: Path):
+    # Build arm dirs with required files
+    arm1_dir = tmp_path / "arm1"
+    arm1_dir.mkdir()
+    # asr_griot_per_clip.csv
+    with open(arm1_dir / "asr_griot_per_clip.csv", "w", encoding="utf-8") as f:
+        f.write("clip_id,cer,ref_text,hyp_text\n")
+        f.write("c1,5.0,Sàá àdùàné yí yɛ̀ pápá páá na mè kɔ́ɔ̀.,Sàá àdùàné yí yɛ̀ pápá páá na mè kɔ́ɔ̀.\n")
+        f.write("c2,7.0,Àmá tɔ́ bɔ̀rɔ̀déɛ̀ wɔ̀ dwá só.,Àmá tɔ́ bɔ̀rɔ̀déɛ̀ wɔ̀ dwá só.\n")
+    # kill_gate_23_report.json
+    W2.write_json_atomic(arm1_dir / "kill_gate_23_report.json", {
+        "counterfactual": {
+            "n_valid": 8,
+            "n_total": 10,
+            "mean_signed_delta_f0_st": 2.0,
+            "flip_accuracy": 0.80,
+            "p_value": 0.02,
+            "mean_abs_carrier_delta_st": 0.5,
+        },
+    })
+    # synth_telemetry.json
+    W2.write_json_atomic(arm1_dir / "synth_telemetry.json", {
+        "telemetry": [
+            {"raw_duration_s": 2.5, "trimmed_duration_s": 2.0},
+            {"raw_duration_s": 0.8, "trimmed_duration_s": 0.7},
+        ],
+    })
+    # eval_v2_summary.json
+    W2.write_json_atomic(arm1_dir / "eval_v2_summary.json", {
+        "overall": {"tone_bacc_2class_mean": 0.76, "unit_r_mean": 0.50},
+    })
+
+    arm2_dir = tmp_path / "arm2"
+    arm2_dir.mkdir()
+    with open(arm2_dir / "asr_griot_per_clip.csv", "w", encoding="utf-8") as f:
+        f.write("clip_id,cer,ref_text,hyp_text\n")
+        f.write("c1,12.0,Sàá àdùàné yí yɛ̀ pápá páá na mè kɔ́ɔ̀.,na mè kɔ́ɔ̀.\n")
+    W2.write_json_atomic(arm2_dir / "kill_gate_23_report.json", {
+        "counterfactual": {
+            "n_valid": 5,
+            "n_total": 10,
+            "mean_signed_delta_f0_st": 1.0,
+            "flip_accuracy": 0.60,
+            "p_value": 0.10,
+            "mean_abs_carrier_delta_st": 1.0,
+        },
+    })
+    W2.write_json_atomic(arm2_dir / "synth_telemetry.json", {
+        "telemetry": [
+            {"raw_duration_s": 3.0, "trimmed_duration_s": 2.8},
+        ],
+    })
+
+    arms = [
+        {"name": "arm1", "out_dir": str(arm1_dir), "zero_shot": False},
+        {"name": "arm2", "out_dir": str(arm2_dir), "zero_shot": False},
+    ]
+    arms_json = tmp_path / "arms.json"
+    W2.write_json_atomic(arms_json, arms)
+
+    out_dir = tmp_path / "diag_out"
+    res = W2.summarize_cer_diagnostic(arms, out_dir=out_dir)
+    assert (out_dir / "cer_diag_summary.json").is_file()
+    assert (out_dir / "cer_diag_summary.md").is_file()
+    assert len(res["arms"]) == 2
+    # arm1 should rank better (lower CER, higher valid_rate, higher delta_f0)
+    assert res["ranked_arm_names"][0] == "arm1"
+    assert "arm1" in res["top_arms"]
+    # Check arm1 summary
+    a1 = [a for a in res["arms"] if a["name"] == "arm1"][0]
+    assert a1["mean_cer"] == 6.0  # mean of 5.0 and 7.0
+    assert a1["n_clips"] == 2
+    assert a1["cf_valid_rate"] == 0.8
+    assert a1["mean_signed_delta_f0_st"] == 2.0
+    assert a1["tone_bacc_2class"] == 0.76
+    assert a1["unit_r"] == 0.50
+    assert a1["n_short_under_1s"] == 1  # 0.7 < 1.0
+    # arm2 has opening drop
+    a2 = [a for a in res["arms"] if a["name"] == "arm2"][0]
+    assert a2["n_opening_dropped"] == 1
+
+
+def test_synth_eval30_new_diagnostic_flags(tmp_path: Path, monkeypatch):
+    """Test that run_eval30_synth passes diagnostic kwargs to _create_backbone_synthesizer."""
+    prompts = {"records": [{"k": 1, "id": "s1", "toned_text": "Sàá àdùàné yí yɛ̀ pápá páá."}]}
+    prompts_path = tmp_path / "prompts.json"
+    W2.write_json_atomic(prompts_path, prompts)
+
+    factory_kwargs: dict[str, Any] = {}
+
+    def _fake_factory(**kwargs):
+        factory_kwargs.update(kwargs)
+
+        def _synth(text: str, s: int):
+            return _synth_harmonic_contour([(0.25, 180.0)], sr=24000), 24000
+
+        def _cleanup():
+            pass
+
+        return _synth, _cleanup
+
+    monkeypatch.setattr(W2, "_create_backbone_synthesizer", _fake_factory)
+
+    out_dir = tmp_path / "eval30_diag"
+    W2.run_eval30_synth(
+        backbone="omnivoice",
+        mode="zero_shot",
+        ckpt_dir="/ckpt",
+        prompts_json=prompts_path,
+        out_dir=out_dir,
+        tone_style="unicode",
+        seed=42,
+        speed=1.2,
+        preprocess_prompt=False,
+        strip_downstep=True,
+        unicode_form="nfc",
+        skip_trim=True,
+        duration_mode="untoned_weight",
+        min_duration_s=1.5,
+    )
+    assert factory_kwargs["speed"] == 1.2
+    assert factory_kwargs["preprocess_prompt"] is False
+    assert factory_kwargs["strip_downstep"] is True
+    assert factory_kwargs["unicode_form"] == "nfc"
+    assert factory_kwargs["skip_trim"] is True
+    assert factory_kwargs["duration_mode"] == "untoned_weight"
+    assert factory_kwargs["min_duration_s"] == 1.5
+    assert factory_kwargs["telemetry_out"] is not None
+
+
+def test_synth_eval30_only_ks_filter(tmp_path: Path, monkeypatch):
+    """Test that only_ks filters prompts correctly."""
+    prompts = {"records": [
+        {"k": 1, "id": "s1", "toned_text": "Sàá àdùàné yí yɛ̀ pápá páá."},
+        {"k": 2, "id": "s2", "toned_text": "Àmá tɔ́ bɔ̀rɔ̀déɛ̀ wɔ̀ dwá só."},
+        {"k": 3, "id": "s3", "toned_text": "Mè pàpà kɔ́ɔ̀ àfúóm̀ ànɔ̀pá yí."},
+    ]}
+    prompts_path = tmp_path / "prompts.json"
+    W2.write_json_atomic(prompts_path, prompts)
+
+    def _fake_factory(**kwargs):
+        def _synth(text: str, s: int):
+            return _synth_harmonic_contour([(0.25, 180.0)], sr=24000), 24000
+
+        def _cleanup():
+            pass
+
+        return _synth, _cleanup
+
+    monkeypatch.setattr(W2, "_create_backbone_synthesizer", _fake_factory)
+
+    out_dir = tmp_path / "eval30_only"
+    res = W2.run_eval30_synth(
+        backbone="omnivoice",
+        mode="zero_shot",
+        ckpt_dir="/ckpt",
+        prompts_json=prompts_path,
+        out_dir=out_dir,
+        tone_style="unicode",
+        only_ks=[1, 3],
+    )
+    assert res["n_prompts"] == 2
+    ks = [r["k"] for r in res["rows"]]
+    assert ks == [1, 3]
+
+
+def test_cli_new_diagnostic_flags():
+    ap = W2.build_parser()
+    # synth-eval30 with diagnostic flags
+    ns = ap.parse_args([
+        "synth-eval30", "--backbone", "omnivoice", "--mode", "zero_shot",
+        "--ckpt-dir", "/ckpt", "--prompts-json", "/p.json", "--out-dir", "/out",
+        "--speed", "1.5", "--no-preprocess-prompt", "--strip-downstep",
+        "--unicode-form", "nfc", "--skip-trim", "--duration-mode", "untoned_weight",
+        "--min-duration-s", "2.0", "--only-ks", "1,3,5",
+    ])
+    assert ns.speed == 1.5
+    assert ns.no_preprocess_prompt is True
+    assert ns.strip_downstep is True
+    assert ns.unicode_form == "nfc"
+    assert ns.skip_trim is True
+    assert ns.duration_mode == "untoned_weight"
+    assert ns.min_duration_s == 2.0
+    assert ns.only_ks == "1,3,5"
+
+    # eval-kill-gate with diagnostic flags
+    ns_kg = ap.parse_args([
+        "eval-kill-gate", "--backbone", "omnivoice", "--mode", "zero_shot",
+        "--out-dir", "/out", "--speed", "0.9", "--strip-downstep",
+        "--unicode-form", "nfd", "--skip-trim", "--duration-mode", "floor",
+        "--min-duration-s", "1.0", "--only-ids", "mp_01,mp_05",
+    ])
+    assert ns_kg.speed == 0.9
+    assert ns_kg.strip_downstep is True
+    assert ns_kg.unicode_form == "nfd"
+    assert ns_kg.skip_trim is True
+    assert ns_kg.duration_mode == "floor"
+    assert ns_kg.min_duration_s == 1.0
+    assert ns_kg.only_ids == "mp_01,mp_05"
+
+    # split-ref-sentence
+    ns_srs = ap.parse_args([
+        "split-ref-sentence", "--ref-wav", "/ref.wav", "--ref-text", "Hello. World.",
+        "--out-wav", "/out.wav", "--out-txt", "/out.txt", "--target-rms-dbfs", "-18.0",
+    ])
+    assert ns_srs.ref_wav == "/ref.wav"
+    assert ns_srs.target_rms_dbfs == -18.0
+
+    # extract-backup-ckpt
+    ns_ebc = ap.parse_args([
+        "extract-backup-ckpt", "--tar-path", "/backup.tar", "--out-dir", "/out",
+        "--checkpoint-name", "checkpoint-500",
+    ])
+    assert ns_ebc.checkpoint_name == "checkpoint-500"
+
+    # summarize-cer-diag
+    ns_scd = ap.parse_args([
+        "summarize-cer-diag", "--arms-json", "/arms.json", "--out-dir", "/out",
+    ])
+    assert ns_scd.arms_json == "/arms.json"
+
+    # split-ref-sentence accepts --ref-txt without --ref-text
+    ns_srs_file = ap.parse_args([
+        "split-ref-sentence", "--ref-wav", "/ref.wav", "--ref-txt", "/ref.txt",
+        "--out-wav", "/out.wav", "--out-txt", "/out.txt",
+    ])
+    assert ns_srs_file.ref_txt == "/ref.txt"
+    assert ns_srs_file.ref_text is None
+
+
+# ---------------------------------------------------------------------------
+# 16. Regression Tests for CER Diagnostic & Backbone Synthesizer Bugfixes (1-7)
+# ---------------------------------------------------------------------------
+def _install_fake_torch_module(monkeypatch):
+    """Install a minimal fake torch module in sys.modules for CPU unit tests."""
+    import types
+    from contextlib import nullcontext
+
+    fake_torch = types.ModuleType("torch")
+    fake_torch.bfloat16 = "bf16"
+    fake_torch.float32 = "fp32"
+    fake_torch.manual_seed = lambda _s: None
+    fake_torch.inference_mode = lambda: nullcontext()
+    fake_cuda = types.SimpleNamespace(
+        is_available=lambda: False,
+        manual_seed_all=lambda _s: None,
+        empty_cache=lambda: None,
+    )
+    fake_torch.cuda = fake_cuda
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+    return fake_torch
+
+
+def test_bpe_count_and_duration_mode_vc_prompt_and_signature_guard(tmp_path: Path, monkeypatch):
+    """Covers Bug 1 (_bpe_count with explicit model_obj on OmniVoice & VoxCPM2) and
+    Bug 6 (vc_prompt ref_audio_tokens/audio_tokens duration, ref_duration_used_s, generate duration guard)."""
+    import types
+
+    _install_fake_torch_module(monkeypatch)
+
+    # Create a 4.0s raw ref wav so we can distinguish vc_prompt post-preprocess duration (2.0s) from raw (4.0s)
+    sr = 24000
+    ref_wav = tmp_path / "ref.wav"
+    sf.write(str(ref_wav), _synth_harmonic_contour([(4.0, 180.0)], sr=sr), sr, subtype="PCM_16")
+    ref_text = "Sàá àdùàné yí yɛ̀ pápá páá."
+    prompt_text = "Àmá tɔ\u0301 bɔ̀rɔ̀déɛ̀ wɔ\u0300 dwá só."
+
+    captured_gen_kwargs: list[dict[str, Any]] = []
+
+    class _MockOmniVoiceWithDuration:
+        sampling_rate = sr
+
+        def __init__(self, tok_attr: str = "text_tokenizer", vc_prompt_obj: Any = None):
+            tok = _ByteLevelMockTokenizer()
+            if tok_attr == "text_tokenizer":
+                self.text_tokenizer = tok
+            elif tok_attr == "tokenizer":
+                self.tokenizer = tok
+            elif tok_attr == "llm.tokenizer":
+                self.llm = types.SimpleNamespace(tokenizer=tok)
+            self._vc_prompt_obj = vc_prompt_obj
+
+        @classmethod
+        def from_pretrained(cls, *args, **kwargs):
+            return cls._instance
+
+        def create_voice_clone_prompt(self, ref_audio, ref_text, preprocess_prompt=True):
+            return self._vc_prompt_obj
+
+        def generate(
+            self,
+            text,
+            language=None,
+            voice_clone_prompt=None,
+            num_step=32,
+            guidance_scale=2.0,
+            t_shift=0.1,
+            speed=1.0,
+            denoise=False,
+            postprocess_output=False,
+            pad_duration=0.0,
+            fade_duration=0.0,
+            duration=None,
+        ):
+            captured_gen_kwargs.append({"duration": duration, "text": text})
+            return _synth_harmonic_contour([(1.0, 180.0)], sr=sr)
+
+    class _MockOmniVoiceNoDuration:
+        sampling_rate = sr
+
+        def __init__(self):
+            self.llm = types.SimpleNamespace(tokenizer=_ByteLevelMockTokenizer())
+
+        @classmethod
+        def from_pretrained(cls, *args, **kwargs):
+            return cls._instance
+
+        def create_voice_clone_prompt(self, ref_audio, ref_text):
+            return types.SimpleNamespace(audio_tokens=np.zeros((8, 75), dtype=np.int64))
+
+        def generate(
+            self,
+            text,
+            language=None,
+            voice_clone_prompt=None,
+            num_step=32,
+            guidance_scale=2.0,
+            t_shift=0.1,
+            speed=1.0,
+            denoise=False,
+            postprocess_output=False,
+            pad_duration=0.0,
+            fade_duration=0.0,
+        ):
+            captured_gen_kwargs.append({"no_duration_sig": True, "text": text})
+            return _synth_harmonic_contour([(1.0, 180.0)], sr=sr)
+
+    fake_ov_mod = types.ModuleType("omnivoice")
+    fake_ov_utils = types.ModuleType("omnivoice.utils")
+    fake_ov_utils.lang_map = types.SimpleNamespace(LANG_IDS=set())
+    monkeypatch.setitem(sys.modules, "omnivoice", fake_ov_mod)
+    monkeypatch.setitem(sys.modules, "omnivoice.utils", fake_ov_utils)
+
+    # Case A: vc_prompt exposes ref_audio_tokens with 50 frames @ default 25 Hz -> 2.0s (not 4.0s raw wav!)
+    vc_prompt_2s = types.SimpleNamespace(ref_audio_tokens=np.zeros((8, 50), dtype=np.int64))
+    _MockOmniVoiceWithDuration._instance = _MockOmniVoiceWithDuration("text_tokenizer", vc_prompt_2s)
+    fake_ov_mod.OmniVoice = _MockOmniVoiceWithDuration
+
+    tel_a: list[dict[str, Any]] = []
+    synth_fn, cleanup = W2._create_backbone_synthesizer(
+        backbone="omnivoice",
+        ckpt_dir=tmp_path / "ckpt",
+        mode="full_sft",
+        ref_wav=ref_wav,
+        ref_text=ref_text,
+        device="cpu",
+        work_dir=tmp_path / "w_a",
+        duration_mode="untoned_weight",
+        telemetry_out=tel_a,
+    )
+    try:
+        synth_fn(prompt_text, 42)
+    finally:
+        cleanup()
+
+    assert len(tel_a) == 1
+    assert tel_a[0]["ref_bpe_tokens"] == len(ref_text.encode("utf-8"))
+    assert tel_a[0]["prompt_bpe_tokens"] == len(prompt_text.encode("utf-8"))
+    assert tel_a[0]["ref_duration_used_s"] == pytest.approx(2.0, abs=1e-4)
+    expected_ratio = len(W2.strip_surface_tones(prompt_text)) / len(W2.strip_surface_tones(ref_text))
+    assert tel_a[0]["passed_duration_s"] == pytest.approx(expected_ratio * 2.0, abs=1e-3)
+    assert captured_gen_kwargs[-1]["duration"] == pytest.approx(expected_ratio * 2.0, abs=1e-3)
+
+    # Case B: vc_prompt has no audio tokens -> falls back to raw ref_wav duration (4.0s), tokenizer attr works
+    _MockOmniVoiceWithDuration._instance = _MockOmniVoiceWithDuration("tokenizer", {"other": 1})
+    tel_b: list[dict[str, Any]] = []
+    synth_fn_b, cleanup_b = W2._create_backbone_synthesizer(
+        backbone="omnivoice",
+        ckpt_dir=tmp_path / "ckpt",
+        mode="full_sft",
+        ref_wav=ref_wav,
+        ref_text=ref_text,
+        device="cpu",
+        work_dir=tmp_path / "w_b",
+        duration_mode="untoned_weight",
+        telemetry_out=tel_b,
+    )
+    try:
+        synth_fn_b(prompt_text, 42)
+    finally:
+        cleanup_b()
+
+    assert tel_b[0]["ref_bpe_tokens"] == len(ref_text.encode("utf-8"))
+    assert tel_b[0]["ref_duration_used_s"] == pytest.approx(4.0, abs=1e-3)
+    assert tel_b[0]["passed_duration_s"] == pytest.approx(expected_ratio * 4.0, abs=1e-3)
+
+    # Case C: model.generate does NOT accept `duration` -> does not crash, omits duration, audio_tokens (75/25=3.0s), llm.tokenizer works
+    _MockOmniVoiceNoDuration._instance = _MockOmniVoiceNoDuration()
+    fake_ov_mod.OmniVoice = _MockOmniVoiceNoDuration
+    tel_c: list[dict[str, Any]] = []
+    synth_fn_c, cleanup_c = W2._create_backbone_synthesizer(
+        backbone="omnivoice",
+        ckpt_dir=tmp_path / "ckpt",
+        mode="full_sft",
+        ref_wav=ref_wav,
+        ref_text=ref_text,
+        device="cpu",
+        work_dir=tmp_path / "w_c",
+        duration_mode="untoned_weight",
+        telemetry_out=tel_c,
+    )
+    try:
+        synth_fn_c(prompt_text, 42)
+    finally:
+        cleanup_c()
+
+    assert captured_gen_kwargs[-1].get("no_duration_sig") is True
+    assert tel_c[0]["passed_duration_s"] is None
+    assert tel_c[0]["ref_duration_used_s"] == pytest.approx(3.0, abs=1e-4)
+    assert tel_c[0]["prompt_bpe_tokens"] == len(prompt_text.encode("utf-8"))
+
+    # Case D: VoxCPM2 backbone _bpe_count with mock tokenizer
+    class _MockVoxCPM:
+        def __init__(self, **kwargs):
+            self.tokenizer = _ByteLevelMockTokenizer()
+            self.tts_model = types.SimpleNamespace(sample_rate=sr)
+
+        def generate(self, text, cfg_value=2.0, inference_timesteps=10, normalize=False, prompt_wav_path=None, prompt_text=None):
+            return _synth_harmonic_contour([(0.5, 180.0)], sr=sr)
+
+    fake_vox_mod = types.ModuleType("voxcpm")
+    fake_vox_mod.VoxCPM = _MockVoxCPM
+    monkeypatch.setitem(sys.modules, "voxcpm", fake_vox_mod)
+
+    tel_v: list[dict[str, Any]] = []
+    synth_v, cleanup_v = W2._create_backbone_synthesizer(
+        backbone="voxcpm2",
+        ckpt_dir=tmp_path / "ckpt",
+        mode="full_sft",
+        ref_wav=ref_wav,
+        ref_text=ref_text,
+        device="cpu",
+        work_dir=tmp_path / "w_v",
+        telemetry_out=tel_v,
+    )
+    try:
+        synth_v(prompt_text, 42)
+    finally:
+        cleanup_v()
+
+    assert tel_v[0]["ref_bpe_tokens"] == len(ref_text.encode("utf-8"))
+    assert tel_v[0]["prompt_bpe_tokens"] == len(prompt_text.encode("utf-8"))
+    assert tel_v[0]["ref_duration_used_s"] == pytest.approx(4.0, abs=1e-3)
+
+
+def test_summarize_cer_diagnostic_real_schema_empty_hyp_and_nested_layout(tmp_path: Path):
+    """Covers Bugs 2 & 3: n_pairs_valid/n_pairs_total, real asr_griot_per_clip.csv columns,
+    empty hyp_n counting as opening_dropped=True, asr_griot_summary.json corpus CER preference,
+    mean_eval30_audio_secs, nested auto-discovery, and explicit arm dir overrides."""
+    # Arm 1: Nested standard layout (eval30/legacy_gate, cf, eval30/eval_v2, eval30 & cf synth_telemetry.json)
+    arm1 = tmp_path / "arm_nested"
+    (arm1 / "eval30" / "legacy_gate").mkdir(parents=True)
+    (arm1 / "eval30" / "eval_v2").mkdir(parents=True)
+    (arm1 / "cf").mkdir(parents=True)
+
+    # Real asr_griot_per_clip.csv schema with one silent/empty hyp clip!
+    with open(arm1 / "eval30" / "legacy_gate" / "asr_griot_per_clip.csv", "w", encoding="utf-8") as f:
+        f.write("k,id,ref,ref_n,hyp,hyp_n,cer_pct,wer_pct,audio_secs,asr_secs,error\n")
+        f.write("100,twi_100,Sàá àdùàné yí yɛ̀ pápá páá na mè kɔ́ɔ̀.,saa aduane yi yɛ papa paa na me kɔɔ,Sàá àdùàné yí yɛ̀ pápá páá na mè kɔ́ɔ̀.,saa aduane yi yɛ papa paa na me kɔɔ,0.0,0.0,3.2,0.4,\n")
+        f.write("101,twi_101,Àmá tɔ́ bɔ̀rɔ̀déɛ̀ wɔ̀ dwá só anɔpa yi.,ama tɔ bɔrɔdeɛ wɔ dwa so anɔpa yi,,,100.0,100.0,0.6,0.2,\n")
+
+    # Corpus-level asr_griot_summary.json should be preferred over unweighted CSV mean (50.0 vs 42.5)
+    W2.write_json_atomic(arm1 / "eval30" / "legacy_gate" / "asr_griot_summary.json", {
+        "cer_pct": 42.5,
+        "n_scored": 2,
+    })
+
+    # Real aggregate_counterfactual_scores() schema: n_pairs_valid / n_pairs_total
+    W2.write_json_atomic(arm1 / "cf" / "kill_gate_23_report.json", {
+        "counterfactual": {
+            "n_pairs_valid": 36,
+            "n_pairs_total": 40,
+            "mean_signed_delta_f0_st": 2.4,
+            "flip_accuracy": 0.90,
+            "p_value": 0.0001,
+            "mean_abs_carrier_delta_st": 0.3,
+        }
+    })
+    W2.write_json_atomic(arm1 / "eval30" / "eval_v2" / "eval_v2_summary.json", {
+        "overall": {"tone_bacc_2class_mean": 0.81, "unit_r_mean": 0.54},
+    })
+    # Telemetry split across eval30 and cf subdirs
+    W2.write_json_atomic(arm1 / "eval30" / "synth_telemetry.json", {
+        "telemetry": [{"k": 100, "raw_duration_s": 3.4, "trimmed_duration_s": 3.2}],
+    })
+    W2.write_json_atomic(arm1 / "cf" / "synth_telemetry.json", {
+        "telemetry": [{"pair_id": "mp_01", "side": "orig", "raw_duration_s": 1.0, "trimmed_duration_s": 0.8}],
+    })
+
+    # Arm 2: Explicit override dirs (eval30_dir, cf_dir, eval_v2_dir, asr_dir) pointing outside out_dir
+    ext_asr = tmp_path / "ext_asr"
+    ext_cf = tmp_path / "ext_cf"
+    ext_ev2 = tmp_path / "ext_ev2"
+    ext_e30 = tmp_path / "ext_e30"
+    for d in (ext_asr, ext_cf, ext_ev2, ext_e30):
+        d.mkdir(parents=True)
+    with open(ext_asr / "asr_griot_per_clip.csv", "w", encoding="utf-8") as f:
+        f.write("k,id,ref,ref_n,hyp,hyp_n,cer_pct,wer_pct,audio_secs,asr_secs,error\n")
+        f.write("100,twi_100,Sàá àdùàné yí yɛ̀ pápá páá na mè kɔ́ɔ̀.,saa aduane yi yɛ papa paa na me kɔɔ,Sàá àdùàné yí yɛ̀ pápá páá na mè kɔ́ɔ̀.,saa aduane yi yɛ papa paa na me kɔɔ,8.0,10.0,2.5,0.3,\n")
+    W2.write_json_atomic(ext_cf / "kill_gate_23_report.json", {
+        "counterfactual": {
+            "n_pairs_valid": 38,
+            "n_pairs_total": 40,
+            "mean_signed_delta_f0_st": 2.8,
+            "flip_accuracy": 0.95,
+            "p_value": 0.00001,
+            "mean_abs_carrier_delta_st": 0.2,
+        }
+    })
+    W2.write_json_atomic(ext_ev2 / "eval_v2_summary.json", {
+        "overall": {"tone_bacc_2class_mean": 0.84, "unit_r_mean": 0.58},
+    })
+    W2.write_json_atomic(ext_e30 / "synth_telemetry.json", {
+        "telemetry": [{"k": 100, "raw_duration_s": 2.6, "trimmed_duration_s": 2.5}],
+    })
+
+    out_dir = tmp_path / "diag_nested_out"
+    res = W2.summarize_cer_diagnostic(
+        [
+            {"name": "nested_arm", "out_dir": str(arm1), "zero_shot": False},
+            {
+                "name": "explicit_arm",
+                "out_dir": str(tmp_path / "empty_base"),
+                "asr_dir": str(ext_asr),
+                "cf_dir": str(ext_cf),
+                "eval_v2_dir": str(ext_ev2),
+                "eval30_dir": str(ext_e30),
+                "zero_shot": False,
+            },
+        ],
+        out_dir=out_dir,
+    )
+
+    by_name = {a["name"]: a for a in res["arms"]}
+    a1 = by_name["nested_arm"]
+    assert a1["mean_cer"] == pytest.approx(42.5)  # Preferred asr_griot_summary.json over CSV mean 50.0
+    assert a1["n_clips"] == 2
+    assert a1["n_opening_dropped"] == 1  # Empty hyp_n clip MUST count as opening_dropped=True!
+    assert a1["mean_len_ratio"] == pytest.approx(0.5, abs=1e-4)  # avg of 1.0 and 0.0
+    assert a1["mean_eval30_audio_secs"] == pytest.approx(1.9, abs=1e-4)  # avg of 3.2 and 0.6
+    assert a1["n_cf_valid"] == 36
+    assert a1["n_cf_total"] == 40
+    assert a1["cf_valid_rate"] == pytest.approx(0.9)
+    assert a1["mean_raw_duration_s"] == pytest.approx(2.2, abs=1e-4)  # avg of 3.4 and 1.0 across eval30+cf
+    assert a1["mean_trimmed_duration_s"] == pytest.approx(2.0, abs=1e-4)
+    assert a1["n_short_under_1s"] == 1
+    assert a1["tone_bacc_2class"] == pytest.approx(0.81)
+    assert a1["unit_r"] == pytest.approx(0.54)
+
+    a2 = by_name["explicit_arm"]
+    assert a2["mean_cer"] == pytest.approx(8.0)  # Fallback to CSV cer_pct
+    assert a2["n_cf_valid"] == 38
+    assert a2["n_cf_total"] == 40
+    assert a2["cf_valid_rate"] == pytest.approx(0.95)
+    assert a2["mean_eval30_audio_secs"] == pytest.approx(2.5)
+    assert a2["mean_trimmed_duration_s"] == pytest.approx(2.5)
+    assert a2["tone_bacc_2class"] == pytest.approx(0.84)
+    assert res["ranked_arm_names"][0] == "explicit_arm"
+
+
+def test_telemetry_clip_metadata_and_resume_merge_eval30_and_cf(tmp_path: Path, monkeypatch):
+    """Covers Bug 4: eval30 telemetry stamps k/id/wav + merges by k on resume;
+    CF telemetry stamps pair_id/side + merges by (pair_id, side) on resume."""
+    prompts = {"records": [
+        {"k": 10, "id": "s10", "toned_text": "Sàá àdùàné yí yɛ̀ pápá páá."},
+        {"k": 20, "id": "s20", "toned_text": "Àmá tɔ\u0301 bɔ̀rɔ̀déɛ̀ wɔ\u0300 dwá só."},
+    ]}
+    prompts_path = tmp_path / "prompts.json"
+    W2.write_json_atomic(prompts_path, prompts)
+
+    def _fake_factory(**kwargs):
+        tel_out = kwargs.get("telemetry_out")
+
+        def _synth(text: str, s: int):
+            if tel_out is not None:
+                tel_out.append({"raw_duration_s": 1.25, "trimmed_duration_s": 1.10, "seed": s})
+            return _synth_harmonic_contour([(0.25, 180.0)], sr=24000), 24000
+
+        return _synth, lambda: None
+
+    monkeypatch.setattr(W2, "_create_backbone_synthesizer", _fake_factory)
+
+    # First run: only k=10
+    e30_out = tmp_path / "eval30_resume"
+    W2.run_eval30_synth(
+        backbone="omnivoice",
+        mode="zero_shot",
+        ckpt_dir="/ckpt",
+        prompts_json=prompts_path,
+        out_dir=e30_out,
+        only_ks=[10],
+    )
+    tel1 = json.loads((e30_out / "synth_telemetry.json").read_text(encoding="utf-8"))["telemetry"]
+    assert len(tel1) == 1
+    assert tel1[0]["k"] == 10
+    assert tel1[0]["id"] == "s10"
+    assert tel1[0]["wav"].endswith("010.wav")
+
+    # Second run (resume, not force): synthesize k=20 while k=10 is cached -> both preserved!
+    W2.run_eval30_synth(
+        backbone="omnivoice",
+        mode="zero_shot",
+        ckpt_dir="/ckpt",
+        prompts_json=prompts_path,
+        out_dir=e30_out,
+        only_ks=[10, 20],
+        force=False,
+    )
+    tel2 = json.loads((e30_out / "synth_telemetry.json").read_text(encoding="utf-8"))["telemetry"]
+    assert [e["k"] for e in tel2] == [10, 20]
+    assert tel2[0]["id"] == "s10"
+    assert tel2[1]["id"] == "s20"
+    assert tel2[1]["wav"].endswith("020.wav")
+
+    # CF synth telemetry: pair_id + side stamping + resume merge
+    suite = W2.build_counterfactual_suite(SAMPLE_MINIMAL_PAIRS[:2], style="unicode")
+    cf_out = tmp_path / "cf_resume"
+
+    tel_cf1: list[dict[str, Any]] = []
+
+    def _cf_synth_1(txt: str, s: int):
+        tel_cf1.append({"raw_duration_s": 0.9, "trimmed_duration_s": 0.85, "seed": s})
+        return _synth_harmonic_contour([(0.25, 180.0)], sr=16000), 16000
+
+    W2.run_counterfactual_synth(suite[:1], out_dir=cf_out, synth_fn=_cf_synth_1, telemetry_out=tel_cf1)
+    saved_cf1 = json.loads((cf_out / "synth_telemetry.json").read_text(encoding="utf-8"))["telemetry"]
+    assert [(e["pair_id"], e["side"]) for e in saved_cf1] == [(suite[0]["id"], "orig"), (suite[0]["id"], "cf")]
+
+    # Resume with both pairs: pair 0 is cached, pair 1 synthesized -> merged has 4 entries!
+    tel_cf2: list[dict[str, Any]] = []
+
+    def _cf_synth_2(txt: str, s: int):
+        tel_cf2.append({"raw_duration_s": 1.1, "trimmed_duration_s": 1.05, "seed": s})
+        return _synth_harmonic_contour([(0.25, 180.0)], sr=16000), 16000
+
+    W2.run_counterfactual_synth(suite, out_dir=cf_out, synth_fn=_cf_synth_2, force=False, telemetry_out=tel_cf2)
+    saved_cf2 = json.loads((cf_out / "synth_telemetry.json").read_text(encoding="utf-8"))["telemetry"]
+    assert len(saved_cf2) == 4
+    assert [(e["pair_id"], e["side"]) for e in saved_cf2] == [
+        (suite[0]["id"], "orig"),
+        (suite[0]["id"], "cf"),
+        (suite[1]["id"], "orig"),
+        (suite[1]["id"], "cf"),
+    ]
+
+
+def test_extract_checkpoint_weights_dirless_tar_and_numeric_basename_sort(tmp_path: Path):
+    """Covers Bug 5: dir-less tars (no DIRTYPE members), numeric sort on Path(d).name
+    (ignoring numbers in parent dir), and streaming atomic extraction."""
+    import io
+
+    tar_path = tmp_path / "dirless_backup.tar"
+    payload_200 = b"W200" * 1024
+    payload_1000 = b"W1000" * 1024
+    with tarfile.open(str(tar_path), "w") as tar:
+        # No DIRTYPE members at all; parent folder contains digits `run_2026_v9`!
+        for name, data in [
+            ("./run_2026_v9/checkpoint-1000/model.safetensors", payload_1000),
+            ("./run_2026_v9/checkpoint-1000/config.json", b'{"step": 1000}'),
+            ("./run_2026_v9/checkpoint-200/model.safetensors", payload_200),
+            ("./run_2026_v9/checkpoint-200/config.json", b'{"step": 200}'),
+            ("./run_2026_v9/checkpoint-200/optimizer.pt", b"skip-me"),
+            ("./run_2026_v9/checkpoint-80/model.safetensors", b"W80"),
+        ]:
+            info = tarfile.TarInfo(name=name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+
+    out_dir = tmp_path / "dirless_out"
+    res = W2.extract_checkpoint_weights_from_tar(tar_path, out_dir, checkpoint_name="non_latest")
+    # Numeric sort on basename: 80 < 200 < 1000 -> non_latest must pick checkpoint-200!
+    assert res["all_checkpoints"] == ["checkpoint-80", "checkpoint-200", "checkpoint-1000"]
+    assert res["selected_checkpoint"] == "checkpoint-200"
+    assert (out_dir / "checkpoint-200" / "model.safetensors").read_bytes() == payload_200
+    assert (out_dir / "checkpoint-200" / "config.json").read_bytes() == b'{"step": 200}'
+    assert not (out_dir / "checkpoint-200" / "optimizer.pt").exists()
+    # No leftover .tmp files
+    assert not list((out_dir / "checkpoint-200").glob("*.tmp*"))
+
+
+def test_split_ref_sentence_cli_ref_txt_and_validation(tmp_path: Path):
+    """Covers Bug 7: --ref-txt UTF-8 file works and omitting both --ref-text and --ref-txt fails."""
+    sr = 16000
+    loud = _synth_harmonic_contour([(1.0, 200.0)], sr=sr, amp=0.3)
+    quiet = _synth_harmonic_contour([(1.0, 200.0)], sr=sr, amp=0.05)
+    ref_wav = tmp_path / "ref.wav"
+    sf.write(str(ref_wav), np.concatenate([loud, quiet]), sr, subtype="PCM_16")
+
+    ref_txt = tmp_path / "ref.txt"
+    ref_txt.write_text("Sàá àdùàné yí yɛ̀ pápá páá. Mè kɔ́ɔ̀ àfúóm̀ ànɔ̀pá yí.\n", encoding="utf-8")
+
+    out_wav = tmp_path / "sent1.wav"
+    out_txt = tmp_path / "sent1.txt"
+    rc = W2.main([
+        "split-ref-sentence",
+        "--ref-wav", str(ref_wav),
+        "--ref-txt", str(ref_txt),
+        "--out-wav", str(out_wav),
+        "--out-txt", str(out_txt),
+    ])
+    assert rc == 0
+    assert out_wav.is_file()
+    assert out_txt.read_text(encoding="utf-8").strip() == "Sàá àdùàné yí yɛ̀ pápá páá."
+
+    # Missing both --ref-text and --ref-txt -> SystemExit
+    with pytest.raises(SystemExit):
+        W2.main([
+            "split-ref-sentence",
+            "--ref-wav", str(ref_wav),
+            "--out-wav", str(tmp_path / "x.wav"),
+            "--out-txt", str(tmp_path / "x.txt"),
+        ])

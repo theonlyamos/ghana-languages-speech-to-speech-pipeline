@@ -46,6 +46,9 @@ CLI subcommands:
   extract-oracle-tones         Extract oracle surface tones for Eval-30 real clips (+ optional ref WAV)
   synth-eval30                 Synthesize Eval-30 toned prompts as `{k:03d}.wav` (resume-safe)
   summarize-probe              Summarize Step 2.3 Capped Oracle-Tone Probe results & ear-test bundle
+  split-ref-sentence           Split multi-sentence ref text at first sentence boundary
+  extract-backup-ckpt          Extract weights/configs from a backup checkpoint tar (safe, atomic)
+  summarize-cer-diag           Aggregate CER & truncation diagnostic outputs across arms
 
 All heavy ML imports (`torch`, `torchaudio`, `transformers`, `accelerate`, `peft`, `omnivoice`,
 `voxcpm`, `huggingface_hub`) are strictly lazy so CPU unit tests run without GPU packages.
@@ -712,6 +715,26 @@ def strip_surface_tones(toned_text: str, *, style: str = "auto") -> str:
         nfd = unicodedata.normalize("NFD", text)
         stripped = "".join(ch for ch in nfd if ch not in TONE_COMBINING_MARKS)
         text = unicodedata.normalize("NFC", stripped)
+    return text
+
+
+def strip_downstep_markers(text: str) -> str:
+    """Strip downstep sign (ꜜ, U+A71C) and map `:!H` -> `:H` while keeping all H/L valid."""
+    text = text.replace(DOWNSTEP_SIGN, "")
+    text = text.replace(":!H", ":H")
+    return text
+
+
+def normalize_toned_text(text: str, *, strip_downstep: bool = False, unicode_form: str = "preserve") -> str:
+    """Apply optional downstep stripping and Unicode normalization to toned text."""
+    if strip_downstep:
+        text = strip_downstep_markers(text)
+    if unicode_form == "nfc":
+        text = unicodedata.normalize("NFC", text)
+    elif unicode_form == "nfd":
+        text = unicodedata.normalize("NFD", text)
+    elif unicode_form != "preserve":
+        raise ValueError(f"Unsupported unicode_form: {unicode_form!r}")
     return text
 
 
@@ -2752,28 +2775,34 @@ def evaluate_kill_gate_23(
 
     if eval_v2_summary:
         overall = eval_v2_summary.get("overall") if isinstance(eval_v2_summary.get("overall"), Mapping) else eval_v2_summary
-        if overall.get("unit_r") is not None:
-            unit_r = float(overall["unit_r"])
-        if overall.get("tone_bacc_2class") is not None:
-            tone_bacc_2cl = float(overall["tone_bacc_2class"])
-        elif overall.get("tone_bacc") is not None:
-            tone_bacc_2cl = float(overall["tone_bacc"])
+        _u = _first_not_none(overall.get("unit_r_mean"), overall.get("unit_r"))
+        if _u is not None:
+            unit_r = float(_u)
+        _t = _first_not_none(overall.get("tone_bacc_2class_mean"), overall.get("tone_bacc_2class"), overall.get("tone_bacc"))
+        if _t is not None:
+            tone_bacc_2cl = float(_t)
 
-        if overall.get("hnr_db") is not None:
-            tier4_hnr_db = float(overall["hnr_db"])
-        if overall.get("pitch_glitch_rate") is not None:
-            tier4_glitch = float(overall["pitch_glitch_rate"])
+        _h = _first_not_none(overall.get("hnr_db_mean"), overall.get("hnr_db"))
+        if _h is not None:
+            tier4_hnr_db = float(_h)
+        _g = _first_not_none(overall.get("pitch_glitch_rate_mean"), overall.get("pitch_glitch_rate"))
+        if _g is not None:
+            tier4_glitch = float(_g)
 
         t4 = eval_v2_summary.get("tier4_guardrail") if isinstance(eval_v2_summary.get("tier4_guardrail"), Mapping) else {}
         on_means = t4.get("on_means") if isinstance(t4.get("on_means"), Mapping) else (
             overall.get("tier4_on_means") if isinstance(overall.get("tier4_on_means"), Mapping) else {}
         )
-        if on_means.get("tier4_pass_count") is not None:
-            tier4_on_means_pass = int(on_means["tier4_pass_count"])
-        if t4.get("clip_all_pass_rate") is not None:
-            tier4_all_pass_rate = float(t4["clip_all_pass_rate"])
-        if cer_pct is None and overall.get("cer_pct") is not None:
-            cer_pct = float(overall["cer_pct"])
+        _omp = _first_not_none(on_means.get("tier4_pass_count"))
+        if _omp is not None:
+            tier4_on_means_pass = int(_omp)
+        _apr = _first_not_none(t4.get("clip_all_pass_rate"))
+        if _apr is not None:
+            tier4_all_pass_rate = float(_apr)
+        if cer_pct is None:
+            _c = _first_not_none(overall.get("cer_pct"), eval_v2_summary.get("cer_pct") if isinstance(eval_v2_summary, Mapping) else None)
+            if _c is not None:
+                cer_pct = float(_c)
 
     cf_pass = bool(counterfactual_summary.get("counterfactual_pass", False))
     pass_unit_r = (
@@ -2981,14 +3010,27 @@ def _create_backbone_synthesizer(
     seed: int = 42,
     tone_style: str = "unicode",
     work_dir: Path | None = None,
+    speed: float = 1.0,
+    preprocess_prompt: bool = True,
+    strip_downstep: bool = False,
+    unicode_form: str = "preserve",
+    skip_trim: bool = False,
+    duration_mode: str = "auto",
+    min_duration_s: float | None = None,
+    telemetry_out: list[dict[str, Any]] | None = None,
 ) -> tuple[Callable[[str, int], tuple[np.ndarray, int]], Callable[[], None]]:
     """Build a lazy-loaded synthesizer `fn(toned_text, seed) -> (wav_f32, sr)` for
     `omnivoice` or `voxcpm2`, enforcing 100%-consistency on `ref_text` and every prompt."""
     if backbone not in SUPPORTED_BACKBONES:
         raise ValueError(f"Unsupported backbone: {backbone!r}")
-    if ref_wav and ref_text:
+
+    # Apply downstep stripping / unicode normalization to ref_text before validation
+    _ref_text = ref_text
+    if _ref_text:
+        _ref_text = normalize_toned_text(_ref_text, strip_downstep=strip_downstep, unicode_form=unicode_form)
+    if ref_wav and _ref_text:
         validate_toned_text(
-            ref_text,
+            _ref_text,
             expected_style=tone_style,
             label=f"{backbone}_ref_text",
         )
@@ -3001,6 +3043,21 @@ def _create_backbone_synthesizer(
         torch.manual_seed(int(s))
         if torch.cuda.is_available():
             torch.cuda.manual_seed_all(int(s))
+
+    def _bpe_count(text: str, model_obj: Any) -> int | None:
+        tok = (
+            getattr(model_obj, "text_tokenizer", None)
+            or getattr(model_obj, "tokenizer", None)
+            or getattr(getattr(model_obj, "llm", None), "tokenizer", None)
+            or getattr(getattr(model_obj, "tts_model", None), "text_tokenizer", None)
+        )
+        if tok is None:
+            return None
+        try:
+            ids = tok.encode(text) if hasattr(tok, "encode") else tok(text)["input_ids"]
+            return len(ids)
+        except Exception:
+            return None
 
     wdir = Path(work_dir) if work_dir else Path(".")
     wdir.mkdir(parents=True, exist_ok=True)
@@ -3023,35 +3080,142 @@ def _create_backbone_synthesizer(
             model = OmniVoice.from_pretrained(str(ckpt_dir), device_map=device, dtype=dtype, load_asr=False)
         sr = int(getattr(model, "sampling_rate", OMNIVOICE_SR) or OMNIVOICE_SR)
 
+        # Determine if create_voice_clone_prompt supports preprocess_prompt
+        _vcp_sig = inspect.signature(model.create_voice_clone_prompt)
+        _vcp_has_pp = "preprocess_prompt" in _vcp_sig.parameters
+
         vc_prompt = None
         if ref_wav:
             norm_ref = wdir / "ref_omnivoice_n20db.wav"
             write_loudness_matched_wav(ref_wav, norm_ref, target_rms_dbfs=OMNIVOICE_REF_TARGET_DBFS)
+            vcp_kw: dict[str, Any] = {
+                "ref_audio": str(norm_ref),
+                "ref_text": str(_ref_text or ""),
+            }
+            if _vcp_has_pp:
+                vcp_kw["preprocess_prompt"] = preprocess_prompt
             with torch.inference_mode():
-                vc_prompt = model.create_voice_clone_prompt(
-                    ref_audio=str(norm_ref),
-                    ref_text=str(ref_text or ""),
+                vc_prompt = model.create_voice_clone_prompt(**vcp_kw)
+
+        # Check whether model.generate accepts "duration" kwarg
+        _gen_sig = inspect.signature(model.generate)
+        _gen_accepts_duration = (
+            "duration" in _gen_sig.parameters
+            or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in _gen_sig.parameters.values())
+        )
+
+        # Pre-compute ref duration: prefer post-preprocess vc_prompt audio tokens, fall back to raw ref_wav
+        _ref_dur_s: float | None = None
+        if vc_prompt is not None:
+            _vp = vc_prompt[0] if isinstance(vc_prompt, (list, tuple)) and len(vc_prompt) > 0 else vc_prompt
+            if isinstance(_vp, Mapping):
+                _tok_obj = _first_not_none(_vp.get("ref_audio_tokens"), _vp.get("audio_tokens"))
+                _vp_fr = _vp.get("frame_rate")
+            else:
+                _tok_obj = _first_not_none(
+                    getattr(_vp, "ref_audio_tokens", None),
+                    getattr(_vp, "audio_tokens", None),
                 )
+                _vp_fr = getattr(_vp, "frame_rate", None)
+            if _tok_obj is not None:
+                _n_frames: int | None = None
+                if hasattr(_tok_obj, "shape") and len(_tok_obj.shape) >= 1:
+                    _n_frames = int(_tok_obj.shape[-1])
+                elif isinstance(_tok_obj, (list, tuple)) and len(_tok_obj) > 0:
+                    _inner: Any = _tok_obj
+                    while isinstance(_inner, (list, tuple)) and len(_inner) > 0 and isinstance(_inner[0], (list, tuple)):
+                        _inner = _inner[0]
+                    _n_frames = len(_inner)
+                _fr_val = _first_not_none(
+                    _vp_fr,
+                    getattr(model, "frame_rate", None),
+                    getattr(getattr(model, "audio_tokenizer", None), "frame_rate", None),
+                    25.0,
+                )
+                try:
+                    _fr_f = float(_fr_val)
+                    if _n_frames is not None and _n_frames > 0 and _fr_f > 0:
+                        _ref_dur_s = float(_n_frames / _fr_f)
+                except (TypeError, ValueError):
+                    pass
+        if _ref_dur_s is None and ref_wav:
+            try:
+                _ref_data, _ref_sr = sf.read(str(ref_wav), dtype="float32")
+                if _ref_sr > 0:
+                    _ref_dur_s = float(len(_ref_data) / _ref_sr)
+            except Exception:
+                _ref_dur_s = None
 
         def _synth_omnivoice(toned_text: str, s: int) -> tuple[np.ndarray, int]:
-            validate_toned_text(toned_text, expected_style=tone_style, label="omnivoice_prompt")
+            _text = normalize_toned_text(toned_text, strip_downstep=strip_downstep, unicode_form=unicode_form)
+            validate_toned_text(_text, expected_style=tone_style, label="omnivoice_prompt")
             lang_map.LANG_IDS.add(OMNIVOICE_LANG_ID)
             _seed_all(s)
+
+            # Compute explicit target duration if needed
+            est_s: float | None = None
+            passed_duration: float | None = None
+            if duration_mode == "untoned_weight" and _ref_dur_s is not None and _ref_text:
+                ref_stripped = strip_surface_tones(_ref_text)
+                prompt_stripped = strip_surface_tones(_text)
+                if len(ref_stripped) > 0:
+                    ratio = len(prompt_stripped) / len(ref_stripped)
+                    est_s = ratio * _ref_dur_s
+                    if min_duration_s is not None and est_s < min_duration_s:
+                        est_s = min_duration_s
+                    passed_duration = est_s
+            elif duration_mode == "floor" and _ref_dur_s is not None and _ref_text:
+                ref_stripped = strip_surface_tones(_ref_text)
+                prompt_stripped = strip_surface_tones(_text)
+                if len(ref_stripped) > 0:
+                    ratio = len(prompt_stripped) / len(ref_stripped)
+                    est_s = ratio * _ref_dur_s
+                    if min_duration_s is not None and est_s < min_duration_s:
+                        passed_duration = min_duration_s
+
+            gen_kw: dict[str, Any] = {
+                "text": _text,
+                "language": OMNIVOICE_LANG_ID,
+                "voice_clone_prompt": vc_prompt,
+                "num_step": 32,
+                "guidance_scale": 2.0,
+                "t_shift": 0.1,
+                "speed": float(speed),
+                "denoise": False,             # Wave 1 verified fix
+                "postprocess_output": False,  # Wave 1 clean_trim contract
+                "pad_duration": 0.0,
+                "fade_duration": 0.0,
+            }
+            actual_passed_duration: float | None = None
+            if passed_duration is not None and _gen_accepts_duration:
+                gen_kw["duration"] = float(passed_duration)
+                actual_passed_duration = float(passed_duration)
             with torch.inference_mode():
-                out = model.generate(
-                    text=toned_text,
-                    language=OMNIVOICE_LANG_ID,
-                    voice_clone_prompt=vc_prompt,
-                    num_step=32,
-                    guidance_scale=2.0,
-                    t_shift=0.1,
-                    speed=1.0,
-                    denoise=False,             # Wave 1 verified fix
-                    postprocess_output=False,  # Wave 1 clean_trim contract
-                    pad_duration=0.0,
-                    fade_duration=0.0,
-                )
-            wav = trim_generated_audio_f32(_to_f32_mono(out), sr)
+                out = model.generate(**gen_kw)
+            raw_wav = _to_f32_mono(out)
+            raw_dur = float(len(raw_wav) / sr) if sr > 0 else 0.0
+            if skip_trim:
+                wav = raw_wav
+            else:
+                wav = trim_generated_audio_f32(raw_wav, sr)
+            trimmed_dur = float(len(wav) / sr) if sr > 0 else 0.0
+
+            if telemetry_out is not None:
+                telemetry_out.append({
+                    "raw_duration_s": round(raw_dur, 4),
+                    "trimmed_duration_s": round(trimmed_dur, 4),
+                    "passed_duration_s": round(actual_passed_duration, 4) if actual_passed_duration is not None else None,
+                    "ref_duration_used_s": round(_ref_dur_s, 4) if _ref_dur_s is not None else None,
+                    "speed": float(speed),
+                    "strip_downstep": bool(strip_downstep),
+                    "unicode_form": unicode_form,
+                    "preprocess_prompt": bool(preprocess_prompt),
+                    "skip_trim": bool(skip_trim),
+                    "ref_text_chars": len(_ref_text) if _ref_text else 0,
+                    "prompt_chars": len(_text),
+                    "ref_bpe_tokens": _bpe_count(_ref_text, model) if _ref_text else None,
+                    "prompt_bpe_tokens": _bpe_count(_text, model),
+                })
             return wav, sr
 
         def _cleanup() -> None:
@@ -3080,19 +3244,27 @@ def _create_backbone_synthesizer(
     sr = int(getattr(getattr(model, "tts_model", model), "sample_rate", VOXCPM2_SR) or VOXCPM2_SR)
 
     norm_ref_str: str | None = None
+    _vox_ref_dur_s: float | None = None
     if ref_wav:
         norm_ref = wdir / "ref_voxcpm2_n16db.wav"
         write_loudness_matched_wav(ref_wav, norm_ref, target_rms_dbfs=VOXCPM2_TARGET_DBFS)
         norm_ref_str = str(norm_ref)
+        try:
+            _vref_data, _vref_sr = sf.read(str(ref_wav), dtype="float32")
+            if _vref_sr > 0:
+                _vox_ref_dur_s = float(len(_vref_data) / _vref_sr)
+        except Exception:
+            _vox_ref_dur_s = None
 
     gen_fn = getattr(model, "_generate", None) or getattr(model, "generate", None)
     gen_params = inspect.signature(gen_fn).parameters if gen_fn is not None else {}
 
     def _synth_voxcpm2(toned_text: str, s: int) -> tuple[np.ndarray, int]:
-        validate_toned_text(toned_text, expected_style=tone_style, label="voxcpm2_prompt")
+        _text = normalize_toned_text(toned_text, strip_downstep=strip_downstep, unicode_form=unicode_form)
+        validate_toned_text(_text, expected_style=tone_style, label="voxcpm2_prompt")
         _seed_all(s)
         kw: dict[str, Any] = {
-            "text": toned_text,  # Direct toned text; NEVER pass through africa-g2p / ghana-g2p!
+            "text": _text,  # Direct toned text; NEVER pass through africa-g2p / ghana-g2p!
             "cfg_value": 2.0,
             "inference_timesteps": 10,
             "normalize": False,
@@ -3102,13 +3274,37 @@ def _create_backbone_synthesizer(
                 kw["reference_wav_path"] = norm_ref_str
             else:
                 kw["prompt_wav_path"] = norm_ref_str
-                if ref_text:
-                    kw["prompt_text"] = ref_text
+                if _ref_text:
+                    kw["prompt_text"] = _ref_text
         if "seed" in gen_params:
             kw["seed"] = int(s)
         with torch.inference_mode():
             out = model.generate(**kw)
-        return _to_f32_mono(out), sr
+        raw_wav = _to_f32_mono(out)
+        raw_dur = float(len(raw_wav) / sr) if sr > 0 else 0.0
+        if skip_trim:
+            wav = raw_wav
+        else:
+            wav = trim_generated_audio_f32(raw_wav, sr)
+        trimmed_dur = float(len(wav) / sr) if sr > 0 else 0.0
+
+        if telemetry_out is not None:
+            telemetry_out.append({
+                "raw_duration_s": round(raw_dur, 4),
+                "trimmed_duration_s": round(trimmed_dur, 4),
+                "passed_duration_s": None,
+                "ref_duration_used_s": round(_vox_ref_dur_s, 4) if _vox_ref_dur_s is not None else None,
+                "speed": float(speed),
+                "strip_downstep": bool(strip_downstep),
+                "unicode_form": unicode_form,
+                "preprocess_prompt": bool(preprocess_prompt),
+                "skip_trim": bool(skip_trim),
+                "ref_text_chars": len(_ref_text) if _ref_text else 0,
+                "prompt_chars": len(_text),
+                "ref_bpe_tokens": _bpe_count(_ref_text, model) if _ref_text else None,
+                "prompt_bpe_tokens": _bpe_count(_text, model),
+            })
+        return wav, sr
 
     def _cleanup() -> None:
         nonlocal model
@@ -3128,6 +3324,7 @@ def run_counterfactual_synth(
     seed: int = 42,
     tone_style: str = "auto",
     force: bool = False,
+    telemetry_out: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Synthesize both `original_text` and `counterfactual_text` for every pair (resume-safe)."""
     out_root = Path(out_dir).resolve()
@@ -3154,8 +3351,20 @@ def run_counterfactual_synth(
         else:
             # Use identical seed for orig & cf so speaker timbre/prosody variance stays minimal
             pair_seed = int(seed) + idx
+            prev_orig = len(telemetry_out) if telemetry_out is not None else 0
             w_orig, sr_o = synth_fn(str(pair["original_text"]), pair_seed)
+            if telemetry_out is not None:
+                for entry in telemetry_out[prev_orig:]:
+                    entry["pair_id"] = pid
+                    entry["side"] = "orig"
+                    entry["wav"] = str(orig_wav_path)
+            prev_cf = len(telemetry_out) if telemetry_out is not None else 0
             w_cf, sr_c = synth_fn(str(pair["counterfactual_text"]), pair_seed)
+            if telemetry_out is not None:
+                for entry in telemetry_out[prev_cf:]:
+                    entry["pair_id"] = pid
+                    entry["side"] = "cf"
+                    entry["wav"] = str(cf_wav_path)
             if sr_o != sr_c:
                 w_cf = _resample_linear_or_scipy(w_cf, sr_c, sr_o)
             sf.write(str(orig_wav_path), np.asarray(w_orig, dtype=np.float32), int(sr_o), subtype="PCM_16")
@@ -3169,6 +3378,43 @@ def run_counterfactual_synth(
                 "cf_wav": str(cf_wav_path),
             }
         )
+
+    if telemetry_out is not None:
+        telemetry_path = out_root / "synth_telemetry.json"
+        if not force:
+            existing_tel = _load_json_if_exists(telemetry_path)
+            existing_entries = (existing_tel or {}).get("telemetry") or []
+            if existing_entries:
+                by_key: dict[tuple[str, str], dict[str, Any]] = {}
+                key_order: list[tuple[str, str]] = []
+                no_key: list[dict[str, Any]] = []
+                for e in existing_entries:
+                    if isinstance(e, Mapping) and e.get("pair_id") is not None and e.get("side") is not None:
+                        k_pair = (str(e["pair_id"]), str(e["side"]))
+                        if k_pair not in by_key:
+                            key_order.append(k_pair)
+                        by_key[k_pair] = dict(e)
+                    elif isinstance(e, Mapping):
+                        no_key.append(dict(e))
+                for e in telemetry_out:
+                    if isinstance(e, Mapping) and e.get("pair_id") is not None and e.get("side") is not None:
+                        k_pair = (str(e["pair_id"]), str(e["side"]))
+                        if k_pair not in by_key:
+                            key_order.append(k_pair)
+                        by_key[k_pair] = dict(e)
+                    elif isinstance(e, Mapping):
+                        no_key.append(dict(e))
+                merged_telemetry = [by_key[k_pair] for k_pair in key_order] + no_key
+            else:
+                merged_telemetry = list(telemetry_out)
+        else:
+            merged_telemetry = list(telemetry_out)
+
+        if merged_telemetry:
+            write_json_atomic(telemetry_path, {
+                "telemetry": merged_telemetry,
+                "created_utc": _utc_now(),
+            })
 
     synth_meta = {
         "n_pairs": len(pairs),
@@ -3864,11 +4110,19 @@ def run_eval30_synth(
     force: bool = False,
     use_g2p: bool = False,
     g2p_backend: str | None = None,
+    only_ks: Sequence[int] | None = None,
+    speed: float = 1.0,
+    preprocess_prompt: bool = True,
+    strip_downstep: bool = False,
+    unicode_form: str = "preserve",
+    skip_trim: bool = False,
+    duration_mode: str = "auto",
+    min_duration_s: float | None = None,
 ) -> dict[str, Any]:
     """Synthesize 30 eval sentences as `{k:03d}.wav` (PCM_16, resume-safe, seed+idx).
 
     Converts prompts/ref to `--tone-style` if needed, enforces 100% tone consistency,
-    and writes `synth_eval30_manifest.json`.
+    and writes `synth_eval30_manifest.json` + `synth_telemetry.json`.
     """
     assert_no_tone_stripping_g2p(use_g2p=use_g2p, g2p_backend=g2p_backend)
 
@@ -3881,6 +4135,9 @@ def run_eval30_synth(
     prompts = load_prompts_file(prompts_json)
     if not prompts:
         raise ValueError(f"No prompts found in {prompts_json}")
+
+    # Filter by only_ks if requested
+    only_ks_set: set[int] | None = set(int(k) for k in only_ks) if only_ks else None
 
     # Resolve ref text
     ref_txt_content = ref_text
@@ -3895,6 +4152,8 @@ def run_eval30_synth(
     processed_prompts: list[dict[str, Any]] = []
     for p in prompts:
         k = int(p.get("k", 0))
+        if only_ks_set is not None and k not in only_ks_set:
+            continue
         text, _ = _extract_record_toned_text(p, preferred_style=tone_style if tone_style != "auto" else "auto")
         if not text:
             raise ValueError(f"Prompt k={k} missing toned text")
@@ -3904,7 +4163,8 @@ def run_eval30_synth(
         validate_toned_text(text, expected_style=tone_style if tone_style != "auto" else "auto", label=f"eval30_prompt[{k}]")
         processed_prompts.append({"k": k, "id": str(p.get("id", "")), "text": text})
 
-    # Build synthesizer
+    # Build synthesizer with diagnostic controls
+    telemetry: list[dict[str, Any]] = []
     synth_fn, cleanup = _create_backbone_synthesizer(
         backbone=backbone,
         ckpt_dir=ckpt_dir,
@@ -3916,6 +4176,14 @@ def run_eval30_synth(
         seed=seed,
         tone_style=tone_style,
         work_dir=out_root / "refs",
+        speed=speed,
+        preprocess_prompt=preprocess_prompt,
+        strip_downstep=strip_downstep,
+        unicode_form=unicode_form,
+        skip_trim=skip_trim,
+        duration_mode=duration_mode,
+        min_duration_s=min_duration_s,
+        telemetry_out=telemetry,
     )
 
     manifest_rows: list[dict[str, Any]] = []
@@ -3928,8 +4196,13 @@ def run_eval30_synth(
             if (not force) and wav_path.is_file():
                 n_cached += 1
             else:
+                prev_len = len(telemetry)
                 w, sr = synth_fn(p["text"], seed + idx)
                 sf.write(str(wav_path), np.asarray(w, dtype=np.float32), int(sr), subtype="PCM_16")
+                for entry in telemetry[prev_len:]:
+                    entry["k"] = k
+                    entry["id"] = p["id"]
+                    entry["wav"] = str(wav_path)
                 n_synthesized += 1
             manifest_rows.append({
                 "k": k,
@@ -3940,6 +4213,35 @@ def run_eval30_synth(
             })
     finally:
         cleanup()
+
+    telemetry_path = out_root / "synth_telemetry.json"
+    if not force:
+        existing_tel = _load_json_if_exists(telemetry_path)
+        existing_entries = (existing_tel or {}).get("telemetry") or []
+        if existing_entries:
+            by_k: dict[int, dict[str, Any]] = {}
+            no_k: list[dict[str, Any]] = []
+            for e in existing_entries:
+                if isinstance(e, Mapping) and e.get("k") is not None:
+                    by_k[int(e["k"])] = dict(e)
+                elif isinstance(e, Mapping):
+                    no_k.append(dict(e))
+            for e in telemetry:
+                if isinstance(e, Mapping) and e.get("k") is not None:
+                    by_k[int(e["k"])] = dict(e)
+                elif isinstance(e, Mapping):
+                    no_k.append(dict(e))
+            merged_telemetry = [by_k[k_key] for k_key in sorted(by_k.keys())] + no_k
+        else:
+            merged_telemetry = list(telemetry)
+    else:
+        merged_telemetry = list(telemetry)
+
+    if merged_telemetry:
+        write_json_atomic(telemetry_path, {
+            "telemetry": merged_telemetry,
+            "created_utc": _utc_now(),
+        })
 
     manifest = {
         "backbone": backbone,
@@ -4191,6 +4493,537 @@ def summarize_oracle_probe(
     return summary
 
 
+# ---------------------------------------------------------------------------
+# 14. Ref Splitting, Backup Checkpoint Extraction & CER Diagnostic Aggregation
+# ---------------------------------------------------------------------------
+def split_ref_first_sentence(
+    ref_wav: Path | str,
+    ref_text: str,
+    out_wav: Path | str,
+    out_txt: Path | str,
+    *,
+    target_rms_dbfs: float = -20.0,
+) -> dict[str, Any]:
+    """Split multi-sentence ref text at first `.`/`!`/`?`, find lowest-energy RMS trough
+    near the expected fraction, cut with 40ms tail pad, loudness-match, write atomically."""
+    # Find first sentence boundary
+    m = re.search(r"[.!?]", ref_text)
+    if not m:
+        raise ValueError("No sentence boundary (.!?) found in ref_text")
+    sent1 = ref_text[: m.end()].strip()
+    sent_rest = ref_text[m.end():].strip()
+    full_text = ref_text.strip()
+    if not sent_rest:
+        # Single sentence — just loudness-match and write as-is
+        info = write_loudness_matched_wav(ref_wav, out_wav, target_rms_dbfs=target_rms_dbfs)
+        write_text_atomic(out_txt, sent1)
+        return {
+            "sent1": sent1,
+            "sent_rest": "",
+            "expected_frac": 1.0,
+            "cut_sample": None,
+            "out_wav": str(out_wav),
+            "out_txt": str(out_txt),
+            **info,
+        }
+
+    expected_frac = len(sent1) / len(full_text)
+
+    # Read audio
+    data, sr = sf.read(str(ref_wav), dtype="float32")
+    y = np.asarray(data, dtype=np.float32)
+    if y.ndim > 1:
+        y = y.mean(axis=1)
+    y = np.ascontiguousarray(y.reshape(-1), dtype=np.float32)
+    n = len(y)
+    if n == 0:
+        raise ValueError("Empty audio in ref_wav")
+
+    # Compute frame RMS (25ms frames, 10ms hop)
+    frame_len = max(1, int(round(sr * 0.025)))
+    hop = max(1, int(round(sr * 0.010)))
+    n_frames = max(1, 1 + (n - frame_len) // hop)
+    rms_frames = np.empty(n_frames, dtype=np.float64)
+    for i in range(n_frames):
+        seg = y[i * hop: i * hop + frame_len]
+        rms_frames[i] = float(np.sqrt(np.mean(seg * seg)))
+
+    # Search window: [expected_frac - 0.18, expected_frac + 0.18]
+    lo_frac = max(0.0, expected_frac - 0.18)
+    hi_frac = min(1.0, expected_frac + 0.18)
+    lo_frame = int(lo_frac * n_frames)
+    hi_frame = max(lo_frame + 1, int(hi_frac * n_frames))
+
+    # Find lowest-energy RMS trough in the window
+    window_rms = rms_frames[lo_frame:hi_frame]
+    trough_frame = lo_frame + int(np.argmin(window_rms))
+    cut_sample = min(n, (trough_frame * hop) + int(0.040 * sr))  # 40ms tail pad
+
+    sent1_audio = y[:cut_sample].copy()
+
+    # Loudness-match
+    matched, lm_info = match_loudness_dbfs(sent1_audio, sr, target_rms_dbfs=target_rms_dbfs)
+
+    # Write atomically
+    out_wav_p = Path(out_wav)
+    out_wav_p.parent.mkdir(parents=True, exist_ok=True)
+    tmp_wav = out_wav_p.with_name(f"{out_wav_p.stem}.tmp.{os.getpid()}{out_wav_p.suffix}")
+    sf.write(str(tmp_wav), matched, int(sr), subtype="PCM_16")
+    os.replace(tmp_wav, out_wav_p)
+    write_text_atomic(out_txt, sent1)
+
+    return {
+        "sent1": sent1,
+        "sent_rest": sent_rest,
+        "expected_frac": round(expected_frac, 4),
+        "cut_sample": int(cut_sample),
+        "out_wav": str(out_wav_p),
+        "out_txt": str(out_txt),
+        "sr": int(sr),
+        "duration_s": round(len(matched) / float(sr), 4),
+        **lm_info,
+    }
+
+
+def extract_checkpoint_weights_from_tar(
+    tar_path: Path | str,
+    out_dir: Path | str,
+    *,
+    checkpoint_name: str = "non_latest",
+) -> dict[str, Any]:
+    """Validate tar members, select checkpoint, extract weights/configs only (atomically)."""
+    tar_p = Path(tar_path)
+    out_p = Path(out_dir)
+    out_p.mkdir(parents=True, exist_ok=True)
+
+    with tarfile.open(str(tar_p), "r") as tar:
+        members = tar.getmembers()
+
+        # Validate: no absolute paths, no `..`, no symlinks/non-file/dir
+        for mem in members:
+            if mem.name.startswith("/") or mem.name.startswith(os.sep):
+                raise ValueError(f"Unsafe absolute path in tar: {mem.name}")
+            parts = Path(mem.name).parts
+            if ".." in parts:
+                raise ValueError(f"Unsafe `..` in tar member path: {mem.name}")
+            if mem.issym() or mem.islnk():
+                raise ValueError(f"Symlink in tar: {mem.name}")
+            if not (mem.isfile() or mem.isdir()):
+                raise ValueError(f"Non-file/dir member in tar: {mem.name}")
+
+        def _norm_tar_name(name: str) -> str:
+            s = name.replace("\\", "/")
+            while s.startswith("./"):
+                s = s[2:]
+            return s.rstrip("/")
+
+        # List all checkpoint-*/step-* dirs from both dir members and parent prefixes of file members
+        ckpt_dir_set: set[str] = set()
+        for mem in members:
+            clean_name = _norm_tar_name(mem.name)
+            if not clean_name:
+                continue
+            parts = Path(clean_name).parts
+            dir_parts = parts if mem.isdir() else parts[:-1]
+            for idx, part in enumerate(dir_parts):
+                if part.startswith("checkpoint-") or part.startswith("step-"):
+                    ckpt_dir_set.add("/".join(dir_parts[: idx + 1]))
+
+        def _ckpt_step_key(d: str) -> tuple[int, str]:
+            m = re.search(r"(\d+)", Path(d).name)
+            return (int(m.group(1)) if m else 0, Path(d).name)
+
+        ckpt_dirs_sorted = sorted(ckpt_dir_set, key=_ckpt_step_key)
+
+        if not ckpt_dirs_sorted:
+            raise ValueError("No checkpoint-*/step-* directories found in tar")
+
+        # Select checkpoint
+        if checkpoint_name == "non_latest":
+            if len(ckpt_dirs_sorted) < 2:
+                selected = ckpt_dirs_sorted[0]
+            else:
+                selected = ckpt_dirs_sorted[-2]  # second-newest
+        else:
+            # Find exact match by dir name
+            matches = [d for d in ckpt_dirs_sorted if Path(d).name == checkpoint_name]
+            if not matches:
+                raise ValueError(f"Checkpoint {checkpoint_name!r} not found in tar; available: {[Path(d).name for d in ckpt_dirs_sorted]}")
+            selected = matches[0]
+
+        # Extract weights/configs only (skip optimizer*, scheduler*, random_states*, *.tmp*)
+        skip_patterns = ("optimizer", "scheduler", "random_states", ".tmp")
+        extracted: list[str] = []
+        extract_root = out_p / Path(selected).name
+        extract_root.mkdir(parents=True, exist_ok=True)
+
+        for mem in members:
+            # Only extract members under the selected checkpoint dir
+            mem_norm = _norm_tar_name(mem.name)
+            if not (mem_norm == selected or mem_norm.startswith(selected + "/")):
+                continue
+            rel = mem_norm[len(selected):].lstrip("/")
+            if not rel:
+                continue
+            # Skip optimizer/scheduler/random_states/*.tmp*
+            if any(rel.startswith(sp) or ("/" + sp) in rel for sp in skip_patterns):
+                continue
+            if rel.endswith(".tmp") or ".tmp." in rel:
+                continue
+
+            target = extract_root / rel
+            if mem.isdir():
+                target.mkdir(parents=True, exist_ok=True)
+            elif mem.isfile():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                tmp = target.with_name(f"{target.name}.tmp.{os.getpid()}")
+                try:
+                    with tar.extractfile(mem) as src:
+                        if src is not None:
+                            with open(tmp, "wb") as dst_f:
+                                shutil.copyfileobj(src, dst_f, length=16 * 1024 * 1024)
+                            os.replace(tmp, target)
+                except Exception:
+                    if tmp.exists():
+                        tmp.unlink()
+                    raise
+                extracted.append(rel)
+
+        return {
+            "tar_path": str(tar_p),
+            "out_dir": str(extract_root),
+            "all_checkpoints": [Path(d).name for d in ckpt_dirs_sorted],
+            "selected_checkpoint": Path(selected).name,
+            "n_extracted_files": len(extracted),
+            "extracted_files": sorted(extracted),
+        }
+
+
+def compute_opening_drop_metrics(
+    ref_text: str,
+    hyp_text: str,
+    *,
+    prefix_words: int = 5,
+) -> dict[str, Any]:
+    """Compute opening word recall and opening-dropped flag from ref vs hyp text."""
+    def _normalize(text: str) -> list[str]:
+        # Strip tone marks, punctuation, lowercase
+        stripped = strip_surface_tones(text)
+        stripped = re.sub(r"[^\w\s]", " ", stripped)
+        stripped = re.sub(r"\s+", " ", stripped).strip().lower()
+        return [w for w in stripped.split() if w]
+
+    ref_words = _normalize(ref_text)
+    hyp_words = _normalize(hyp_text)
+
+    if not ref_words or not hyp_words:
+        return {
+            "opening_word_recall": 0.0,
+            "opening_dropped": True,
+            "len_ratio": 0.0,
+            "ref_word_count": len(ref_words),
+            "hyp_word_count": len(hyp_words),
+        }
+
+    ref_prefix = ref_words[:prefix_words]
+    hyp_window = hyp_words[: prefix_words + 3]
+
+    if not ref_prefix:
+        opening_recall = 1.0
+    else:
+        found = sum(1 for w in ref_prefix if w in hyp_window)
+        opening_recall = found / len(ref_prefix)
+
+    opening_dropped = opening_recall <= 0.2 and len(ref_words) >= 6
+    len_ratio = len(hyp_words) / len(ref_words) if ref_words else 0.0
+
+    return {
+        "opening_word_recall": round(opening_recall, 4),
+        "opening_dropped": bool(opening_dropped),
+        "len_ratio": round(len_ratio, 4),
+        "ref_word_count": len(ref_words),
+        "hyp_word_count": len(hyp_words),
+    }
+
+
+def _read_csv_mean_cer(csv_path: Path) -> tuple[float | None, int]:
+    """Read asr_griot_per_clip.csv, return (mean CER, n_clips)."""
+    if not csv_path.is_file():
+        return None, 0
+    cer_vals: list[float] = []
+    with open(csv_path, "r", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            cer = _first_not_none(
+                row.get("cer_pct") if row.get("cer_pct") not in (None, "") else None,
+                row.get("cer") if row.get("cer") not in (None, "") else None,
+                row.get("CER") if row.get("CER") not in (None, "") else None,
+            )
+            if cer is not None:
+                try:
+                    _val = float(cer)
+                    if math.isfinite(_val):
+                        cer_vals.append(_val)
+                except (ValueError, TypeError):
+                    pass
+    if not cer_vals:
+        return None, 0
+    return float(np.mean(cer_vals)), len(cer_vals)
+
+
+def _find_first_file(dirs: Sequence[Path | None], filename: str) -> Path | None:
+    """Return the first existing `d / filename` across candidate directories."""
+    seen: set[Path] = set()
+    for d in dirs:
+        if d is None:
+            continue
+        p = Path(d) / filename
+        try:
+            key = p.resolve()
+        except OSError:
+            key = p
+        if key in seen:
+            continue
+        seen.add(key)
+        if p.is_file():
+            return p
+    return None
+
+
+def summarize_cer_diagnostic(
+    arms: Sequence[Mapping[str, Any]],
+    *,
+    out_dir: Path | str,
+) -> dict[str, Any]:
+    """Aggregate per-arm CER diagnostic outputs and rank arms.
+
+    Each arm dict should have: `name`, `out_dir` (path to arm output dir), and optional
+    explicit overrides `eval30_dir`, `cf_dir`, `eval_v2_dir`, `asr_dir`.
+    Auto-discovers `asr_griot_summary.json`, `asr_griot_per_clip.csv`,
+    `kill_gate_23_report.json`, `synth_telemetry.json`, and optional `eval_v2_summary.json`.
+    Writes `cer_diag_summary.{json,md}` atomically.
+    """
+    out_root = Path(out_dir).resolve()
+    out_root.mkdir(parents=True, exist_ok=True)
+
+    arm_summaries: list[dict[str, Any]] = []
+    for arm in arms:
+        arm_name = str(arm.get("name", "unknown"))
+        arm_dir = Path(arm.get("out_dir", "."))
+        eval30_dir = Path(arm["eval30_dir"]) if arm.get("eval30_dir") else None
+        cf_dir = Path(arm["cf_dir"]) if arm.get("cf_dir") else None
+        eval_v2_dir = Path(arm["eval_v2_dir"]) if arm.get("eval_v2_dir") else None
+        asr_dir = Path(arm["asr_dir"]) if arm.get("asr_dir") else None
+
+        asr_candidates: list[Path | None] = [
+            asr_dir,
+            eval30_dir,
+            (eval30_dir / "legacy_gate") if eval30_dir else None,
+            (eval30_dir / "asr") if eval30_dir else None,
+            arm_dir,
+            arm_dir / "legacy_gate",
+            arm_dir / "eval30",
+            arm_dir / "eval30" / "legacy_gate",
+            arm_dir / "asr",
+        ]
+        cf_candidates: list[Path | None] = [
+            cf_dir,
+            arm_dir,
+            arm_dir / "cf",
+        ]
+        ev2_candidates: list[Path | None] = [
+            eval_v2_dir,
+            (eval30_dir / "eval_v2") if eval30_dir else None,
+            eval30_dir,
+            arm_dir,
+            arm_dir / "eval_v2",
+            arm_dir / "eval30" / "eval_v2",
+        ]
+        tel_candidates: list[Path | None] = [
+            arm_dir,
+            arm_dir / "eval30",
+            arm_dir / "cf",
+            eval30_dir,
+            cf_dir,
+        ]
+
+        # Prefer corpus-level cer_pct & n_scored from asr_griot_summary.json, falling back to CSV mean
+        asr_summary_path = _find_first_file(asr_candidates, "asr_griot_summary.json")
+        cer_csv = _find_first_file(asr_candidates, "asr_griot_per_clip.csv")
+        asr_summary = _load_json_if_exists(asr_summary_path)
+        csv_mean_cer, csv_n_clips = _read_csv_mean_cer(cer_csv) if cer_csv is not None else (None, 0)
+
+        summary_cer: float | None = None
+        summary_n_scored: int | None = None
+        if isinstance(asr_summary, Mapping):
+            _sc = asr_summary.get("cer_pct")
+            if _sc is not None:
+                try:
+                    summary_cer = float(_sc)
+                except (ValueError, TypeError):
+                    summary_cer = None
+            _sn = asr_summary.get("n_scored")
+            if _sn is not None:
+                try:
+                    summary_n_scored = int(_sn)
+                except (ValueError, TypeError):
+                    summary_n_scored = None
+
+        mean_cer = _first_not_none(summary_cer, csv_mean_cer)
+        n_clips = int(_first_not_none(summary_n_scored, csv_n_clips if csv_n_clips > 0 else None, 0))
+
+        # Kill-gate report
+        kg_path = _find_first_file(cf_candidates, "kill_gate_23_report.json")
+        kg_report = _load_json_if_exists(kg_path)
+        cf = (kg_report or {}).get("counterfactual") or {}
+        n_valid = _first_not_none(cf.get("n_pairs_valid"), cf.get("n_valid"))
+        n_total = _first_not_none(cf.get("n_pairs_total"), cf.get("n_total"))
+        mean_signed_delta_f0_st = cf.get("mean_signed_delta_f0_st")
+        flip_accuracy = cf.get("flip_accuracy")
+        p_value = cf.get("p_value")
+        mean_abs_carrier_delta_f0_st = cf.get("mean_abs_carrier_delta_st")
+        valid_rate = (n_valid / n_total) if (n_valid is not None and n_total) else None
+
+        # Synth telemetry (collected across unique synth_telemetry.json files in candidate dirs)
+        tel_entries: list[dict[str, Any]] = []
+        seen_tel: set[Path] = set()
+        for td in tel_candidates:
+            if td is None:
+                continue
+            tp = td / "synth_telemetry.json"
+            if not tp.is_file():
+                continue
+            try:
+                tkey = tp.resolve()
+            except OSError:
+                tkey = tp
+            if tkey in seen_tel:
+                continue
+            seen_tel.add(tkey)
+            tel_doc = _load_json_if_exists(tp)
+            entries = (tel_doc or {}).get("telemetry") or []
+            if isinstance(entries, list):
+                tel_entries.extend(e for e in entries if isinstance(e, Mapping))
+
+        raw_durs = [e.get("raw_duration_s") for e in tel_entries if e.get("raw_duration_s") is not None]
+        trim_durs = [e.get("trimmed_duration_s") for e in tel_entries if e.get("trimmed_duration_s") is not None]
+        mean_raw_dur = float(np.mean(raw_durs)) if raw_durs else None
+        mean_trim_dur = float(np.mean(trim_durs)) if trim_durs else None
+        n_short_under_1s = sum(1 for d in trim_durs if d is not None and d < 1.0)
+
+        # Opening drop metrics & eval30 audio duration from CSV (do NOT skip empty hyp_t!)
+        n_opening_dropped = 0
+        mean_len_ratio_vals: list[float] = []
+        audio_secs_vals: list[float] = []
+        if cer_csv is not None and cer_csv.is_file():
+            with open(cer_csv, "r", encoding="utf-8") as f:
+                reader = csv.DictReader(f)
+                for row in reader:
+                    if (row.get("error") or "").strip() == "missing_wav":
+                        continue
+                    ref_t = row.get("ref_n") or row.get("ref") or row.get("ref_text") or row.get("reference_text")
+                    hyp_t = row.get("hyp_n") or row.get("hyp") or row.get("hyp_text") or row.get("hypothesis_text") or ""
+                    if ref_t and ref_t.strip():
+                        odm = compute_opening_drop_metrics(ref_t, hyp_t)
+                        if odm["opening_dropped"]:
+                            n_opening_dropped += 1
+                        if odm["len_ratio"] is not None:
+                            mean_len_ratio_vals.append(odm["len_ratio"])
+                    asec = row.get("audio_secs")
+                    if asec not in (None, ""):
+                        try:
+                            audio_secs_vals.append(float(asec))
+                        except (ValueError, TypeError):
+                            pass
+
+        mean_len_ratio = float(np.mean(mean_len_ratio_vals)) if mean_len_ratio_vals else None
+        mean_eval30_audio_secs = float(np.mean(audio_secs_vals)) if audio_secs_vals else None
+
+        # Eval v2 summary
+        ev2_path = _find_first_file(ev2_candidates, "eval_v2_summary.json")
+        ev2 = _load_json_if_exists(ev2_path)
+        ev2_m = _extract_eval_v2_metrics(ev2) if ev2 else {}
+
+        is_zero_shot = bool(arm.get("zero_shot", False))
+
+        arm_summary = {
+            "name": arm_name,
+            "zero_shot": is_zero_shot,
+            "mean_cer": mean_cer,
+            "n_clips": n_clips,
+            "n_opening_dropped": n_opening_dropped,
+            "mean_len_ratio": mean_len_ratio,
+            "mean_eval30_audio_secs": mean_eval30_audio_secs,
+            "n_cf_valid": n_valid,
+            "n_cf_total": n_total,
+            "cf_valid_rate": valid_rate,
+            "mean_signed_delta_f0_st": mean_signed_delta_f0_st,
+            "flip_accuracy": flip_accuracy,
+            "p_value": p_value,
+            "mean_abs_carrier_delta_f0_st": mean_abs_carrier_delta_f0_st,
+            "mean_raw_duration_s": mean_raw_dur,
+            "mean_trimmed_duration_s": mean_trim_dur,
+            "n_short_under_1s": n_short_under_1s,
+            "tone_bacc_2class": ev2_m.get("tone_bacc_2class"),
+            "unit_r": ev2_m.get("unit_r"),
+        }
+        arm_summaries.append(arm_summary)
+
+    # Rank arms: prefer tone-preserving (valid_rate >= 0.75 & delta_f0 >= 1.5),
+    # then lowest CER, fewest opening drops, highest CF valid rate
+    def _sort_key(a: dict[str, Any]) -> tuple:
+        vr = a.get("cf_valid_rate") or 0.0
+        d0 = a.get("mean_signed_delta_f0_st") or 0.0
+        tone_preserving = 1 if (vr >= 0.75 and d0 >= 1.5) else 0
+        cer = a.get("mean_cer") if a.get("mean_cer") is not None else 999.0
+        n_drop = a.get("n_opening_dropped") or 0
+        # Sort: tone_preserving desc, cer asc, n_drop asc, valid_rate desc
+        return (-tone_preserving, cer, n_drop, -(vr or 0.0))
+
+    ranked = sorted(arm_summaries, key=_sort_key)
+
+    # Top 2 non-zero-shot arms
+    top_arms = [a["name"] for a in ranked if not a["zero_shot"]][:2]
+
+    summary = {
+        "arms": arm_summaries,
+        "ranked_arm_names": [a["name"] for a in ranked],
+        "top_arms": top_arms,
+        "created_utc": _utc_now(),
+    }
+
+    write_json_atomic(out_root / "cer_diag_summary.json", summary)
+
+    # Write markdown
+    md_lines = [
+        "# CER & Truncation Diagnostic Summary",
+        "",
+        "| Arm | ZS | Mean CER | N Clips | Opening Drops | Mean Len Ratio | CF Valid Rate | ΔF0 (st) | Flip Acc | p-value | Raw Dur (s) | Trim Dur (s) | N<1s | tone_bacc | unit_r |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for a in arm_summaries:
+        def _f(v: Any, fmt: str = ".2f") -> str:
+            if v is None:
+                return "—"
+            try:
+                return f"{float(v):{fmt}}"
+            except (TypeError, ValueError):
+                return str(v)
+        md_lines.append(
+            f"| {a['name']} | {'ZS' if a['zero_shot'] else ''} | "
+            f"{_f(a['mean_cer'], '.2f')} | {a['n_clips']} | "
+            f"{a['n_opening_dropped']} | {_f(a['mean_len_ratio'], '.3f')} | "
+            f"{_f(a['cf_valid_rate'], '.3f')} | {_f(a['mean_signed_delta_f0_st'], '.2f')} | "
+            f"{_f(a['flip_accuracy'], '.3f')} | {_f(a['p_value'], '.4g')} | "
+            f"{_f(a['mean_raw_duration_s'], '.3f')} | {_f(a['mean_trimmed_duration_s'], '.3f')} | "
+            f"{a['n_short_under_1s']} | {_f(a['tone_bacc_2class'], '.4f')} | {_f(a['unit_r'], '.4f')} |"
+        )
+    md_lines.extend(["", f"**Top arms:** {', '.join(top_arms) if top_arms else '—'}", ""])
+    write_text_atomic(out_root / "cer_diag_summary.md", "\n".join(md_lines))
+
+    return summary
+
+
 def _cmd_extract_oracle_tones(args: argparse.Namespace) -> int:
     ref_text = args.ref_text
     if args.ref_text_file:
@@ -4219,6 +5052,9 @@ def _cmd_synth_eval30(args: argparse.Namespace) -> int:
     ref_text = args.ref_text
     if args.ref_txt:
         ref_text = Path(args.ref_txt).read_text(encoding="utf-8").strip()
+    only_ks = None
+    if args.only_ks:
+        only_ks = [int(k.strip()) for k in args.only_ks.split(",") if k.strip()]
     res = run_eval30_synth(
         backbone=args.backbone,
         mode=args.mode,
@@ -4235,6 +5071,14 @@ def _cmd_synth_eval30(args: argparse.Namespace) -> int:
         force=args.force,
         use_g2p=args.use_g2p,
         g2p_backend=args.g2p_backend,
+        only_ks=only_ks,
+        speed=args.speed,
+        preprocess_prompt=not args.no_preprocess_prompt,
+        strip_downstep=args.strip_downstep,
+        unicode_form=args.unicode_form,
+        skip_trim=args.skip_trim,
+        duration_mode=args.duration_mode,
+        min_duration_s=args.min_duration_s,
     )
     print(json.dumps({"out_dir": str(args.out_dir), "n_synthesized": res["n_synthesized"]}, indent=2), flush=True)
     return 0
@@ -4271,7 +5115,11 @@ def _cmd_eval_kill_gate(args: argparse.Namespace) -> int:
             raise SystemExit("error: --phase synth/all requires --ckpt-dir")
         cf_doc = json.loads(Path(args.counterfactual_prompts).read_text(encoding="utf-8"))
         pairs = cf_doc["pairs"] if isinstance(cf_doc, dict) else cf_doc
+        if args.only_ids:
+            only_ids_set = set(s.strip() for s in args.only_ids.split(",") if s.strip())
+            pairs = [p for p in pairs if str(p.get("id", "")) in only_ids_set]
         ref_txt = Path(args.ref_txt).read_text(encoding="utf-8").strip() if args.ref_txt else args.ref_text
+        telemetry: list[dict[str, Any]] = []
         synth_fn, cleanup = _create_backbone_synthesizer(
             backbone=args.backbone,
             ckpt_dir=args.ckpt_dir,
@@ -4283,6 +5131,14 @@ def _cmd_eval_kill_gate(args: argparse.Namespace) -> int:
             seed=args.seed,
             tone_style=args.tone_style,
             work_dir=out_dir / "refs",
+            speed=args.speed,
+            preprocess_prompt=not args.no_preprocess_prompt,
+            strip_downstep=args.strip_downstep,
+            unicode_form=args.unicode_form,
+            skip_trim=args.skip_trim,
+            duration_mode=args.duration_mode,
+            min_duration_s=args.min_duration_s,
+            telemetry_out=telemetry,
         )
         try:
             synth_manifest = run_counterfactual_synth(
@@ -4292,6 +5148,7 @@ def _cmd_eval_kill_gate(args: argparse.Namespace) -> int:
                 seed=args.seed,
                 tone_style=args.tone_style,
                 force=bool(args.force),
+                telemetry_out=telemetry,
             )
         finally:
             cleanup()
@@ -4469,6 +5326,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_kg.add_argument("--no-adaptive", action="store_true")
     p_kg.add_argument("--use-g2p", action="store_true")
     p_kg.add_argument("--g2p-backend", default=None)
+    p_kg.add_argument("--only-ids", default=None, help="Comma-separated pair IDs for fast Stage A subsets")
+    p_kg.add_argument("--speed", type=float, default=1.0)
+    p_kg.add_argument("--no-preprocess-prompt", action="store_true")
+    p_kg.add_argument("--strip-downstep", action="store_true")
+    p_kg.add_argument("--unicode-form", choices=("preserve", "nfc", "nfd"), default="preserve")
+    p_kg.add_argument("--skip-trim", action="store_true")
+    p_kg.add_argument("--duration-mode", choices=("auto", "untoned_weight", "floor"), default="auto")
+    p_kg.add_argument("--min-duration-s", type=float, default=None)
 
     # 9. extract-oracle-tones
     p_eo = sub.add_parser(
@@ -4514,6 +5379,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_se.add_argument("--force", action="store_true")
     p_se.add_argument("--use-g2p", action="store_true")
     p_se.add_argument("--g2p-backend", default=None)
+    p_se.add_argument("--only-ks", default=None, help="Comma-separated k values for fast Stage A subsets")
+    p_se.add_argument("--speed", type=float, default=1.0)
+    p_se.add_argument("--no-preprocess-prompt", action="store_true")
+    p_se.add_argument("--strip-downstep", action="store_true")
+    p_se.add_argument("--unicode-form", choices=("preserve", "nfc", "nfd"), default="preserve")
+    p_se.add_argument("--skip-trim", action="store_true")
+    p_se.add_argument("--duration-mode", choices=("auto", "untoned_weight", "floor"), default="auto")
+    p_se.add_argument("--min-duration-s", type=float, default=None)
 
     # 11. summarize-probe
     p_sp = sub.add_parser(
@@ -4532,7 +5405,70 @@ def build_parser() -> argparse.ArgumentParser:
     p_sp.add_argument("--oracle-wav-dir", default=None)
     p_sp.add_argument("--ear-test-out-dir", default=None)
 
+    # 12. split-ref-sentence
+    p_srs = sub.add_parser(
+        "split-ref-sentence",
+        help="Split multi-sentence ref text at first sentence boundary",
+    )
+    p_srs.add_argument("--ref-wav", required=True)
+    p_srs.add_argument("--ref-text", default=None)
+    p_srs.add_argument("--ref-txt", default=None, help="UTF-8 text file containing reference transcript")
+    p_srs.add_argument("--out-wav", required=True)
+    p_srs.add_argument("--out-txt", required=True)
+    p_srs.add_argument("--target-rms-dbfs", type=float, default=-20.0)
+
+    # 13. extract-backup-ckpt
+    p_ebc = sub.add_parser(
+        "extract-backup-ckpt",
+        help="Extract weights/configs from a backup checkpoint tar (safe, atomic)",
+    )
+    p_ebc.add_argument("--tar-path", required=True)
+    p_ebc.add_argument("--out-dir", required=True)
+    p_ebc.add_argument("--checkpoint-name", default="non_latest")
+
+    # 14. summarize-cer-diag
+    p_scd = sub.add_parser(
+        "summarize-cer-diag",
+        help="Aggregate CER & truncation diagnostic outputs across arms",
+    )
+    p_scd.add_argument("--arms-json", required=True, help="JSON file with list of arm dicts {name, out_dir, zero_shot}")
+    p_scd.add_argument("--out-dir", required=True)
+
     return ap
+
+
+def _cmd_split_ref_sentence(args: argparse.Namespace) -> int:
+    ref_text = args.ref_text
+    if args.ref_txt:
+        ref_text = Path(args.ref_txt).read_text(encoding="utf-8").strip()
+    if not ref_text:
+        raise SystemExit("error: split-ref-sentence requires --ref-text or --ref-txt")
+    res = split_ref_first_sentence(
+        ref_wav=args.ref_wav,
+        ref_text=ref_text,
+        out_wav=args.out_wav,
+        out_txt=args.out_txt,
+        target_rms_dbfs=args.target_rms_dbfs,
+    )
+    print(json.dumps(res, indent=2, ensure_ascii=False), flush=True)
+    return 0
+
+
+def _cmd_extract_backup_ckpt(args: argparse.Namespace) -> int:
+    res = extract_checkpoint_weights_from_tar(
+        tar_path=args.tar_path,
+        out_dir=args.out_dir,
+        checkpoint_name=args.checkpoint_name,
+    )
+    print(json.dumps(res, indent=2, ensure_ascii=False), flush=True)
+    return 0
+
+
+def _cmd_summarize_cer_diag(args: argparse.Namespace) -> int:
+    arms = json.loads(Path(args.arms_json).read_text(encoding="utf-8"))
+    res = summarize_cer_diagnostic(arms, out_dir=args.out_dir)
+    print(json.dumps({"out_dir": str(args.out_dir), "top_arms": res["top_arms"]}, indent=2), flush=True)
+    return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -4549,6 +5485,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "extract-oracle-tones": _cmd_extract_oracle_tones,
         "synth-eval30": _cmd_synth_eval30,
         "summarize-probe": _cmd_summarize_probe,
+        "split-ref-sentence": _cmd_split_ref_sentence,
+        "extract-backup-ckpt": _cmd_extract_backup_ckpt,
+        "summarize-cer-diag": _cmd_summarize_cer_diag,
     }
     return handlers[args.cmd](args)
 
