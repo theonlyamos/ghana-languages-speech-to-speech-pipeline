@@ -52,6 +52,7 @@ CLI subcommands:
   export-shard-texts           Export untoned texts from cached OmniVoice Higgs token shard JSONLs
   rewrite-token-shards         Rewrite token shard JSONLs into pure 2-class oracle & v3 manifests
   summarize-exposure-v2        Aggregate Step 2.3 v2 Exposure-Bias TTS retrain arms & select winner
+  merge-checkpoints            Merge two safetensors checkpoints via linear or SLERP weight soup
 
 All heavy ML imports (`torch`, `torchaudio`, `transformers`, `accelerate`, `peft`, `omnivoice`,
 `voxcpm`, `huggingface_hub`) are strictly lazy so CPU unit tests run without GPU packages.
@@ -72,6 +73,7 @@ import re
 import select
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tarfile
@@ -5232,6 +5234,34 @@ EXPOSURE_V2_LOCKED_BASELINES: dict[str, dict[str, Any]] = {
     },
 }
 
+SWEETSPOT_V2_LOCKED_BASELINES: dict[str, dict[str, Any]] = {
+    **{k: dict(v) for k, v in EXPOSURE_V2_LOCKED_BASELINES.items()},
+    "step23_v2_arm_a_mix50": {
+        "label": "Step 2.3 v2 Arm A (mix50 from 45k)",
+        "tone_bacc_2class": 0.6852,
+        "tone_bacc_2class_excl_k106": 0.6866,
+        "unit_r": 0.4633,
+        "unit_r_excl_k106": 0.4482,
+        "cer_pct": 10.50,
+        "opening_drops": 1,
+        "opening_drops_total": 30,
+        "tier4_on_means_pass": 5,
+        "tier4_total_checks": 6,
+    },
+    "step23_v2_arm_b_v3_adapt": {
+        "label": "Step 2.3 v2 Arm B (v3 adapt from ckpt-1000)",
+        "tone_bacc_2class": 0.7112,
+        "tone_bacc_2class_excl_k106": 0.7096,
+        "unit_r": 0.4959,
+        "unit_r_excl_k106": 0.4889,
+        "cer_pct": 13.10,
+        "opening_drops": 2,
+        "opening_drops_total": 30,
+        "tier4_on_means_pass": 6,
+        "tier4_total_checks": 6,
+    },
+}
+
 EXPOSURE_V2_GATE_DEFAULTS: dict[str, Any] = {
     "min_tone_bacc_2class": 0.700,
     "stretch_tone_bacc_2class": 0.720,
@@ -6166,7 +6196,11 @@ def _load_cu_ledger_summary(cu_ledger_json: Path | str | None) -> dict[str, Any]
     }
 
 
-def _format_exposure_v2_markdown(summary: Mapping[str, Any]) -> str:
+def _format_exposure_v2_markdown(
+    summary: Mapping[str, Any],
+    *,
+    title: str | None = None,
+) -> str:
     def _f(v: Any, fmt: str = ".4f", suffix: str = "") -> str:
         fv = _safe_float(v)
         if fv is None:
@@ -6181,8 +6215,19 @@ def _format_exposure_v2_markdown(summary: Mapping[str, Any]) -> str:
         return "SKIP"
 
     th = summary.get("gate_thresholds") or EXPOSURE_V2_GATE_DEFAULTS
+    raw_title = title if isinstance(title, str) and title.strip() else None
+    if raw_title is None and isinstance(summary.get("title"), str) and str(summary["title"]).strip():
+        raw_title = str(summary["title"])
+    heading = (
+        raw_title.strip()
+        if raw_title is not None
+        else "Stage 3 Wave 2 Step 2.3 v2 — Exposure-Bias TTS Retrain Summary"
+    )
+    if not heading.startswith("#"):
+        heading = f"# {heading}"
+
     lines = [
-        "# Stage 3 Wave 2 Step 2.3 v2 — Exposure-Bias TTS Retrain Summary",
+        heading,
         "",
         f"- **Verdict:** **{summary.get('verdict', 'FAIL')}**",
         f"- **Winner Arm:** `{summary.get('winner_arm') or 'NONE'}`",
@@ -6314,10 +6359,17 @@ def summarize_exposure_v2(
     cu_ledger_json: Path | str | None = None,
     ear_test_out_dir: Path | str | None = None,
     thresholds: Mapping[str, Any] | None = None,
+    summary_prefix: str = "exposure_v2",
+    title: str | None = None,
+    include_v2_arm_baselines: bool = False,
 ) -> dict[str, Any]:
     """Aggregate Step 2.3 v2 Exposure-Bias TTS retrain arms, evaluate gates against locked
-    baselines, deterministically select `winner_arm`, write `exposure_v2_summary.{json,md}`
+    baselines, deterministically select `winner_arm`, write `<summary_prefix>_summary.{json,md}`
     atomically, and optionally copy matched ear-check WAVs into `ear_test_out_dir`."""
+    prefix = str(summary_prefix or "").strip()
+    if not prefix or "/" in prefix or "\\" in prefix or ".." in prefix:
+        raise ValueError(f"Invalid summary_prefix: {summary_prefix!r}")
+
     out_root = Path(out_dir).resolve()
     out_root.mkdir(parents=True, exist_ok=True)
 
@@ -6325,9 +6377,14 @@ def summarize_exposure_v2(
     if thresholds:
         th.update(thresholds)
 
-    pre_base = EXPOSURE_V2_LOCKED_BASELINES["pre_retrain_v3_2cl"]
-    w1_base = EXPOSURE_V2_LOCKED_BASELINES["wave1_sft_untoned"]
-    ora_base = EXPOSURE_V2_LOCKED_BASELINES["probe_oracle_a4"]
+    locked_baselines = (
+        SWEETSPOT_V2_LOCKED_BASELINES if include_v2_arm_baselines else EXPOSURE_V2_LOCKED_BASELINES
+    )
+    pre_base = locked_baselines["pre_retrain_v3_2cl"]
+    w1_base = locked_baselines["wave1_sft_untoned"]
+    ora_base = locked_baselines["probe_oracle_a4"]
+    arm_a_base = locked_baselines.get("step23_v2_arm_a_mix50")
+    arm_b_base = locked_baselines.get("step23_v2_arm_b_v3_adapt")
 
     arm_results: list[dict[str, Any]] = []
     arm_wav_sources: list[dict[str, Any]] = []
@@ -6404,6 +6461,17 @@ def summarize_exposure_v2(
                 "cer_pct": _delta(v3_cer, ora_base["cer_pct"]),
             },
         }
+        if include_v2_arm_baselines and arm_a_base is not None and arm_b_base is not None:
+            deltas["vs_arm_a_mix50"] = {
+                "tone_bacc_2class": _delta(v3_bacc, arm_a_base["tone_bacc_2class"]),
+                "unit_r": _delta(v3_ur, arm_a_base["unit_r"]),
+                "cer_pct": _delta(v3_cer, arm_a_base["cer_pct"]),
+            }
+            deltas["vs_arm_b_v3_adapt"] = {
+                "tone_bacc_2class": _delta(v3_bacc, arm_b_base["tone_bacc_2class"]),
+                "unit_r": _delta(v3_ur, arm_b_base["unit_r"]),
+                "cer_pct": _delta(v3_cer, arm_b_base["cer_pct"]),
+            }
 
         arm_entry: dict[str, Any] = {
             "name": arm_name,
@@ -6417,6 +6485,8 @@ def summarize_exposure_v2(
             "gates": gates,
             "deltas": deltas,
         }
+        if "merge_info" in arm and arm["merge_info"] is not None:
+            arm_entry["merge_info"] = _json_safe(arm["merge_info"])
         arm_results.append(arm_entry)
         arm_wav_sources.append(
             {
@@ -6534,17 +6604,697 @@ def summarize_exposure_v2(
         "winner_arm": winner_arm,
         "ranked_completed_arms": [a["name"] for a in ranked_completed],
         "gate_thresholds": th,
-        "locked_baselines": EXPOSURE_V2_LOCKED_BASELINES,
+        "locked_baselines": locked_baselines,
         "arms": arm_results,
         "tagging_stats": tagging_stats,
         "cu_ledger": cu_ledger,
         "ear_test_bundle": ear_bundle,
         "created_utc": _utc_now(),
     }
+    if title is not None:
+        summary["title"] = title
 
-    write_json_atomic(out_root / "exposure_v2_summary.json", summary)
-    write_text_atomic(out_root / "exposure_v2_summary.md", _format_exposure_v2_markdown(summary))
+    write_json_atomic(out_root / f"{prefix}_summary.json", summary)
+    write_text_atomic(
+        out_root / f"{prefix}_summary.md",
+        _format_exposure_v2_markdown(summary, title=title),
+    )
     return summary
+
+
+# ---------------------------------------------------------------------------
+# 16. Safetensors Checkpoint Weight-Soup Merging (Linear / SLERP)
+# ---------------------------------------------------------------------------
+SUPPORTED_MERGE_METHODS: tuple[str, str] = ("linear", "slerp")
+
+SAFE_CHECKPOINT_SIDECARS: tuple[str, ...] = (
+    "config.json",
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "chat_template.jinja",
+    "special_tokens_map.json",
+    "vocab.json",
+    "merges.txt",
+    "generation_config.json",
+    "preprocessor_config.json",
+)
+
+_SAFETENSORS_FLOAT_DTYPES: dict[str, np.dtype | None] = {
+    "F64": np.dtype("<f8"),
+    "F32": np.dtype("<f4"),
+    "F16": np.dtype("<f2"),
+    "BF16": None,  # stored as <u2 with IEEE-754 RNE conversion to/from float32
+}
+
+_SAFETENSORS_NON_FLOAT_DTYPES: dict[str, np.dtype] = {
+    "I64": np.dtype("<i8"),
+    "I32": np.dtype("<i4"),
+    "I16": np.dtype("<i2"),
+    "I8": np.dtype("<i1"),
+    "U8": np.dtype("<u1"),
+    "BOOL": np.dtype("|b1"),
+}
+
+_SAFETENSORS_ALL_DTYPES: frozenset[str] = frozenset(
+    set(_SAFETENSORS_FLOAT_DTYPES.keys()) | set(_SAFETENSORS_NON_FLOAT_DTYPES.keys())
+)
+
+
+def _c_contiguous_array(arr: np.ndarray, dtype: np.dtype) -> np.ndarray:
+    """Return a C-contiguous NumPy array with `dtype` while preserving 0-D scalar shape `()`."""
+    out = np.asarray(arr, dtype=dtype)
+    if out.ndim == 0:
+        return out
+    return np.ascontiguousarray(out, dtype=dtype)
+
+
+def _bf16_u16_to_f32(u16: np.ndarray) -> np.ndarray:
+    """Convert raw BF16 bit-patterns (uint16) to IEEE-754 float32."""
+    u32 = _c_contiguous_array(u16, np.dtype("<u2")).astype(np.uint32) << np.uint32(16)
+    return u32.view(np.dtype("<f4"))
+
+
+def _f32_to_bf16_u16(arr: np.ndarray) -> np.ndarray:
+    """Convert IEEE-754 float32 array to BF16 bit-patterns (uint16) using round-to-nearest-even."""
+    arr32 = _c_contiguous_array(arr, np.dtype("<f4"))
+    u32 = arr32.view(np.uint32)
+    is_nan = (u32 & np.uint32(0x7FFFFFFF)) > np.uint32(0x7F800000)
+    rounding_bias = np.uint32(0x7FFF) + ((u32 >> np.uint32(16)) & np.uint32(1))
+    rounded = ((u32 + rounding_bias) >> np.uint32(16)).astype(np.dtype("<u2"))
+    if np.any(is_nan):
+        qnan = ((u32 >> np.uint32(16)) | np.uint32(0x0040)).astype(np.dtype("<u2"))
+        rounded = np.where(is_nan, qnan, rounded).astype(np.dtype("<u2"), copy=False)
+    return _c_contiguous_array(rounded, np.dtype("<u2"))
+
+
+def _read_safetensors_numpy(path: Path) -> tuple[dict[str, tuple[str, np.ndarray]], dict[str, str]]:
+    """Read a `.safetensors` file using stdlib + NumPy (CPU fallback when torch/safetensors absent)."""
+    raw = path.read_bytes()
+    if len(raw) < 8:
+        raise ValueError(f"Invalid safetensors file (too small: {len(raw)} bytes): {path}")
+    (header_len,) = struct.unpack("<Q", raw[:8])
+    if header_len == 0 or 8 + header_len > len(raw):
+        raise ValueError(f"Invalid safetensors header length ({header_len}) in {path}")
+    header_obj = json.loads(raw[8 : 8 + header_len].decode("utf-8"))
+    if not isinstance(header_obj, dict):
+        raise ValueError(f"Safetensors header must be a JSON object in {path}")
+
+    raw_meta = header_obj.pop("__metadata__", None)
+    metadata: dict[str, str] = {}
+    if isinstance(raw_meta, Mapping):
+        metadata = {str(k): str(v) for k, v in raw_meta.items()}
+
+    data_buf = memoryview(raw)[8 + header_len :]
+    data_len = len(data_buf)
+    tensors: dict[str, tuple[str, np.ndarray]] = {}
+
+    for key, info in header_obj.items():
+        if not isinstance(info, Mapping):
+            raise ValueError(f"Malformed tensor header entry for key {key!r} in {path}")
+        dtype_str = str(info.get("dtype", ""))
+        if dtype_str not in _SAFETENSORS_ALL_DTYPES:
+            raise ValueError(f"Unsupported safetensors dtype {dtype_str!r} for key {key!r} in {path}")
+        raw_shape = info.get("shape")
+        if not isinstance(raw_shape, list) or not all(isinstance(d, int) and d >= 0 for d in raw_shape):
+            raise ValueError(f"Invalid shape {raw_shape!r} for key {key!r} in {path}")
+        shape = tuple(int(d) for d in raw_shape)
+        offsets = info.get("data_offsets")
+        if (
+            not isinstance(offsets, list)
+            or len(offsets) != 2
+            or not all(isinstance(o, int) for o in offsets)
+        ):
+            raise ValueError(f"Invalid data_offsets {offsets!r} for key {key!r} in {path}")
+        begin, end = int(offsets[0]), int(offsets[1])
+        if begin < 0 or end < begin or end > data_len:
+            raise ValueError(
+                f"Out-of-bounds data_offsets [{begin}, {end}] (data_len={data_len}) for key {key!r} in {path}"
+            )
+
+        read_dt = (
+            np.dtype("<u2")
+            if dtype_str == "BF16"
+            else (
+                _SAFETENSORS_FLOAT_DTYPES[dtype_str]
+                if dtype_str in _SAFETENSORS_FLOAT_DTYPES
+                else _SAFETENSORS_NON_FLOAT_DTYPES[dtype_str]
+            )
+        )
+        assert read_dt is not None
+        numel = math.prod(shape) if shape else 1
+        expected_nbytes = numel * read_dt.itemsize
+        if end - begin != expected_nbytes:
+            raise ValueError(
+                f"Byte length mismatch for key {key!r} in {path}: "
+                f"expected {expected_nbytes} bytes for {dtype_str}{shape}, got {end - begin}"
+            )
+        arr = np.frombuffer(data_buf, dtype=read_dt, count=numel, offset=begin).reshape(shape).copy()
+        tensors[str(key)] = (dtype_str, arr)
+
+    return tensors, metadata
+
+
+def _write_safetensors_numpy_atomic(
+    path: Path,
+    tensors: Mapping[str, tuple[str, np.ndarray]],
+    metadata: Mapping[str, str] | None = None,
+) -> Path:
+    """Atomically write tensors + metadata to a `.safetensors` file using stdlib + NumPy."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    header: dict[str, Any] = {}
+    if metadata:
+        header["__metadata__"] = {str(k): str(v) for k, v in metadata.items()}
+
+    chunks: list[bytes] = []
+    offset = 0
+    for key in sorted(tensors.keys()):
+        dtype_str, arr = tensors[key]
+        if dtype_str not in _SAFETENSORS_ALL_DTYPES:
+            raise ValueError(f"Unsupported safetensors dtype {dtype_str!r} for key {key!r}")
+        write_dt = (
+            np.dtype("<u2")
+            if dtype_str == "BF16"
+            else (
+                _SAFETENSORS_FLOAT_DTYPES[dtype_str]
+                if dtype_str in _SAFETENSORS_FLOAT_DTYPES
+                else _SAFETENSORS_NON_FLOAT_DTYPES[dtype_str]
+            )
+        )
+        assert write_dt is not None
+        arr_c = _c_contiguous_array(arr, write_dt)
+        raw_bytes = arr_c.tobytes()
+        begin = offset
+        end = offset + len(raw_bytes)
+        header[key] = {
+            "dtype": dtype_str,
+            "shape": [int(d) for d in arr_c.shape],
+            "data_offsets": [begin, end],
+        }
+        chunks.append(raw_bytes)
+        offset = end
+
+    header_bytes = json.dumps(header, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    pad = (-len(header_bytes)) % 8
+    if pad:
+        header_bytes += b" " * pad
+
+    tmp = path.with_name(f"{path.name}.tmp.{os.getpid()}.{uuid.uuid4().hex[:8]}")
+    try:
+        with open(tmp, "wb") as fh:
+            fh.write(struct.pack("<Q", len(header_bytes)))
+            fh.write(header_bytes)
+            for chunk in chunks:
+                if chunk:
+                    fh.write(chunk)
+        os.replace(tmp, path)
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
+    return path
+
+
+def _try_import_safetensors_torch() -> tuple[Any, Any, Any] | None:
+    try:
+        import torch  # type: ignore[import-not-found]
+        from safetensors import safe_open  # type: ignore[import-not-found]
+        from safetensors.torch import save_file  # type: ignore[import-not-found]
+
+        return torch, safe_open, save_file
+    except ImportError:
+        return None
+
+
+def _is_excluded_checkpoint_sidecar(filename: str) -> bool:
+    low = filename.lower()
+    if any(tok in low for tok in ("optimizer", "scheduler", "random_states")):
+        return True
+    if low == "train_config.json":
+        return True
+    if low.endswith((".safetensors", ".pt", ".bin")):
+        return True
+    return False
+
+
+def _merge_safetensors_torch(
+    st_a: Path,
+    st_b: Path,
+    out_st: Path,
+    *,
+    alpha: float,
+    method: str,
+    torch_mod: Any,
+    safe_open_fn: Any,
+    save_file_fn: Any,
+) -> dict[str, Any]:
+    torch_dtype_names = {
+        torch_mod.float64: "F64",
+        torch_mod.float32: "F32",
+        torch_mod.float16: "F16",
+        torch_mod.bfloat16: "BF16",
+        torch_mod.int64: "I64",
+        torch_mod.int32: "I32",
+        torch_mod.int16: "I16",
+        torch_mod.int8: "I8",
+        torch_mod.uint8: "U8",
+        torch_mod.bool: "BOOL",
+    }
+
+    merged_tensors: dict[str, Any] = {}
+    dtypes_seen: set[str] = set()
+    n_float = 0
+    n_non_float = 0
+    n_slerp_fallbacks = 0
+    sum_sq_ab = 0.0
+    sum_sq_a = 0.0
+    sum_sq_b = 0.0
+    sum_sq_ma = 0.0
+    sum_sq_mb = 0.0
+    max_abs_diff_ab = 0.0
+
+    with torch_mod.no_grad():
+        with (
+            safe_open_fn(str(st_a), framework="pt", device="cpu") as fa,
+            safe_open_fn(str(st_b), framework="pt", device="cpu") as fb,
+        ):
+            keys_a = set(fa.keys())
+            keys_b = set(fb.keys())
+            if keys_a != keys_b:
+                only_a = sorted(keys_a - keys_b)[:5]
+                only_b = sorted(keys_b - keys_a)[:5]
+                raise ValueError(
+                    f"Checkpoint key set mismatch between {st_a} and {st_b}: "
+                    f"only_in_a={only_a}, only_in_b={only_b}"
+                )
+
+            meta_a = fa.metadata() or {}
+            out_metadata = {str(k): str(v) for k, v in meta_a.items()}
+            out_metadata["wave2_merge_alpha"] = str(alpha)
+            out_metadata["wave2_merge_method"] = str(method)
+
+            for key in sorted(keys_a):
+                ta = fa.get_tensor(key)
+                tb = fb.get_tensor(key)
+                if ta.shape != tb.shape:
+                    raise ValueError(
+                        f"Tensor shape mismatch for key {key!r}: {tuple(ta.shape)} vs {tuple(tb.shape)}"
+                    )
+                if ta.dtype != tb.dtype:
+                    raise ValueError(
+                        f"Tensor dtype mismatch for key {key!r}: {ta.dtype} vs {tb.dtype}"
+                    )
+                dtypes_seen.add(torch_dtype_names.get(ta.dtype, str(ta.dtype)))
+
+                if not ta.is_floating_point():
+                    if not torch_mod.equal(ta, tb):
+                        raise ValueError(
+                            f"Non-float tensor mismatch for key {key!r} (dtype={ta.dtype})"
+                        )
+                    merged_tensors[key] = ta.clone().contiguous()
+                    n_non_float += 1
+                    continue
+
+                n_float += 1
+                if not torch_mod.isfinite(ta).all():
+                    raise ValueError(f"Non-finite values (NaN/Inf) in ckpt_a for key {key!r}")
+                if not torch_mod.isfinite(tb).all():
+                    raise ValueError(f"Non-finite values (NaN/Inf) in ckpt_b for key {key!r}")
+
+                a32 = ta.to(dtype=torch_mod.float32)
+                b32 = tb.to(dtype=torch_mod.float32)
+                if not torch_mod.isfinite(a32).all():
+                    raise ValueError(f"Non-finite values (NaN/Inf) in ckpt_a float32 for key {key!r}")
+                if not torch_mod.isfinite(b32).all():
+                    raise ValueError(f"Non-finite values (NaN/Inf) in ckpt_b float32 for key {key!r}")
+
+                if method == "linear":
+                    merged32 = (1.0 - alpha) * a32 + alpha * b32
+                else:
+                    va = a32.reshape(-1)
+                    vb = b32.reshape(-1)
+                    norm_a = (
+                        float(torch_mod.linalg.vector_norm(va, dtype=torch_mod.float64).item())
+                        if va.numel() > 0
+                        else 0.0
+                    )
+                    norm_b = (
+                        float(torch_mod.linalg.vector_norm(vb, dtype=torch_mod.float64).item())
+                        if vb.numel() > 0
+                        else 0.0
+                    )
+                    if norm_a < 1e-12 or norm_b < 1e-12:
+                        n_slerp_fallbacks += 1
+                        merged32 = (1.0 - alpha) * a32 + alpha * b32
+                    else:
+                        ua = va / norm_a
+                        ub = vb / norm_b
+                        cos_sim = float(torch_mod.dot(ua, ub).item())
+                        if not math.isfinite(cos_sim) or abs(cos_sim) > 0.9995:
+                            n_slerp_fallbacks += 1
+                            merged32 = (1.0 - alpha) * a32 + alpha * b32
+                        else:
+                            omega = math.acos(max(-1.0, min(1.0, cos_sim)))
+                            sin_omega = math.sin(omega)
+                            s_a = math.sin((1.0 - alpha) * omega) / sin_omega
+                            s_b = math.sin(alpha * omega) / sin_omega
+                            target_norm = (1.0 - alpha) * norm_a + alpha * norm_b
+                            merged32 = ((s_a * ua + s_b * ub) * target_norm).reshape(a32.shape)
+
+                if not torch_mod.isfinite(merged32).all():
+                    raise ValueError(f"Non-finite values (NaN/Inf) in merged output for key {key!r}")
+
+                merged_out = merged32.to(dtype=ta.dtype).contiguous()
+                if not torch_mod.isfinite(merged_out).all():
+                    raise ValueError(
+                        f"Non-finite values (NaN/Inf) in merged output after cast to {ta.dtype} for key {key!r}"
+                    )
+                m32_eval = merged_out.to(dtype=torch_mod.float32)
+
+                diff_ab = a32 - b32
+                sum_sq_ab += float(torch_mod.sum(diff_ab * diff_ab, dtype=torch_mod.float64).item())
+                sum_sq_a += float(torch_mod.sum(a32 * a32, dtype=torch_mod.float64).item())
+                sum_sq_b += float(torch_mod.sum(b32 * b32, dtype=torch_mod.float64).item())
+                if diff_ab.numel() > 0:
+                    max_abs_diff_ab = max(max_abs_diff_ab, float(diff_ab.abs().max().item()))
+                diff_ma = m32_eval - a32
+                diff_mb = m32_eval - b32
+                sum_sq_ma += float(torch_mod.sum(diff_ma * diff_ma, dtype=torch_mod.float64).item())
+                sum_sq_mb += float(torch_mod.sum(diff_mb * diff_mb, dtype=torch_mod.float64).item())
+
+                merged_tensors[key] = merged_out
+
+    out_st.parent.mkdir(parents=True, exist_ok=True)
+    tmp_st = out_st.with_name(f"{out_st.name}.tmp.{os.getpid()}.{uuid.uuid4().hex[:8]}")
+    try:
+        save_file_fn(merged_tensors, str(tmp_st), metadata=out_metadata)
+        os.replace(tmp_st, out_st)
+    except Exception:
+        tmp_st.unlink(missing_ok=True)
+        raise
+
+    l2_diff_ab = math.sqrt(sum_sq_ab)
+    norm_a_total = math.sqrt(sum_sq_a)
+    norm_b_total = math.sqrt(sum_sq_b)
+    if norm_a_total > 1e-12:
+        rel_l2_diff_ab = l2_diff_ab / norm_a_total
+    elif norm_b_total > 1e-12:
+        rel_l2_diff_ab = l2_diff_ab / norm_b_total
+    else:
+        rel_l2_diff_ab = 0.0
+
+    return {
+        "backend": "safetensors_torch",
+        "n_tensors": len(merged_tensors),
+        "n_float_tensors": n_float,
+        "n_non_float_tensors": n_non_float,
+        "n_slerp_fallbacks": n_slerp_fallbacks,
+        "dtypes_seen": sorted(dtypes_seen),
+        "l2_diff_ab": l2_diff_ab,
+        "rel_l2_diff_ab": rel_l2_diff_ab,
+        "max_abs_diff_ab": max_abs_diff_ab,
+        "l2_diff_merged_vs_a": math.sqrt(sum_sq_ma),
+        "l2_diff_merged_vs_b": math.sqrt(sum_sq_mb),
+        "safetensors_metadata": out_metadata,
+    }
+
+
+def _merge_safetensors_numpy(
+    st_a: Path,
+    st_b: Path,
+    out_st: Path,
+    *,
+    alpha: float,
+    method: str,
+) -> dict[str, Any]:
+    tensors_a, meta_a = _read_safetensors_numpy(st_a)
+    tensors_b, _meta_b = _read_safetensors_numpy(st_b)
+
+    keys_a = set(tensors_a.keys())
+    keys_b = set(tensors_b.keys())
+    if keys_a != keys_b:
+        only_a = sorted(keys_a - keys_b)[:5]
+        only_b = sorted(keys_b - keys_a)[:5]
+        raise ValueError(
+            f"Checkpoint key set mismatch between {st_a} and {st_b}: "
+            f"only_in_a={only_a}, only_in_b={only_b}"
+        )
+
+    out_metadata = {str(k): str(v) for k, v in meta_a.items()}
+    out_metadata["wave2_merge_alpha"] = str(alpha)
+    out_metadata["wave2_merge_method"] = str(method)
+
+    merged_tensors: dict[str, tuple[str, np.ndarray]] = {}
+    dtypes_seen: set[str] = set()
+    n_float = 0
+    n_non_float = 0
+    n_slerp_fallbacks = 0
+    sum_sq_ab = 0.0
+    sum_sq_a = 0.0
+    sum_sq_b = 0.0
+    sum_sq_ma = 0.0
+    sum_sq_mb = 0.0
+    max_abs_diff_ab = 0.0
+
+    w_a32 = np.float32(1.0 - alpha)
+    w_b32 = np.float32(alpha)
+
+    for key in sorted(keys_a):
+        dt_a, arr_a = tensors_a[key]
+        dt_b, arr_b = tensors_b[key]
+        if arr_a.shape != arr_b.shape:
+            raise ValueError(
+                f"Tensor shape mismatch for key {key!r}: {arr_a.shape} vs {arr_b.shape}"
+            )
+        if dt_a != dt_b:
+            raise ValueError(f"Tensor dtype mismatch for key {key!r}: {dt_a} vs {dt_b}")
+        dtypes_seen.add(dt_a)
+
+        if dt_a not in _SAFETENSORS_FLOAT_DTYPES:
+            if not np.array_equal(arr_a, arr_b):
+                raise ValueError(f"Non-float tensor mismatch for key {key!r} (dtype={dt_a})")
+            merged_tensors[key] = (dt_a, _c_contiguous_array(arr_a.copy(), _SAFETENSORS_NON_FLOAT_DTYPES[dt_a]))
+            n_non_float += 1
+            continue
+
+        n_float += 1
+        if dt_a == "BF16":
+            a32 = _bf16_u16_to_f32(arr_a)
+            b32 = _bf16_u16_to_f32(arr_b)
+        else:
+            if not np.isfinite(arr_a).all():
+                raise ValueError(f"Non-finite values (NaN/Inf) in ckpt_a for key {key!r}")
+            if not np.isfinite(arr_b).all():
+                raise ValueError(f"Non-finite values (NaN/Inf) in ckpt_b for key {key!r}")
+            a32 = arr_a.astype(np.float32, copy=False)
+            b32 = arr_b.astype(np.float32, copy=False)
+
+        if not np.isfinite(a32).all():
+            raise ValueError(f"Non-finite values (NaN/Inf) in ckpt_a float32 for key {key!r}")
+        if not np.isfinite(b32).all():
+            raise ValueError(f"Non-finite values (NaN/Inf) in ckpt_b float32 for key {key!r}")
+
+        if method == "linear":
+            merged32 = (w_a32 * a32 + w_b32 * b32).astype(np.float32, copy=False)
+        else:
+            va = a32.reshape(-1)
+            vb = b32.reshape(-1)
+            if va.size == 0:
+                norm_a = 0.0
+                norm_b = 0.0
+            else:
+                va64 = va.astype(np.float64)
+                vb64 = vb.astype(np.float64)
+                norm_a = float(np.linalg.norm(va64))
+                norm_b = float(np.linalg.norm(vb64))
+            if norm_a < 1e-12 or norm_b < 1e-12:
+                n_slerp_fallbacks += 1
+                merged32 = (w_a32 * a32 + w_b32 * b32).astype(np.float32, copy=False)
+            else:
+                ua = (va / np.float32(norm_a)).astype(np.float32, copy=False)
+                ub = (vb / np.float32(norm_b)).astype(np.float32, copy=False)
+                cos_sim = float(np.dot(ua.astype(np.float64), ub.astype(np.float64)))
+                if not math.isfinite(cos_sim) or abs(cos_sim) > 0.9995:
+                    n_slerp_fallbacks += 1
+                    merged32 = (w_a32 * a32 + w_b32 * b32).astype(np.float32, copy=False)
+                else:
+                    omega = math.acos(max(-1.0, min(1.0, cos_sim)))
+                    sin_omega = math.sin(omega)
+                    s_a = np.float32(math.sin((1.0 - alpha) * omega) / sin_omega)
+                    s_b = np.float32(math.sin(alpha * omega) / sin_omega)
+                    target_norm = np.float32((1.0 - alpha) * norm_a + alpha * norm_b)
+                    merged32 = ((s_a * ua + s_b * ub) * target_norm).reshape(a32.shape).astype(
+                        np.float32, copy=False
+                    )
+
+        if not np.isfinite(merged32).all():
+            raise ValueError(f"Non-finite values (NaN/Inf) in merged output for key {key!r}")
+
+        if dt_a == "BF16":
+            merged_out = _f32_to_bf16_u16(merged32)
+            m32_eval = _bf16_u16_to_f32(merged_out)
+            merged_out_c = _c_contiguous_array(merged_out, np.dtype("<u2"))
+        elif dt_a == "F16":
+            merged_out_c = _c_contiguous_array(merged32, np.dtype("<f2"))
+            m32_eval = merged_out_c.astype(np.float32)
+        elif dt_a == "F32":
+            merged_out_c = _c_contiguous_array(merged32, np.dtype("<f4"))
+            m32_eval = merged_out_c
+        else:  # F64
+            merged_out_c = _c_contiguous_array(merged32, np.dtype("<f8"))
+            m32_eval = merged_out_c.astype(np.float32)
+
+        if not np.isfinite(m32_eval).all():
+            raise ValueError(
+                f"Non-finite values (NaN/Inf) in merged output after cast to {dt_a} for key {key!r}"
+            )
+
+        diff_ab = a32.astype(np.float64) - b32.astype(np.float64)
+        sum_sq_ab += float(np.sum(diff_ab * diff_ab))
+        sum_sq_a += float(np.sum(a32.astype(np.float64) ** 2))
+        sum_sq_b += float(np.sum(b32.astype(np.float64) ** 2))
+        if diff_ab.size > 0:
+            max_abs_diff_ab = max(max_abs_diff_ab, float(np.max(np.abs(diff_ab))))
+        diff_ma = m32_eval.astype(np.float64) - a32.astype(np.float64)
+        diff_mb = m32_eval.astype(np.float64) - b32.astype(np.float64)
+        sum_sq_ma += float(np.sum(diff_ma * diff_ma))
+        sum_sq_mb += float(np.sum(diff_mb * diff_mb))
+
+        merged_tensors[key] = (dt_a, merged_out_c)
+
+    _write_safetensors_numpy_atomic(out_st, merged_tensors, out_metadata)
+
+    l2_diff_ab = math.sqrt(sum_sq_ab)
+    norm_a_total = math.sqrt(sum_sq_a)
+    norm_b_total = math.sqrt(sum_sq_b)
+    if norm_a_total > 1e-12:
+        rel_l2_diff_ab = l2_diff_ab / norm_a_total
+    elif norm_b_total > 1e-12:
+        rel_l2_diff_ab = l2_diff_ab / norm_b_total
+    else:
+        rel_l2_diff_ab = 0.0
+
+    return {
+        "backend": "numpy_fallback",
+        "n_tensors": len(merged_tensors),
+        "n_float_tensors": n_float,
+        "n_non_float_tensors": n_non_float,
+        "n_slerp_fallbacks": n_slerp_fallbacks,
+        "dtypes_seen": sorted(dtypes_seen),
+        "l2_diff_ab": l2_diff_ab,
+        "rel_l2_diff_ab": rel_l2_diff_ab,
+        "max_abs_diff_ab": max_abs_diff_ab,
+        "l2_diff_merged_vs_a": math.sqrt(sum_sq_ma),
+        "l2_diff_merged_vs_b": math.sqrt(sum_sq_mb),
+        "safetensors_metadata": out_metadata,
+    }
+
+
+def merge_safetensors_checkpoints(
+    ckpt_a: Path | str,
+    ckpt_b: Path | str,
+    out_dir: Path | str,
+    *,
+    alpha: float = 0.5,
+    method: str = "linear",
+    verify_config_match: bool = True,
+    overwrite: bool = False,
+) -> dict[str, Any]:
+    """Interpolate `(1 - alpha) * A + alpha * B` across two `.safetensors` checkpoints.
+
+    Supports `"linear"` and `"slerp"` interpolation in float32 with strict key/shape/dtype,
+    non-float equality, and finiteness checks. Uses `safetensors` + `torch` when importable,
+    falling back transparently to a stdlib+NumPy `.safetensors` reader/writer on CPU.
+    """
+    if isinstance(alpha, bool):
+        raise ValueError(f"alpha must be a finite float in [0.0, 1.0], got bool {alpha!r}")
+    try:
+        alpha_f = float(alpha)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"alpha must be a finite float in [0.0, 1.0], got {alpha!r}") from exc
+    if not math.isfinite(alpha_f) or not (0.0 <= alpha_f <= 1.0):
+        raise ValueError(f"alpha must be finite and in [0.0, 1.0], got {alpha!r}")
+    if method not in SUPPORTED_MERGE_METHODS:
+        raise ValueError(f"Unsupported merge method {method!r}; expected one of {SUPPORTED_MERGE_METHODS}")
+
+    ckpt_a_dir = Path(ckpt_a)
+    ckpt_b_dir = Path(ckpt_b)
+    out_p = Path(out_dir)
+
+    st_a = ckpt_a_dir / "model.safetensors"
+    st_b = ckpt_b_dir / "model.safetensors"
+    if not st_a.is_file():
+        raise FileNotFoundError(f"Missing checkpoint A weights: {st_a}")
+    if not st_b.is_file():
+        raise FileNotFoundError(f"Missing checkpoint B weights: {st_b}")
+
+    out_st = out_p / "model.safetensors"
+    if out_st.exists() and not overwrite:
+        raise FileExistsError(
+            f"Merged checkpoint already exists (pass overwrite=True to replace): {out_st}"
+        )
+
+    config_verified = False
+    if verify_config_match:
+        cfg_a_path = ckpt_a_dir / "config.json"
+        cfg_b_path = ckpt_b_dir / "config.json"
+        if cfg_a_path.is_file() and cfg_b_path.is_file():
+            cfg_a = json.loads(cfg_a_path.read_text(encoding="utf-8"))
+            cfg_b = json.loads(cfg_b_path.read_text(encoding="utf-8"))
+            if cfg_a != cfg_b:
+                raise ValueError(
+                    f"config.json mismatch between {cfg_a_path} and {cfg_b_path} "
+                    f"(pass verify_config_match=False to override)"
+                )
+            config_verified = True
+
+    st_torch = _try_import_safetensors_torch()
+    if st_torch is not None:
+        torch_mod, safe_open_fn, save_file_fn = st_torch
+        diag = _merge_safetensors_torch(
+            st_a,
+            st_b,
+            out_st,
+            alpha=alpha_f,
+            method=method,
+            torch_mod=torch_mod,
+            safe_open_fn=safe_open_fn,
+            save_file_fn=save_file_fn,
+        )
+    else:
+        diag = _merge_safetensors_numpy(
+            st_a,
+            st_b,
+            out_st,
+            alpha=alpha_f,
+            method=method,
+        )
+
+    copied_sidecars: list[str] = []
+    for fname in SAFE_CHECKPOINT_SIDECARS:
+        if _is_excluded_checkpoint_sidecar(fname):
+            continue
+        src = ckpt_a_dir / fname
+        if src.is_file():
+            copy_file_atomic(src, out_p / fname)
+            copied_sidecars.append(fname)
+
+    meta_path = out_p / "merge_metadata.json"
+    result: dict[str, Any] = {
+        "schema_version": "wave2_merge.1",
+        "ckpt_a": str(ckpt_a_dir.resolve()),
+        "ckpt_b": str(ckpt_b_dir.resolve()),
+        "out_dir": str(out_p.resolve()),
+        "out_safetensors": str(out_st.resolve()),
+        "merge_metadata_json": str(meta_path.resolve()),
+        "alpha": alpha_f,
+        "method": method,
+        "verify_config_match": bool(verify_config_match),
+        "config_verified": config_verified,
+        "copied_sidecars": copied_sidecars,
+        **diag,
+        "created_utc": _utc_now(),
+    }
+    write_json_atomic(meta_path, result)
+    return result
 
 
 def _cmd_extract_oracle_tones(args: argparse.Namespace) -> int:
@@ -7008,10 +7758,30 @@ def build_parser() -> argparse.ArgumentParser:
         help="Aggregate Step 2.3 v2 Exposure-Bias TTS retrain arms & select winner",
     )
     p_sev.add_argument("--arms-json", required=True, help="JSON file with list of arm dicts (or {'arms': [...]})")
-    p_sev.add_argument("--out-dir", required=True, help="Output directory for exposure_v2_summary.{json,md}")
+    p_sev.add_argument("--out-dir", required=True, help="Output directory for <prefix>_summary.{json,md}")
     p_sev.add_argument("--tagging-stats-json", default=None, help="Optional exposure_tagging_stats.json")
     p_sev.add_argument("--cu-ledger-json", default=None, help="Optional cu_ledger.json")
     p_sev.add_argument("--ear-test-out-dir", default=None, help="Optional directory to collect matched ear-check WAVs")
+    p_sev.add_argument("--summary-prefix", default="exposure_v2", help="Output filename prefix (<prefix>_summary.{json,md})")
+    p_sev.add_argument("--title", default=None, help="Optional Markdown H1 title override")
+    p_sev.add_argument(
+        "--include-v2-arm-baselines",
+        action="store_true",
+        help="Include Step 2.3 v2 Arm A/B locked baselines and deltas",
+    )
+
+    # 18. merge-checkpoints
+    p_mc = sub.add_parser(
+        "merge-checkpoints",
+        help="Merge two safetensors checkpoints via linear or SLERP weight soup",
+    )
+    p_mc.add_argument("--ckpt-a", required=True, help="Path to checkpoint A directory (with model.safetensors)")
+    p_mc.add_argument("--ckpt-b", required=True, help="Path to checkpoint B directory (with model.safetensors)")
+    p_mc.add_argument("--out-dir", required=True, help="Output directory for merged checkpoint")
+    p_mc.add_argument("--alpha", type=float, default=0.5, help="Interpolation weight for ckpt_b in [0.0, 1.0]")
+    p_mc.add_argument("--method", choices=SUPPORTED_MERGE_METHODS, default="linear", help="Merge method (linear or slerp)")
+    p_mc.add_argument("--no-verify-config", action="store_true", help="Skip config.json equality check")
+    p_mc.add_argument("--overwrite", action="store_true", help="Allow overwriting an existing merged model.safetensors")
 
     return ap
 
@@ -7080,11 +7850,15 @@ def _cmd_summarize_exposure_v2(args: argparse.Namespace) -> int:
         tagging_stats_json=args.tagging_stats_json,
         cu_ledger_json=args.cu_ledger_json,
         ear_test_out_dir=args.ear_test_out_dir,
+        summary_prefix=args.summary_prefix,
+        title=args.title,
+        include_v2_arm_baselines=bool(args.include_v2_arm_baselines),
     )
     print(
         json.dumps(
             {
                 "out_dir": str(args.out_dir),
+                "summary_prefix": args.summary_prefix,
                 "winner_arm": res["winner_arm"],
                 "verdict": res["verdict"],
                 "n_arms": len(res["arms"]),
@@ -7094,6 +7868,20 @@ def _cmd_summarize_exposure_v2(args: argparse.Namespace) -> int:
         ),
         flush=True,
     )
+    return 0
+
+
+def _cmd_merge_checkpoints(args: argparse.Namespace) -> int:
+    res = merge_safetensors_checkpoints(
+        args.ckpt_a,
+        args.ckpt_b,
+        args.out_dir,
+        alpha=args.alpha,
+        method=args.method,
+        verify_config_match=not args.no_verify_config,
+        overwrite=bool(args.overwrite),
+    )
+    print(json.dumps(_json_safe(res), indent=2, ensure_ascii=False), flush=True)
     return 0
 
 
@@ -7117,6 +7905,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "export-shard-texts": _cmd_export_shard_texts,
         "rewrite-token-shards": _cmd_rewrite_token_shards,
         "summarize-exposure-v2": _cmd_summarize_exposure_v2,
+        "merge-checkpoints": _cmd_merge_checkpoints,
     }
     return handlers[args.cmd](args)
 

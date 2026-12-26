@@ -1512,9 +1512,10 @@ def test_cli_parser_all_14_subcommands_and_mode_guards():
         "export-shard-texts",
         "rewrite-token-shards",
         "summarize-exposure-v2",
+        "merge-checkpoints",
     }
     assert set(subparsers_action.choices.keys()) == expected_cmds
-    assert len(subparsers_action.choices) == 17
+    assert len(subparsers_action.choices) == 18
 
     # Parse all 3 new subcommands with required + optional flags
     ns_eo = ap.parse_args(
@@ -1633,6 +1634,82 @@ def test_cli_parser_all_14_subcommands_and_mode_guards():
     assert ns_sev.tagging_stats_json == "/tmp/tag.json"
     assert ns_sev.cu_ledger_json == "/tmp/cu.json"
     assert ns_sev.ear_test_out_dir == "/tmp/ear"
+    assert ns_sev.summary_prefix == "exposure_v2"
+    assert ns_sev.title is None
+    assert ns_sev.include_v2_arm_baselines is False
+
+    ns_sev_ext = ap.parse_args(
+        [
+            "summarize-exposure-v2",
+            "--arms-json",
+            "/tmp/arms.json",
+            "--out-dir",
+            "/tmp/out",
+            "--summary-prefix",
+            "sweetspot_v21",
+            "--title",
+            "Sweet-Spot Summary",
+            "--include-v2-arm-baselines",
+        ]
+    )
+    assert ns_sev_ext.summary_prefix == "sweetspot_v21"
+    assert ns_sev_ext.title == "Sweet-Spot Summary"
+    assert ns_sev_ext.include_v2_arm_baselines is True
+
+    # Parse merge-checkpoints with defaults and all optional flags
+    ns_mc_def = ap.parse_args(
+        [
+            "merge-checkpoints",
+            "--ckpt-a",
+            "/tmp/a",
+            "--ckpt-b",
+            "/tmp/b",
+            "--out-dir",
+            "/tmp/merged",
+        ]
+    )
+    assert ns_mc_def.cmd == "merge-checkpoints"
+    assert ns_mc_def.alpha == pytest.approx(0.5)
+    assert ns_mc_def.method == "linear"
+    assert ns_mc_def.no_verify_config is False
+    assert ns_mc_def.overwrite is False
+
+    ns_mc_opt = ap.parse_args(
+        [
+            "merge-checkpoints",
+            "--ckpt-a",
+            "/tmp/a",
+            "--ckpt-b",
+            "/tmp/b",
+            "--out-dir",
+            "/tmp/merged",
+            "--alpha",
+            "0.35",
+            "--method",
+            "slerp",
+            "--no-verify-config",
+            "--overwrite",
+        ]
+    )
+    assert ns_mc_opt.alpha == pytest.approx(0.35)
+    assert ns_mc_opt.method == "slerp"
+    assert ns_mc_opt.no_verify_config is True
+    assert ns_mc_opt.overwrite is True
+
+    with pytest.raises(SystemExit):
+        ap.parse_args(
+            [
+                "merge-checkpoints",
+                "--ckpt-a",
+                "/tmp/a",
+                "--ckpt-b",
+                "/tmp/b",
+                "--out-dir",
+                "/tmp/merged",
+                "--method",
+                "invalid",
+            ]
+        )
 
     # zero_shot MUST be rejected by build-train-config and train, but accepted by eval-kill-gate & synth-eval30
     with pytest.raises(SystemExit):
@@ -3780,3 +3857,738 @@ def test_summarize_exposure_v2_verdicts_zero_preservation_and_no_completed_arms(
     )
     assert s_tie["winner_arm"] == "arm_a"
     assert s_tie["ranked_completed_arms"] == ["arm_a", "arm_z"]
+
+
+# ---------------------------------------------------------------------------
+# 19. Step 2.3 v2.1 Sweet-Spot Weight Soup & Summary Extension Tests
+# ---------------------------------------------------------------------------
+def _make_dummy_safetensors_ckpt(
+    ckpt_dir: Path,
+    tensors: dict[str, tuple[str, np.ndarray]],
+    *,
+    metadata: dict[str, str] | None = None,
+    config: dict[str, Any] | None = None,
+    extra_files: dict[str, bytes] | None = None,
+) -> Path:
+    ckpt_dir.mkdir(parents=True, exist_ok=True)
+    W2._write_safetensors_numpy_atomic(ckpt_dir / "model.safetensors", tensors, metadata)
+    if config is not None:
+        W2.write_json_atomic(ckpt_dir / "config.json", config)
+    for fname, content in (extra_files or {}).items():
+        (ckpt_dir / fname).write_bytes(content)
+    return ckpt_dir
+
+
+def test_bf16_round_to_nearest_even_conversion():
+    # Exact bit patterns verifying IEEE-754 round-to-nearest-even (ties-to-even)
+    f32_bits = np.array(
+        [
+            0x3F808000,  # +1.0 + 0.5 ULP (tie, LSB=0 -> stays 0x3F80)
+            0x3F818000,  # tie, LSB=1 -> rounds up to 0x3F82
+            0xBF808000,  # negative tie, LSB=0 -> stays 0xBF80
+            0xBF818000,  # negative tie, LSB=1 -> rounds away from 0 to 0xBF82
+            0x3F817FFF,  # just below tie -> stays 0x3F81
+            0x3F808001,  # just above tie -> rounds up to 0x3F81
+            0x00000000,  # +0.0 -> 0x0000
+            0x80000000,  # -0.0 -> 0x8000
+            0x7F800000,  # +Inf -> 0x7F80
+            0xFF800000,  # -Inf -> 0xFF80
+        ],
+        dtype=np.uint32,
+    )
+    f32_vals = f32_bits.view(np.float32)
+    got_u16 = W2._f32_to_bf16_u16(f32_vals)
+    expected_u16 = np.array(
+        [0x3F80, 0x3F82, 0xBF80, 0xBF82, 0x3F81, 0x3F81, 0x0000, 0x8000, 0x7F80, 0xFF80],
+        dtype=np.uint16,
+    )
+    assert np.array_equal(got_u16, expected_u16)
+
+    # NaN with only low mantissa bits set must remain NaN (not turn into Inf)
+    snan = np.array([0x7F800001], dtype=np.uint32).view(np.float32)
+    bf_nan = W2._f32_to_bf16_u16(snan)
+    assert np.isnan(W2._bf16_u16_to_f32(bf_nan)).all()
+
+    # Exact representable values round-trip cleanly (including 0-D scalar shape preservation)
+    exact = np.array([0.0, 1.0, -2.5, 0.125, 3.75, -16.0], dtype=np.float32)
+    rt = W2._bf16_u16_to_f32(W2._f32_to_bf16_u16(exact))
+    assert np.array_equal(rt, exact)
+    scalar_bf16 = W2._f32_to_bf16_u16(np.array(1.5, dtype=np.float32))
+    assert scalar_bf16.shape == ()
+    scalar_rt = W2._bf16_u16_to_f32(scalar_bf16)
+    assert scalar_rt.shape == ()
+    assert float(scalar_rt) == pytest.approx(1.5)
+
+
+def test_merge_safetensors_checkpoints_linear_dtypes_metadata_sidecars_and_cli(
+    tmp_path: Path, capsys
+):
+    a_bf16_f32 = np.array([[1.0, -2.0], [3.0, 4.0]], dtype=np.float32)
+    b_bf16_f32 = np.array([[5.0, 2.0], [-1.0, 0.0]], dtype=np.float32)
+    tensors_a: dict[str, tuple[str, np.ndarray]] = {
+        "w_f64": ("F64", np.array([2.0, -4.0], dtype=np.float64)),
+        "w_f32": ("F32", np.array([[1.0, 3.0], [5.0, 7.0]], dtype=np.float32)),
+        "w_f16": ("F16", np.array([1.0, 2.0, 4.0], dtype=np.float16)),
+        "w_bf16": ("BF16", W2._f32_to_bf16_u16(a_bf16_f32)),
+        "scalar_f32": ("F32", np.array(2.0, dtype=np.float32)),
+        "step_i64": ("I64", np.array([0, 42, -99], dtype=np.int64)),
+        "idx_i32": ("I32", np.array([1, 2], dtype=np.int32)),
+        "idx_i16": ("I16", np.array([-3, 4], dtype=np.int16)),
+        "idx_i8": ("I8", np.array([-5, 6], dtype=np.int8)),
+        "mask_u8": ("U8", np.array([0, 255], dtype=np.uint8)),
+        "flag_bool": ("BOOL", np.array([True, False], dtype=np.bool_)),
+    }
+    tensors_b: dict[str, tuple[str, np.ndarray]] = {
+        "w_f64": ("F64", np.array([6.0, 0.0], dtype=np.float64)),
+        "w_f32": ("F32", np.array([[5.0, 7.0], [9.0, 11.0]], dtype=np.float32)),
+        "w_f16": ("F16", np.array([5.0, 6.0, 8.0], dtype=np.float16)),
+        "w_bf16": ("BF16", W2._f32_to_bf16_u16(b_bf16_f32)),
+        "scalar_f32": ("F32", np.array(6.0, dtype=np.float32)),
+        "step_i64": ("I64", np.array([0, 42, -99], dtype=np.int64)),
+        "idx_i32": ("I32", np.array([1, 2], dtype=np.int32)),
+        "idx_i16": ("I16", np.array([-3, 4], dtype=np.int16)),
+        "idx_i8": ("I8", np.array([-5, 6], dtype=np.int8)),
+        "mask_u8": ("U8", np.array([0, 255], dtype=np.uint8)),
+        "flag_bool": ("BOOL", np.array([True, False], dtype=np.bool_)),
+    }
+
+    safe_sidecars = {
+        "tokenizer.json": b'{"tok": 1}',
+        "tokenizer_config.json": b'{"model_max_length": 2048}',
+        "chat_template.jinja": b"{{ text }}",
+        "special_tokens_map.json": b'{"eos_token": "</s>"}',
+        "vocab.json": b'{"a": 0}',
+        "merges.txt": b"#version: 0.2\n",
+        "generation_config.json": b'{"do_sample": false}',
+        "preprocessor_config.json": b'{"sr": 24000}',
+    }
+    excluded_files = {
+        "optimizer.bin": b"opt",
+        "optimizer_state.pt": b"opt2",
+        "scheduler.bin": b"sched",
+        "random_states_0.pkl": b"rng",
+        "train_config.json": b'{"lr": 1e-5}',
+        "extra.safetensors": b"not_copied",
+        "extra_weights.pt": b"pt_file",
+        "pytorch_model.bin": b"bin_file",
+    }
+
+    ckpt_a = _make_dummy_safetensors_ckpt(
+        tmp_path / "ckpt_a",
+        tensors_a,
+        metadata={"format": "pt", "source_tag": "arm_a"},
+        config={"model_type": "omnivoice", "hidden_size": 1024},
+        extra_files={**safe_sidecars, **excluded_files},
+    )
+    ckpt_b = _make_dummy_safetensors_ckpt(
+        tmp_path / "ckpt_b",
+        tensors_b,
+        metadata={"format": "pt", "source_tag": "arm_b"},
+        config={"hidden_size": 1024, "model_type": "omnivoice"},
+    )
+
+    out_dir = tmp_path / "merged_25"
+    res = W2.merge_safetensors_checkpoints(ckpt_a, ckpt_b, out_dir, alpha=0.25, method="linear")
+
+    assert res["backend"] in ("safetensors_torch", "numpy_fallback")
+    assert res["alpha"] == pytest.approx(0.25)
+    assert res["method"] == "linear"
+    assert res["config_verified"] is True
+    assert res["n_tensors"] == 11
+    assert res["n_float_tensors"] == 5
+    assert res["n_non_float_tensors"] == 6
+    assert set(res["dtypes_seen"]) == {"F64", "F32", "F16", "BF16", "I64", "I32", "I16", "I8", "U8", "BOOL"}
+
+    # Diagnostics: linear alpha=0.25 => dist(merged, A) == 0.25 * dist(A, B), dist(merged, B) == 0.75 * dist(A, B)
+    assert res["l2_diff_ab"] > 0.0
+    assert res["rel_l2_diff_ab"] > 0.0
+    assert res["max_abs_diff_ab"] == pytest.approx(4.0)
+    assert res["l2_diff_merged_vs_a"] == pytest.approx(0.25 * res["l2_diff_ab"], rel=1e-4)
+    assert res["l2_diff_merged_vs_b"] == pytest.approx(0.75 * res["l2_diff_ab"], rel=1e-4)
+
+    # Read back merged safetensors & verify dtypes, values, and __metadata__
+    merged_tensors, merged_meta = W2._read_safetensors_numpy(out_dir / "model.safetensors")
+    assert merged_meta["format"] == "pt"
+    assert merged_meta["source_tag"] == "arm_a"
+    assert merged_meta["wave2_merge_alpha"] == "0.25"
+    assert merged_meta["wave2_merge_method"] == "linear"
+
+    assert merged_tensors["w_f64"][0] == "F64"
+    assert np.allclose(merged_tensors["w_f64"][1], np.array([3.0, -3.0], dtype=np.float64))
+    assert merged_tensors["w_f32"][0] == "F32"
+    assert np.allclose(merged_tensors["w_f32"][1], np.array([[2.0, 4.0], [6.0, 8.0]], dtype=np.float32))
+    assert merged_tensors["w_f16"][0] == "F16"
+    assert np.allclose(merged_tensors["w_f16"][1], np.array([2.0, 3.0, 5.0], dtype=np.float16))
+    assert merged_tensors["w_bf16"][0] == "BF16"
+    assert np.allclose(
+        W2._bf16_u16_to_f32(merged_tensors["w_bf16"][1]),
+        np.array([[2.0, -1.0], [2.0, 3.0]], dtype=np.float32),
+    )
+    assert merged_tensors["scalar_f32"][1].shape == ()
+    assert float(merged_tensors["scalar_f32"][1]) == pytest.approx(3.0)
+
+    # Non-float tensors preserved exactly unchanged
+    for k in ("step_i64", "idx_i32", "idx_i16", "idx_i8", "mask_u8", "flag_bool"):
+        assert merged_tensors[k][0] == tensors_a[k][0]
+        assert np.array_equal(merged_tensors[k][1], tensors_a[k][1])
+
+    # Sidecars copied, excluded files NOT copied
+    for fname in ("config.json", *safe_sidecars.keys()):
+        assert (out_dir / fname).is_file()
+    for fname in excluded_files.keys():
+        assert not (out_dir / fname).exists()
+    assert (out_dir / "merge_metadata.json").is_file()
+    saved_meta = json.loads((out_dir / "merge_metadata.json").read_text(encoding="utf-8"))
+    assert saved_meta["l2_diff_ab"] == pytest.approx(res["l2_diff_ab"])
+
+    # Boundary alphas: alpha=0.0 matches A; alpha=1.0 matches B
+    res0 = W2.merge_safetensors_checkpoints(ckpt_a, ckpt_b, tmp_path / "merged_0", alpha=0.0)
+    assert res0["l2_diff_merged_vs_a"] == pytest.approx(0.0)
+    assert res0["l2_diff_merged_vs_b"] == pytest.approx(res["l2_diff_ab"])
+
+    res1 = W2.merge_safetensors_checkpoints(ckpt_a, ckpt_b, tmp_path / "merged_1", alpha=1.0)
+    assert res1["l2_diff_merged_vs_b"] == pytest.approx(0.0)
+    assert res1["l2_diff_merged_vs_a"] == pytest.approx(res["l2_diff_ab"])
+
+    # CLI roundtrip + --overwrite
+    cli_out = tmp_path / "merged_cli"
+    rc = W2.main(
+        [
+            "merge-checkpoints",
+            "--ckpt-a",
+            str(ckpt_a),
+            "--ckpt-b",
+            str(ckpt_b),
+            "--out-dir",
+            str(cli_out),
+            "--alpha",
+            "0.5",
+            "--method",
+            "linear",
+        ]
+    )
+    assert rc == 0
+    cli_json = json.loads(capsys.readouterr().out)
+    assert cli_json["alpha"] == pytest.approx(0.5)
+    assert cli_json["n_tensors"] == 11
+    assert (cli_out / "model.safetensors").is_file()
+
+    rc2 = W2.main(
+        [
+            "merge-checkpoints",
+            "--ckpt-a",
+            str(ckpt_a),
+            "--ckpt-b",
+            str(ckpt_b),
+            "--out-dir",
+            str(cli_out),
+            "--alpha",
+            "0.75",
+            "--overwrite",
+        ]
+    )
+    assert rc2 == 0
+    cli_json2 = json.loads(capsys.readouterr().out)
+    assert cli_json2["alpha"] == pytest.approx(0.75)
+
+
+def test_merge_safetensors_checkpoints_slerp_and_fallbacks(tmp_path: Path, capsys):
+    # Orthogonal (true SLERP), zero-norm (fallback), collinear (fallback), antiparallel (fallback), empty (fallback)
+    tensors_a = {
+        "ortho": ("F32", np.array([2.0, 0.0], dtype=np.float32)),
+        "zero_norm": ("F32", np.array([0.0, 0.0], dtype=np.float32)),
+        "collinear": ("F32", np.array([1.0, 0.0], dtype=np.float32)),
+        "antiparallel": ("F32", np.array([1.0, 0.0], dtype=np.float32)),
+        "empty": ("F32", np.zeros((0, 4), dtype=np.float32)),
+    }
+    tensors_b = {
+        "ortho": ("F32", np.array([0.0, 4.0], dtype=np.float32)),
+        "zero_norm": ("F32", np.array([2.0, 4.0], dtype=np.float32)),
+        "collinear": ("F32", np.array([3.0, 0.0], dtype=np.float32)),
+        "antiparallel": ("F32", np.array([-3.0, 0.0], dtype=np.float32)),
+        "empty": ("F32", np.zeros((0, 4), dtype=np.float32)),
+    }
+    ckpt_a = _make_dummy_safetensors_ckpt(tmp_path / "slerp_a", tensors_a)
+    ckpt_b = _make_dummy_safetensors_ckpt(tmp_path / "slerp_b", tensors_b)
+
+    out_dir = tmp_path / "slerp_out"
+    rc = W2.main(
+        [
+            "merge-checkpoints",
+            "--ckpt-a",
+            str(ckpt_a),
+            "--ckpt-b",
+            str(ckpt_b),
+            "--out-dir",
+            str(out_dir),
+            "--alpha",
+            "0.5",
+            "--method",
+            "slerp",
+        ]
+    )
+    assert rc == 0
+    res = json.loads(capsys.readouterr().out)
+    assert res["method"] == "slerp"
+    assert res["n_slerp_fallbacks"] == 4  # zero_norm, collinear, antiparallel, empty
+
+    merged, meta = W2._read_safetensors_numpy(out_dir / "model.safetensors")
+    assert meta["wave2_merge_method"] == "slerp"
+
+    # ortho: norm_a=2, norm_b=4 => target_norm=3, direction=[1/sqrt(2), 1/sqrt(2)]
+    expected_ortho = np.array([3.0 / math.sqrt(2.0), 3.0 / math.sqrt(2.0)], dtype=np.float32)
+    assert np.allclose(merged["ortho"][1], expected_ortho, atol=1e-5)
+    # Fallbacks match linear interpolation
+    assert np.allclose(merged["zero_norm"][1], np.array([1.0, 2.0], dtype=np.float32))
+    assert np.allclose(merged["collinear"][1], np.array([2.0, 0.0], dtype=np.float32))
+    assert np.allclose(merged["antiparallel"][1], np.array([-1.0, 0.0], dtype=np.float32))
+    assert merged["empty"][1].shape == (0, 4)
+
+
+def test_merge_safetensors_checkpoints_error_guards(tmp_path: Path):
+    base_a = _make_dummy_safetensors_ckpt(
+        tmp_path / "base_a",
+        {"w": ("F32", np.array([1.0, 2.0], dtype=np.float32)), "idx": ("I64", np.array([7], dtype=np.int64))},
+        config={"hidden_size": 512},
+    )
+    base_b = _make_dummy_safetensors_ckpt(
+        tmp_path / "base_b",
+        {"w": ("F32", np.array([3.0, 4.0], dtype=np.float32)), "idx": ("I64", np.array([7], dtype=np.int64))},
+        config={"hidden_size": 512},
+    )
+
+    # 1. Invalid alpha & method
+    for bad_alpha in (-0.01, 1.01, float("nan"), float("inf"), float("-inf"), True, False):
+        with pytest.raises(ValueError, match="alpha"):
+            W2.merge_safetensors_checkpoints(base_a, base_b, tmp_path / "o", alpha=bad_alpha)
+    with pytest.raises(ValueError, match="method"):
+        W2.merge_safetensors_checkpoints(base_a, base_b, tmp_path / "o", method="ties")
+
+    # 2. Missing model.safetensors
+    with pytest.raises(FileNotFoundError):
+        W2.merge_safetensors_checkpoints(tmp_path / "no_a", base_b, tmp_path / "o")
+    with pytest.raises(FileNotFoundError):
+        W2.merge_safetensors_checkpoints(base_a, tmp_path / "no_b", tmp_path / "o")
+
+    # 3. Existing out_dir/model.safetensors with overwrite=False -> FileExistsError
+    existing_out = tmp_path / "existing_out"
+    W2.merge_safetensors_checkpoints(base_a, base_b, existing_out, alpha=0.5)
+    with pytest.raises(FileExistsError):
+        W2.merge_safetensors_checkpoints(base_a, base_b, existing_out, alpha=0.5, overwrite=False)
+
+    # 4. config.json mismatch with verify_config_match=True -> ValueError; False -> succeeds
+    diff_cfg_b = _make_dummy_safetensors_ckpt(
+        tmp_path / "diff_cfg_b",
+        {"w": ("F32", np.array([3.0, 4.0], dtype=np.float32)), "idx": ("I64", np.array([7], dtype=np.int64))},
+        config={"hidden_size": 768},
+    )
+    with pytest.raises(ValueError, match="config.json mismatch"):
+        W2.merge_safetensors_checkpoints(base_a, diff_cfg_b, tmp_path / "cfg_err", verify_config_match=True)
+    res_noverify = W2.merge_safetensors_checkpoints(
+        base_a, diff_cfg_b, tmp_path / "cfg_ok", verify_config_match=False
+    )
+    assert res_noverify["config_verified"] is False
+
+    # 5. Key set mismatch
+    bad_keys_b = _make_dummy_safetensors_ckpt(
+        tmp_path / "bad_keys_b",
+        {"w": ("F32", np.array([3.0, 4.0], dtype=np.float32)), "other_key": ("I64", np.array([7], dtype=np.int64))},
+    )
+    with pytest.raises(ValueError, match="other_key"):
+        W2.merge_safetensors_checkpoints(base_a, bad_keys_b, tmp_path / "k_err")
+
+    # 6. Shape mismatch naming key
+    bad_shape_b = _make_dummy_safetensors_ckpt(
+        tmp_path / "bad_shape_b",
+        {"w": ("F32", np.array([3.0, 4.0, 5.0], dtype=np.float32)), "idx": ("I64", np.array([7], dtype=np.int64))},
+    )
+    with pytest.raises(ValueError, match="shape mismatch.*'w'"):
+        W2.merge_safetensors_checkpoints(base_a, bad_shape_b, tmp_path / "s_err")
+
+    # 7. Dtype mismatch naming key
+    bad_dtype_b = _make_dummy_safetensors_ckpt(
+        tmp_path / "bad_dtype_b",
+        {"w": ("F16", np.array([3.0, 4.0], dtype=np.float16)), "idx": ("I64", np.array([7], dtype=np.int64))},
+    )
+    with pytest.raises(ValueError, match="dtype mismatch.*'w'"):
+        W2.merge_safetensors_checkpoints(base_a, bad_dtype_b, tmp_path / "d_err")
+
+    # 8. Non-float mismatch naming key
+    bad_i64_b = _make_dummy_safetensors_ckpt(
+        tmp_path / "bad_i64_b",
+        {"w": ("F32", np.array([3.0, 4.0], dtype=np.float32)), "idx": ("I64", np.array([8], dtype=np.int64))},
+    )
+    with pytest.raises(ValueError, match="Non-float tensor mismatch.*'idx'"):
+        W2.merge_safetensors_checkpoints(base_a, bad_i64_b, tmp_path / "i_err")
+
+    # 9. NaN / Inf in float tensors (F32 & BF16)
+    nan_a = _make_dummy_safetensors_ckpt(
+        tmp_path / "nan_a",
+        {"w": ("F32", np.array([float("nan"), 2.0], dtype=np.float32)), "idx": ("I64", np.array([7], dtype=np.int64))},
+    )
+    with pytest.raises(ValueError, match="Non-finite.*'w'"):
+        W2.merge_safetensors_checkpoints(nan_a, base_b, tmp_path / "nan_err")
+
+    inf_b = _make_dummy_safetensors_ckpt(
+        tmp_path / "inf_b",
+        {"w": ("F32", np.array([float("inf"), 2.0], dtype=np.float32)), "idx": ("I64", np.array([7], dtype=np.int64))},
+    )
+    with pytest.raises(ValueError, match="Non-finite.*'w'"):
+        W2.merge_safetensors_checkpoints(base_a, inf_b, tmp_path / "inf_err")
+
+    bf16_nan_a = _make_dummy_safetensors_ckpt(
+        tmp_path / "bf16_nan_a",
+        {"bf": ("BF16", np.array([0x7FC0, 0x3F80], dtype=np.uint16))},
+    )
+    bf16_ok_b = _make_dummy_safetensors_ckpt(
+        tmp_path / "bf16_ok_b",
+        {"bf": ("BF16", np.array([0x3F80, 0x3F80], dtype=np.uint16))},
+    )
+    with pytest.raises(ValueError, match="Non-finite.*'bf'"):
+        W2.merge_safetensors_checkpoints(bf16_nan_a, bf16_ok_b, tmp_path / "bf_err")
+
+
+def test_summarize_exposure_v2_sweetspot_extensions_and_backward_compat(tmp_path: Path, capsys):
+    # 1. EXPOSURE_V2_LOCKED_BASELINES untouched; SWEETSPOT_V2_LOCKED_BASELINES has Arm A & Arm B
+    assert set(W2.EXPOSURE_V2_LOCKED_BASELINES.keys()) == {
+        "wave1_sft_untoned",
+        "probe_oracle_a4",
+        "pre_retrain_v3_2cl",
+    }
+    assert set(W2.SWEETSPOT_V2_LOCKED_BASELINES.keys()) == {
+        "wave1_sft_untoned",
+        "probe_oracle_a4",
+        "pre_retrain_v3_2cl",
+        "step23_v2_arm_a_mix50",
+        "step23_v2_arm_b_v3_adapt",
+    }
+    arm_a_base = W2.SWEETSPOT_V2_LOCKED_BASELINES["step23_v2_arm_a_mix50"]
+    assert arm_a_base["tone_bacc_2class"] == pytest.approx(0.6852)
+    assert arm_a_base["tone_bacc_2class_excl_k106"] == pytest.approx(0.6866)
+    assert arm_a_base["unit_r"] == pytest.approx(0.4633)
+    assert arm_a_base["unit_r_excl_k106"] == pytest.approx(0.4482)
+    assert arm_a_base["cer_pct"] == pytest.approx(10.50)
+    assert arm_a_base["opening_drops"] == 1
+    assert arm_a_base["opening_drops_total"] == 30
+    assert arm_a_base["tier4_on_means_pass"] == 5
+    assert arm_a_base["tier4_total_checks"] == 6
+
+    arm_b_base = W2.SWEETSPOT_V2_LOCKED_BASELINES["step23_v2_arm_b_v3_adapt"]
+    assert arm_b_base["tone_bacc_2class"] == pytest.approx(0.7112)
+    assert arm_b_base["tone_bacc_2class_excl_k106"] == pytest.approx(0.7096)
+    assert arm_b_base["unit_r"] == pytest.approx(0.4959)
+    assert arm_b_base["unit_r_excl_k106"] == pytest.approx(0.4889)
+    assert arm_b_base["cer_pct"] == pytest.approx(13.10)
+    assert arm_b_base["opening_drops"] == 2
+    assert arm_b_base["opening_drops_total"] == 30
+    assert arm_b_base["tier4_on_means_pass"] == 6
+    assert arm_b_base["tier4_total_checks"] == 6
+
+    # 2. Build one synthetic sweet-spot soup arm with merge_info
+    long_ref = "saa aduane yi yɛ papa paa na me kɔɔ afuom"
+    soup_dir = tmp_path / "soup_alpha_050"
+    _write_exposure_eval30_fixture(
+        soup_dir / "eval30_v3_2cl",
+        bacc=0.7150,
+        unit_r=0.4900,
+        cer_pct=11.20,
+        hnr_db=15.5,
+        glitch=0.0020,
+        t4_pass=6,
+        per_clip_ev2=[
+            {"k": 100, "id": "s100", "tone_bacc_2class": 0.715, "unit_r": 0.49, "frame_r": 0.55, "hnr_db": 15.5, "pitch_glitch_rate": 0.002, "tier4_pass_count": 6, "error": ""},
+        ],
+        per_clip_asr=[
+            {"k": 100, "id": "s100", "ref": long_ref, "ref_n": long_ref, "hyp": long_ref, "hyp_n": long_ref, "cer_pct": 11.2, "wer_pct": 20.0, "audio_secs": 3.0, "error": ""},
+        ],
+    )
+    merge_info = {"alpha": 0.5, "method": "linear", "ckpt_a": "arm_a", "ckpt_b": "arm_b"}
+    arms_list = [
+        {"name": "soup_a050", "out_dir": str(soup_dir), "merge_info": merge_info},
+    ]
+
+    # 3. Default call remains backward-compatible
+    default_out = tmp_path / "default_out"
+    s_def = W2.summarize_exposure_v2(arms_list, out_dir=default_out)
+    assert (default_out / "exposure_v2_summary.json").is_file()
+    assert (default_out / "exposure_v2_summary.md").is_file()
+    assert set(s_def["locked_baselines"].keys()) == set(W2.EXPOSURE_V2_LOCKED_BASELINES.keys())
+    assert "vs_arm_a_mix50" not in s_def["arms"][0]["deltas"]
+    assert "vs_arm_b_v3_adapt" not in s_def["arms"][0]["deltas"]
+    assert s_def["arms"][0]["merge_info"] == merge_info
+    assert (default_out / "exposure_v2_summary.md").read_text(encoding="utf-8").startswith(
+        "# Stage 3 Wave 2 Step 2.3 v2 — Exposure-Bias TTS Retrain Summary\n"
+    )
+
+    # 4. Extended call via CLI with --summary-prefix, --title, --include-v2-arm-baselines
+    arms_json = tmp_path / "sweetspot_arms.json"
+    W2.write_json_atomic(arms_json, {"arms": arms_list})
+    ext_out = tmp_path / "ext_out"
+    custom_title = "Stage 3 Wave 2 Step 2.3 v2.1 — Sweet-Spot Weight Soup Summary"
+    rc = W2.main(
+        [
+            "summarize-exposure-v2",
+            "--arms-json",
+            str(arms_json),
+            "--out-dir",
+            str(ext_out),
+            "--summary-prefix",
+            "sweetspot_v21",
+            "--title",
+            custom_title,
+            "--include-v2-arm-baselines",
+        ]
+    )
+    assert rc == 0
+    cli_out = json.loads(capsys.readouterr().out)
+    assert cli_out["summary_prefix"] == "sweetspot_v21"
+    assert cli_out["verdict"] == "PASS"
+
+    assert (ext_out / "sweetspot_v21_summary.json").is_file()
+    assert (ext_out / "sweetspot_v21_summary.md").is_file()
+    assert not (ext_out / "exposure_v2_summary.json").exists()
+
+    s_ext = json.loads((ext_out / "sweetspot_v21_summary.json").read_text(encoding="utf-8"))
+    md_ext = (ext_out / "sweetspot_v21_summary.md").read_text(encoding="utf-8")
+    assert md_ext.startswith(f"# {custom_title}\n")
+    assert "step23_v2_arm_a_mix50" in md_ext
+    assert "step23_v2_arm_b_v3_adapt" in md_ext
+    assert set(s_ext["locked_baselines"].keys()) == set(W2.SWEETSPOT_V2_LOCKED_BASELINES.keys())
+
+    deltas = s_ext["arms"][0]["deltas"]
+    assert deltas["vs_arm_a_mix50"]["tone_bacc_2class"] == pytest.approx(0.7150 - 0.6852, abs=1e-6)
+    assert deltas["vs_arm_a_mix50"]["unit_r"] == pytest.approx(0.4900 - 0.4633, abs=1e-6)
+    assert deltas["vs_arm_a_mix50"]["cer_pct"] == pytest.approx(11.20 - 10.50, abs=1e-6)
+    assert deltas["vs_arm_b_v3_adapt"]["tone_bacc_2class"] == pytest.approx(0.7150 - 0.7112, abs=1e-6)
+    assert deltas["vs_arm_b_v3_adapt"]["unit_r"] == pytest.approx(0.4900 - 0.4959, abs=1e-6)
+    assert deltas["vs_arm_b_v3_adapt"]["cer_pct"] == pytest.approx(11.20 - 13.10, abs=1e-6)
+    assert s_ext["arms"][0]["merge_info"] == merge_info
+
+    # 5. Invalid summary_prefix rejected
+    for bad_prefix in ("", "   ", "../escape", "sub/dir"):
+        with pytest.raises(ValueError, match="summary_prefix"):
+            W2.summarize_exposure_v2(arms_list, out_dir=tmp_path / "bad_p", summary_prefix=bad_prefix)
+
+
+def test_merge_safetensors_checkpoints_torch_backend_parity_and_guards(
+    tmp_path: Path, monkeypatch
+):
+    """Exercise the primary `safetensors_torch` backend with a minimal mock torch/safetensors layer
+    and confirm exact parity with `numpy_fallback` across linear, SLERP, and error guards."""
+    from contextlib import nullcontext
+
+    class _FakeTorch:
+        float64 = "F64"
+        float32 = "F32"
+        float16 = "F16"
+        bfloat16 = "BF16"
+        int64 = "I64"
+        int32 = "I32"
+        int16 = "I16"
+        int8 = "I8"
+        uint8 = "U8"
+        bool = "BOOL"
+
+        _FLOAT_DTYPES = frozenset({"F64", "F32", "F16", "BF16"})
+
+        class _Tensor:
+            def __init__(self, dt: str, arr: np.ndarray) -> None:
+                self.dtype = dt
+                self._arr = arr
+
+            @property
+            def shape(self) -> tuple[int, ...]:
+                return tuple(self._arr.shape)
+
+            def is_floating_point(self) -> bool:
+                return self.dtype in _FakeTorch._FLOAT_DTYPES
+
+            def numel(self) -> int:
+                return int(self._arr.size)
+
+            def clone(self) -> "_FakeTorch._Tensor":
+                return _FakeTorch._Tensor(self.dtype, self._arr.copy())
+
+            def contiguous(self) -> "_FakeTorch._Tensor":
+                return self
+
+            def reshape(self, *shape: Any) -> "_FakeTorch._Tensor":
+                shp = shape[0] if len(shape) == 1 and isinstance(shape[0], tuple) else shape
+                return _FakeTorch._Tensor(self.dtype, self._arr.reshape(shp))
+
+            def to(self, *, dtype: str) -> "_FakeTorch._Tensor":
+                if dtype == self.dtype:
+                    return self.clone()
+                if self.dtype == "BF16":
+                    f32 = W2._bf16_u16_to_f32(self._arr)
+                else:
+                    f32 = self._arr.astype(np.float32)
+                if dtype == "F32":
+                    return _FakeTorch._Tensor("F32", f32)
+                if dtype == "BF16":
+                    return _FakeTorch._Tensor("BF16", W2._f32_to_bf16_u16(f32))
+                if dtype == "F16":
+                    return _FakeTorch._Tensor("F16", f32.astype(np.float16))
+                if dtype == "F64":
+                    return _FakeTorch._Tensor("F64", f32.astype(np.float64))
+                raise ValueError(dtype)
+
+            def abs(self) -> "_FakeTorch._Tensor":
+                return _FakeTorch._Tensor(self.dtype, np.abs(self._arr))
+
+            def max(self) -> "_FakeTorch._Tensor":
+                return _FakeTorch._Tensor(self.dtype, np.array(np.max(self._arr)))
+
+            def item(self) -> float:
+                return float(self._arr.item())
+
+            def all(self) -> bool:
+                return bool(np.all(self._arr))
+
+            def _as_num(self) -> np.ndarray:
+                return W2._bf16_u16_to_f32(self._arr) if self.dtype == "BF16" else self._arr
+
+            def __mul__(self, other: Any) -> "_FakeTorch._Tensor":
+                ov = other._as_num() if isinstance(other, _FakeTorch._Tensor) else other
+                return _FakeTorch._Tensor("F32", (self._as_num() * ov).astype(np.float32))
+
+            def __rmul__(self, other: Any) -> "_FakeTorch._Tensor":
+                return self.__mul__(other)
+
+            def __truediv__(self, other: Any) -> "_FakeTorch._Tensor":
+                return _FakeTorch._Tensor("F32", (self._as_num() / other).astype(np.float32))
+
+            def __add__(self, other: Any) -> "_FakeTorch._Tensor":
+                ov = other._as_num() if isinstance(other, _FakeTorch._Tensor) else other
+                return _FakeTorch._Tensor("F32", (self._as_num() + ov).astype(np.float32))
+
+            def __sub__(self, other: Any) -> "_FakeTorch._Tensor":
+                ov = other._as_num() if isinstance(other, _FakeTorch._Tensor) else other
+                return _FakeTorch._Tensor("F32", (self._as_num() - ov).astype(np.float32))
+
+        @staticmethod
+        def no_grad():
+            return nullcontext()
+
+        @staticmethod
+        def equal(a: _Tensor, b: _Tensor) -> bool:
+            return a.dtype == b.dtype and np.array_equal(a._arr, b._arr)
+
+        @staticmethod
+        def isfinite(a: _Tensor) -> _Tensor:
+            return _FakeTorch._Tensor("BOOL", np.isfinite(a._as_num()))
+
+        @staticmethod
+        def dot(a: _Tensor, b: _Tensor) -> _Tensor:
+            return _FakeTorch._Tensor("F32", np.array(np.dot(a._as_num(), b._as_num()), dtype=np.float32))
+
+        @staticmethod
+        def sum(a: _Tensor, *, dtype: str = "F64") -> _Tensor:
+            return _FakeTorch._Tensor(dtype, np.array(np.sum(a._as_num().astype(np.float64)), dtype=np.float64))
+
+        class linalg:
+            @staticmethod
+            def vector_norm(a: "_FakeTorch._Tensor", *, dtype: str = "F64") -> "_FakeTorch._Tensor":
+                return _FakeTorch._Tensor(
+                    dtype, np.array(np.linalg.norm(a._as_num().astype(np.float64)), dtype=np.float64)
+                )
+
+    class _FakeSafeOpen:
+        def __init__(self, path: str, *, framework: str, device: str) -> None:
+            assert framework == "pt" and device == "cpu"
+            self._tensors, self._meta = W2._read_safetensors_numpy(Path(path))
+
+        def __enter__(self) -> "_FakeSafeOpen":
+            return self
+
+        def __exit__(self, *args: Any) -> None:
+            return None
+
+        def keys(self) -> list[str]:
+            return list(self._tensors.keys())
+
+        def metadata(self) -> dict[str, str]:
+            return dict(self._meta)
+
+        def get_tensor(self, key: str) -> _FakeTorch._Tensor:
+            dt, arr = self._tensors[key]
+            return _FakeTorch._Tensor(dt, arr)
+
+    def _fake_save_file(tensors: dict[str, _FakeTorch._Tensor], filename: str, metadata: dict[str, str] | None = None) -> None:
+        raw = {k: (v.dtype, v._arr) for k, v in tensors.items()}
+        W2._write_safetensors_numpy_atomic(Path(filename), raw, metadata)
+
+    ckpt_a = _make_dummy_safetensors_ckpt(
+        tmp_path / "pt_a",
+        {
+            "ortho": ("F32", np.array([2.0, 0.0], dtype=np.float32)),
+            "bf": ("BF16", W2._f32_to_bf16_u16(np.array([1.0, 3.0], dtype=np.float32))),
+            "col": ("F32", np.array([1.0, 0.0], dtype=np.float32)),
+            "idx": ("I64", np.array([10, 20], dtype=np.int64)),
+        },
+        metadata={"format": "pt"},
+        config={"arch": "omnivoice"},
+    )
+    ckpt_b = _make_dummy_safetensors_ckpt(
+        tmp_path / "pt_b",
+        {
+            "ortho": ("F32", np.array([0.0, 4.0], dtype=np.float32)),
+            "bf": ("BF16", W2._f32_to_bf16_u16(np.array([5.0, 7.0], dtype=np.float32))),
+            "col": ("F32", np.array([3.0, 0.0], dtype=np.float32)),
+            "idx": ("I64", np.array([10, 20], dtype=np.int64)),
+        },
+        metadata={"format": "pt"},
+        config={"arch": "omnivoice"},
+    )
+
+    # First run numpy_fallback baseline
+    monkeypatch.setattr(W2, "_try_import_safetensors_torch", lambda: None)
+    np_res = W2.merge_safetensors_checkpoints(ckpt_a, ckpt_b, tmp_path / "out_np", alpha=0.5, method="slerp")
+    assert np_res["backend"] == "numpy_fallback"
+
+    # Now run mocked safetensors_torch backend and assert parity
+    monkeypatch.setattr(
+        W2, "_try_import_safetensors_torch", lambda: (_FakeTorch, _FakeSafeOpen, _fake_save_file)
+    )
+    pt_res = W2.merge_safetensors_checkpoints(ckpt_a, ckpt_b, tmp_path / "out_pt", alpha=0.5, method="slerp")
+    assert pt_res["backend"] == "safetensors_torch"
+    assert pt_res["n_tensors"] == np_res["n_tensors"] == 4
+    assert pt_res["n_slerp_fallbacks"] == np_res["n_slerp_fallbacks"] == 1
+    assert pt_res["l2_diff_ab"] == pytest.approx(np_res["l2_diff_ab"], rel=1e-5)
+    assert pt_res["l2_diff_merged_vs_a"] == pytest.approx(np_res["l2_diff_merged_vs_a"], rel=1e-5)
+    assert pt_res["l2_diff_merged_vs_b"] == pytest.approx(np_res["l2_diff_merged_vs_b"], rel=1e-5)
+    assert pt_res["dtypes_seen"] == np_res["dtypes_seen"]
+
+    t_np, m_np = W2._read_safetensors_numpy(tmp_path / "out_np" / "model.safetensors")
+    t_pt, m_pt = W2._read_safetensors_numpy(tmp_path / "out_pt" / "model.safetensors")
+    assert m_pt == m_np
+    for k in t_np:
+        assert t_pt[k][0] == t_np[k][0]
+        assert np.allclose(t_pt[k][1], t_np[k][1], atol=1e-5)
+
+    # Non-float mismatch & NaN guards on torch path
+    bad_idx = _make_dummy_safetensors_ckpt(
+        tmp_path / "pt_bad_idx",
+        {
+            "ortho": ("F32", np.array([0.0, 4.0], dtype=np.float32)),
+            "bf": ("BF16", W2._f32_to_bf16_u16(np.array([5.0, 7.0], dtype=np.float32))),
+            "col": ("F32", np.array([3.0, 0.0], dtype=np.float32)),
+            "idx": ("I64", np.array([10, 99], dtype=np.int64)),
+        },
+        config={"arch": "omnivoice"},
+    )
+    with pytest.raises(ValueError, match="Non-float tensor mismatch.*'idx'"):
+        W2.merge_safetensors_checkpoints(ckpt_a, bad_idx, tmp_path / "out_pt_err1")
+
+    nan_ckpt = _make_dummy_safetensors_ckpt(
+        tmp_path / "pt_nan",
+        {
+            "ortho": ("F32", np.array([float("nan"), 4.0], dtype=np.float32)),
+            "bf": ("BF16", W2._f32_to_bf16_u16(np.array([5.0, 7.0], dtype=np.float32))),
+            "col": ("F32", np.array([3.0, 0.0], dtype=np.float32)),
+            "idx": ("I64", np.array([10, 20], dtype=np.int64)),
+        },
+        config={"arch": "omnivoice"},
+    )
+    with pytest.raises(ValueError, match="Non-finite.*'ortho'"):
+        W2.merge_safetensors_checkpoints(ckpt_a, nan_ckpt, tmp_path / "out_pt_err2")
