@@ -117,6 +117,15 @@ TRAIN_MODES: tuple[str, str] = ("lora", "full_sft")
 SYNTH_MODES: tuple[str, str, str] = ("lora", "full_sft", "zero_shot")
 SUPPORTED_MODES: tuple[str, str] = TRAIN_MODES
 SUPPORTED_TONE_STYLES: tuple[str, str] = ("unicode", "ascii")
+SUPPORTED_DURATION_MODES: tuple[str, ...] = ("auto", "untoned_weight", "floor", "short_floor_only")
+DEFAULT_SHORT_FLOOR_MIN_DURATION_S: float = 2.2
+PRODUCTION_INFERENCE_DEFAULTS: dict[str, Any] = {
+    "duration_mode": "short_floor_only",
+    "min_duration_s": DEFAULT_SHORT_FLOOR_MIN_DURATION_S,
+    "auto_split_ref": True,
+    "preprocess_prompt": True,
+    "speed": 1.0,
+}
 
 # Default model IDs & upstream pins
 OMNIVOICE_GHANA_REPO = "ghananlpcommunity/omnivoice-ghana"
@@ -3023,6 +3032,22 @@ def _create_backbone_synthesizer(
     `omnivoice` or `voxcpm2`, enforcing 100%-consistency on `ref_text` and every prompt."""
     if backbone not in SUPPORTED_BACKBONES:
         raise ValueError(f"Unsupported backbone: {backbone!r}")
+    if duration_mode not in SUPPORTED_DURATION_MODES:
+        raise ValueError(
+            f"Unsupported duration_mode: {duration_mode!r}; expected one of {SUPPORTED_DURATION_MODES}"
+        )
+
+    speed_f = float(speed)
+    if not math.isfinite(speed_f) or speed_f <= 0.0:
+        raise ValueError(f"speed must be finite and > 0, got {speed!r}")
+
+    effective_min_dur: float | None = (
+        (DEFAULT_SHORT_FLOOR_MIN_DURATION_S if min_duration_s is None else float(min_duration_s))
+        if duration_mode == "short_floor_only"
+        else (float(min_duration_s) if min_duration_s is not None else None)
+    )
+    if effective_min_dur is not None and (not math.isfinite(effective_min_dur) or effective_min_dur <= 0.0):
+        raise ValueError(f"min_duration_s must be finite and > 0, got {min_duration_s!r}")
 
     # Apply downstep stripping / unicode normalization to ref_text before validation
     _ref_text = ref_text
@@ -3161,9 +3186,7 @@ def _create_backbone_synthesizer(
                 if len(ref_stripped) > 0:
                     ratio = len(prompt_stripped) / len(ref_stripped)
                     est_s = ratio * _ref_dur_s
-                    if min_duration_s is not None and est_s < min_duration_s:
-                        est_s = min_duration_s
-                    passed_duration = est_s
+                    passed_duration = max(est_s, min_duration_s) if min_duration_s is not None else est_s
             elif duration_mode == "floor" and _ref_dur_s is not None and _ref_text:
                 ref_stripped = strip_surface_tones(_ref_text)
                 prompt_stripped = strip_surface_tones(_text)
@@ -3172,6 +3195,13 @@ def _create_backbone_synthesizer(
                     est_s = ratio * _ref_dur_s
                     if min_duration_s is not None and est_s < min_duration_s:
                         passed_duration = min_duration_s
+            elif duration_mode == "short_floor_only" and _ref_dur_s is not None and _ref_text:
+                ref_stripped = strip_surface_tones(_ref_text)
+                prompt_stripped = strip_surface_tones(_text)
+                if len(ref_stripped) > 0:
+                    est_s = (len(prompt_stripped) / len(ref_stripped)) * _ref_dur_s / max(float(speed), 1e-6)
+                    assert effective_min_dur is not None
+                    passed_duration = effective_min_dur if est_s < effective_min_dur else None
 
             gen_kw: dict[str, Any] = {
                 "text": _text,
@@ -3205,6 +3235,9 @@ def _create_backbone_synthesizer(
                     "raw_duration_s": round(raw_dur, 4),
                     "trimmed_duration_s": round(trimmed_dur, 4),
                     "passed_duration_s": round(actual_passed_duration, 4) if actual_passed_duration is not None else None,
+                    "duration_mode": duration_mode,
+                    "min_duration_s": round(effective_min_dur, 4) if effective_min_dur is not None else None,
+                    "estimated_duration_s": round(est_s, 4) if est_s is not None else None,
                     "ref_duration_used_s": round(_ref_dur_s, 4) if _ref_dur_s is not None else None,
                     "speed": float(speed),
                     "strip_downstep": bool(strip_downstep),
@@ -3293,6 +3326,9 @@ def _create_backbone_synthesizer(
                 "raw_duration_s": round(raw_dur, 4),
                 "trimmed_duration_s": round(trimmed_dur, 4),
                 "passed_duration_s": None,
+                "duration_mode": duration_mode,
+                "min_duration_s": round(effective_min_dur, 4) if effective_min_dur is not None else None,
+                "estimated_duration_s": None,
                 "ref_duration_used_s": round(_vox_ref_dur_s, 4) if _vox_ref_dur_s is not None else None,
                 "speed": float(speed),
                 "strip_downstep": bool(strip_downstep),
@@ -4118,6 +4154,7 @@ def run_eval30_synth(
     skip_trim: bool = False,
     duration_mode: str = "auto",
     min_duration_s: float | None = None,
+    auto_split_ref: bool = False,
 ) -> dict[str, Any]:
     """Synthesize 30 eval sentences as `{k:03d}.wav` (PCM_16, resume-safe, seed+idx).
 
@@ -4163,6 +4200,21 @@ def run_eval30_synth(
         validate_toned_text(text, expected_style=tone_style if tone_style != "auto" else "auto", label=f"eval30_prompt[{k}]")
         processed_prompts.append({"k": k, "id": str(p.get("id", "")), "text": text})
 
+    # Optionally enforce 1-sentence cloning reference (Option A production guard)
+    eff_ref_wav = ref_wav
+    eff_ref_text = ref_txt_content
+    ref_split_info: dict[str, Any] | None = None
+    if auto_split_ref and eff_ref_wav and eff_ref_text:
+        ref_target_dbfs = VOXCPM2_TARGET_DBFS if backbone == "voxcpm2" else OMNIVOICE_REF_TARGET_DBFS
+        ref_split_info = ensure_single_sentence_ref(
+            eff_ref_wav,
+            eff_ref_text,
+            out_root / "_ref_1sent",
+            target_rms_dbfs=ref_target_dbfs,
+        )
+        eff_ref_wav = ref_split_info["ref_wav"]
+        eff_ref_text = ref_split_info["ref_text"]
+
     # Build synthesizer with diagnostic controls
     telemetry: list[dict[str, Any]] = []
     synth_fn, cleanup = _create_backbone_synthesizer(
@@ -4170,8 +4222,8 @@ def run_eval30_synth(
         ckpt_dir=ckpt_dir,
         mode=mode,
         base_ckpt_dir=base_model,
-        ref_wav=ref_wav,
-        ref_text=ref_txt_content,
+        ref_wav=eff_ref_wav,
+        ref_text=eff_ref_text,
         device=device,
         seed=seed,
         tone_style=tone_style,
@@ -4243,6 +4295,11 @@ def run_eval30_synth(
             "created_utc": _utc_now(),
         })
 
+    effective_min_duration_s: float | None = (
+        (DEFAULT_SHORT_FLOOR_MIN_DURATION_S if min_duration_s is None else float(min_duration_s))
+        if duration_mode == "short_floor_only"
+        else (float(min_duration_s) if min_duration_s is not None else None)
+    )
     manifest = {
         "backbone": backbone,
         "mode": mode,
@@ -4252,6 +4309,10 @@ def run_eval30_synth(
         "n_cached": n_cached,
         "tone_style": tone_style,
         "seed": seed,
+        "duration_mode": duration_mode,
+        "min_duration_s": round(effective_min_duration_s, 4) if effective_min_duration_s is not None else None,
+        "auto_split_ref": bool(auto_split_ref),
+        "ref_was_split": bool(ref_split_info["was_split"]) if ref_split_info is not None else False,
         "rows": manifest_rows,
         "created_utc": _utc_now(),
     }
@@ -4506,19 +4567,19 @@ def split_ref_first_sentence(
 ) -> dict[str, Any]:
     """Split multi-sentence ref text at first `.`/`!`/`?`, find lowest-energy RMS trough
     near the expected fraction, cut with 40ms tail pad, loudness-match, write atomically."""
-    # Find first sentence boundary
-    m = re.search(r"[.!?]", ref_text)
+    # Find first sentence boundary (including repeated punctuation/closing quotes)
+    m = re.search(r"[.!?]+[\"'”’\)\]]*", ref_text)
     if not m:
         raise ValueError("No sentence boundary (.!?) found in ref_text")
     sent1 = ref_text[: m.end()].strip()
     sent_rest = ref_text[m.end():].strip()
     full_text = ref_text.strip()
-    if not sent_rest:
+    if not sent_rest or not re.search(r"\w", sent_rest):
         # Single sentence — just loudness-match and write as-is
         info = write_loudness_matched_wav(ref_wav, out_wav, target_rms_dbfs=target_rms_dbfs)
-        write_text_atomic(out_txt, sent1)
+        write_text_atomic(out_txt, full_text)
         return {
-            "sent1": sent1,
+            "sent1": full_text,
             "sent_rest": "",
             "expected_frac": 1.0,
             "cut_sample": None,
@@ -4582,6 +4643,110 @@ def split_ref_first_sentence(
         "sr": int(sr),
         "duration_s": round(len(matched) / float(sr), 4),
         **lm_info,
+    }
+
+
+def ensure_single_sentence_ref(
+    ref_wav: Path | str,
+    ref_text: str,
+    out_dir: Path | str,
+    *,
+    target_rms_dbfs: float = OMNIVOICE_REF_TARGET_DBFS,
+) -> dict[str, Any]:
+    """Split a multi-sentence cloning ref at the first `.`/`!`/`?` into `out_dir/ref_1sent.{wav,txt}`.
+
+    Single-sentence refs or texts without sentence-ending punctuation pass through without error.
+    """
+    cleaned = ref_text.strip()
+    m = re.search(r"[.!?]+[\"'”’\)\]]*", cleaned)
+    if m is not None and re.search(r"\w", cleaned[m.end():]):
+        out_p = Path(out_dir)
+        out_p.mkdir(parents=True, exist_ok=True)
+        out_wav = out_p / "ref_1sent.wav"
+        out_txt = out_p / "ref_1sent.txt"
+        res = split_ref_first_sentence(
+            ref_wav=ref_wav,
+            ref_text=cleaned,
+            out_wav=out_wav,
+            out_txt=out_txt,
+            target_rms_dbfs=target_rms_dbfs,
+        )
+        return {
+            "ref_wav": str(out_wav),
+            "ref_text": res["sent1"],
+            "was_split": True,
+            "split_info": res,
+        }
+    return {
+        "ref_wav": str(ref_wav),
+        "ref_text": cleaned,
+        "was_split": False,
+        "split_info": None,
+    }
+
+
+def resolve_production_inference_args(
+    args: argparse.Namespace | None = None,
+    *,
+    production_defaults: bool | None = None,
+    duration_mode: str | None = None,
+    min_duration_s: float | None = None,
+    auto_split_ref: bool | None = None,
+) -> dict[str, Any]:
+    """Resolve effective inference guard settings with explicit CLI flags taking precedence."""
+    use_prod = (
+        bool(production_defaults)
+        if production_defaults is not None
+        else bool(getattr(args, "production_defaults", False))
+    )
+    raw_duration_mode = (
+        duration_mode
+        if duration_mode is not None
+        else getattr(args, "duration_mode", None)
+    )
+    raw_min_duration_s = (
+        min_duration_s
+        if min_duration_s is not None
+        else getattr(args, "min_duration_s", None)
+    )
+    raw_auto_split_ref: bool | None = (
+        auto_split_ref
+        if auto_split_ref is not None
+        else getattr(args, "auto_split_ref", None)
+    )
+
+    if use_prod:
+        eff_duration_mode = (
+            raw_duration_mode
+            if raw_duration_mode is not None
+            else str(PRODUCTION_INFERENCE_DEFAULTS["duration_mode"])
+        )
+        if raw_min_duration_s is not None:
+            eff_min_duration_s: float | None = float(raw_min_duration_s)
+        elif eff_duration_mode != "auto":
+            eff_min_duration_s = float(PRODUCTION_INFERENCE_DEFAULTS["min_duration_s"])
+        else:
+            eff_min_duration_s = None
+        eff_auto_split_ref = (
+            bool(raw_auto_split_ref)
+            if raw_auto_split_ref is not None
+            else bool(PRODUCTION_INFERENCE_DEFAULTS["auto_split_ref"])
+        )
+    else:
+        eff_duration_mode = raw_duration_mode if raw_duration_mode is not None else "auto"
+        eff_min_duration_s = float(raw_min_duration_s) if raw_min_duration_s is not None else None
+        eff_auto_split_ref = bool(raw_auto_split_ref) if raw_auto_split_ref is not None else False
+
+    if eff_duration_mode not in SUPPORTED_DURATION_MODES:
+        raise ValueError(
+            f"Unsupported duration_mode: {eff_duration_mode!r}; expected one of {SUPPORTED_DURATION_MODES}"
+        )
+
+    return {
+        "duration_mode": eff_duration_mode,
+        "min_duration_s": eff_min_duration_s,
+        "auto_split_ref": eff_auto_split_ref,
+        "production_defaults": use_prod,
     }
 
 
@@ -5055,6 +5220,7 @@ def _cmd_synth_eval30(args: argparse.Namespace) -> int:
     only_ks = None
     if args.only_ks:
         only_ks = [int(k.strip()) for k in args.only_ks.split(",") if k.strip()]
+    inf_cfg = resolve_production_inference_args(args)
     res = run_eval30_synth(
         backbone=args.backbone,
         mode=args.mode,
@@ -5077,8 +5243,9 @@ def _cmd_synth_eval30(args: argparse.Namespace) -> int:
         strip_downstep=args.strip_downstep,
         unicode_form=args.unicode_form,
         skip_trim=args.skip_trim,
-        duration_mode=args.duration_mode,
-        min_duration_s=args.min_duration_s,
+        duration_mode=inf_cfg["duration_mode"],
+        min_duration_s=inf_cfg["min_duration_s"],
+        auto_split_ref=inf_cfg["auto_split_ref"],
     )
     print(json.dumps({"out_dir": str(args.out_dir), "n_synthesized": res["n_synthesized"]}, indent=2), flush=True)
     return 0
@@ -5118,14 +5285,26 @@ def _cmd_eval_kill_gate(args: argparse.Namespace) -> int:
         if args.only_ids:
             only_ids_set = set(s.strip() for s in args.only_ids.split(",") if s.strip())
             pairs = [p for p in pairs if str(p.get("id", "")) in only_ids_set]
+        inf_cfg = resolve_production_inference_args(args)
+        eff_ref_wav = args.ref_wav
         ref_txt = Path(args.ref_txt).read_text(encoding="utf-8").strip() if args.ref_txt else args.ref_text
+        if inf_cfg["auto_split_ref"] and eff_ref_wav and ref_txt:
+            ref_target_dbfs = VOXCPM2_TARGET_DBFS if args.backbone == "voxcpm2" else OMNIVOICE_REF_TARGET_DBFS
+            split_res = ensure_single_sentence_ref(
+                eff_ref_wav,
+                ref_txt,
+                out_dir / "_ref_1sent",
+                target_rms_dbfs=ref_target_dbfs,
+            )
+            eff_ref_wav = split_res["ref_wav"]
+            ref_txt = split_res["ref_text"]
         telemetry: list[dict[str, Any]] = []
         synth_fn, cleanup = _create_backbone_synthesizer(
             backbone=args.backbone,
             ckpt_dir=args.ckpt_dir,
             mode=args.mode,
             base_ckpt_dir=args.base_model,
-            ref_wav=args.ref_wav,
+            ref_wav=eff_ref_wav,
             ref_text=ref_txt,
             device=args.device,
             seed=args.seed,
@@ -5136,8 +5315,8 @@ def _cmd_eval_kill_gate(args: argparse.Namespace) -> int:
             strip_downstep=args.strip_downstep,
             unicode_form=args.unicode_form,
             skip_trim=args.skip_trim,
-            duration_mode=args.duration_mode,
-            min_duration_s=args.min_duration_s,
+            duration_mode=inf_cfg["duration_mode"],
+            min_duration_s=inf_cfg["min_duration_s"],
             telemetry_out=telemetry,
         )
         try:
@@ -5332,8 +5511,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_kg.add_argument("--strip-downstep", action="store_true")
     p_kg.add_argument("--unicode-form", choices=("preserve", "nfc", "nfd"), default="preserve")
     p_kg.add_argument("--skip-trim", action="store_true")
-    p_kg.add_argument("--duration-mode", choices=("auto", "untoned_weight", "floor"), default="auto")
+    p_kg.add_argument("--duration-mode", choices=SUPPORTED_DURATION_MODES, default=None)
     p_kg.add_argument("--min-duration-s", type=float, default=None)
+    p_kg.add_argument("--auto-split-ref", action="store_true", default=None)
+    p_kg.add_argument("--no-auto-split-ref", dest="auto_split_ref", action="store_false")
+    p_kg.add_argument("--production-defaults", action="store_true")
 
     # 9. extract-oracle-tones
     p_eo = sub.add_parser(
@@ -5385,8 +5567,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_se.add_argument("--strip-downstep", action="store_true")
     p_se.add_argument("--unicode-form", choices=("preserve", "nfc", "nfd"), default="preserve")
     p_se.add_argument("--skip-trim", action="store_true")
-    p_se.add_argument("--duration-mode", choices=("auto", "untoned_weight", "floor"), default="auto")
+    p_se.add_argument("--duration-mode", choices=SUPPORTED_DURATION_MODES, default=None)
     p_se.add_argument("--min-duration-s", type=float, default=None)
+    p_se.add_argument("--auto-split-ref", action="store_true", default=None)
+    p_se.add_argument("--no-auto-split-ref", dest="auto_split_ref", action="store_false")
+    p_se.add_argument("--production-defaults", action="store_true")
 
     # 11. summarize-probe
     p_sp = sub.add_parser(

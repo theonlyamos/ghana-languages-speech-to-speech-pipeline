@@ -2573,3 +2573,448 @@ def test_split_ref_sentence_cli_ref_txt_and_validation(tmp_path: Path):
             "--out-wav", str(tmp_path / "x.wav"),
             "--out-txt", str(tmp_path / "x.txt"),
         ])
+
+
+# ---------------------------------------------------------------------------
+# 17. Option A Production Inference Guard Tests (short_floor_only & 1-sent ref)
+# ---------------------------------------------------------------------------
+def test_short_floor_only_duration_mode_and_telemetry(tmp_path: Path, monkeypatch):
+    """Covers Option A short_floor_only clamping, long-prompt auto passthrough,
+    default 2.2s floor, explicit 2.5s override, speed scaling, missing-ref fallback,
+    invalid duration_mode ValueError, and telemetry keys on OmniVoice & VoxCPM2."""
+    import types
+
+    assert W2.SUPPORTED_DURATION_MODES == ("auto", "untoned_weight", "floor", "short_floor_only")
+    assert W2.DEFAULT_SHORT_FLOOR_MIN_DURATION_S == 2.2
+    assert W2.PRODUCTION_INFERENCE_DEFAULTS == {
+        "duration_mode": "short_floor_only",
+        "min_duration_s": 2.2,
+        "auto_split_ref": True,
+        "preprocess_prompt": True,
+        "speed": 1.0,
+    }
+
+    # Invalid duration_mode, min_duration_s, and speed must raise ValueError immediately
+    with pytest.raises(ValueError, match="Unsupported duration_mode"):
+        W2._create_backbone_synthesizer(
+            backbone="omnivoice",
+            ckpt_dir=tmp_path / "ckpt",
+            mode="full_sft",
+            duration_mode="bogus_mode",
+        )
+    for bad_min_dur in (0.0, -1.5, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="min_duration_s must be finite and > 0"):
+            W2._create_backbone_synthesizer(
+                backbone="omnivoice",
+                ckpt_dir=tmp_path / "ckpt",
+                mode="full_sft",
+                duration_mode="short_floor_only",
+                min_duration_s=bad_min_dur,
+            )
+    for bad_speed in (0.0, -0.5, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="speed must be finite and > 0"):
+            W2._create_backbone_synthesizer(
+                backbone="omnivoice",
+                ckpt_dir=tmp_path / "ckpt",
+                mode="full_sft",
+                duration_mode="short_floor_only",
+                speed=bad_speed,
+            )
+
+    _install_fake_torch_module(monkeypatch)
+
+    sr = 24000
+    ref_wav = tmp_path / "ref.wav"
+    sf.write(str(ref_wav), _synth_harmonic_contour([(6.0, 180.0)], sr=sr), sr, subtype="PCM_16")
+    # 50 untoned chars -> 6.0s ref (150 frames @ 25 Hz)
+    ref_text = "Sàá àdùàné yí yɛ̀ pápá páá, nà mè kɔ́ɔ̀ àfúóm̀ ànɔ̀pá."
+    ref_stripped_len = len(W2.strip_surface_tones(ref_text))
+
+    # Short prompt: ~11 untoned chars -> est_s ~ (11/ref_len)*6.0 ~ 1.3s (< 2.2s)
+    short_prompt = "Àmá tɔ\u0301 bɔ̀rɔ̀."
+    # Mid prompt: ~24 untoned chars -> est_s ~ (24/ref_len)*6.0 ~ 2.9s (>= 2.2s at speed=1.0, < 2.2s at speed=2.0)
+    mid_prompt = "Àmá tɔ\u0301 bɔ̀rɔ̀déɛ̀ wɔ\u0300 dwá só."
+    # Long prompt: ~54 untoned chars -> est_s ~ (54/ref_len)*6.0 ~ 6.5s (>= 2.2s)
+    long_prompt = "Sàá àdùàné yí yɛ̀ pápá páá, nà Àmá tɔ\u0301 bɔ̀rɔ̀déɛ̀ wɔ\u0300 dwá só."
+
+    captured_calls: list[dict[str, Any]] = []
+
+    class _MockOmniVoice:
+        sampling_rate = sr
+
+        def __init__(self):
+            self.text_tokenizer = _ByteLevelMockTokenizer()
+
+        @classmethod
+        def from_pretrained(cls, *args, **kwargs):
+            return cls()
+
+        def create_voice_clone_prompt(self, ref_audio, ref_text, preprocess_prompt=True):
+            return types.SimpleNamespace(ref_audio_tokens=np.zeros((8, 150), dtype=np.int64))
+
+        def generate(self, **kwargs):
+            captured_calls.append(dict(kwargs))
+            return _synth_harmonic_contour([(1.0, 180.0)], sr=sr)
+
+    fake_ov_mod = types.ModuleType("omnivoice")
+    fake_ov_utils = types.ModuleType("omnivoice.utils")
+    fake_ov_utils.lang_map = types.SimpleNamespace(LANG_IDS=set())
+    fake_ov_mod.OmniVoice = _MockOmniVoice
+    monkeypatch.setitem(sys.modules, "omnivoice", fake_ov_mod)
+    monkeypatch.setitem(sys.modules, "omnivoice.utils", fake_ov_utils)
+
+    # 1. Default min_duration_s=None -> effective 2.2s; short clamped to 2.2s, long gets duration omitted
+    tel_default: list[dict[str, Any]] = []
+    synth_fn, cleanup = W2._create_backbone_synthesizer(
+        backbone="omnivoice",
+        ckpt_dir=tmp_path / "ckpt",
+        mode="full_sft",
+        ref_wav=ref_wav,
+        ref_text=ref_text,
+        device="cpu",
+        work_dir=tmp_path / "w_def",
+        duration_mode="short_floor_only",
+        min_duration_s=None,
+        telemetry_out=tel_default,
+    )
+    try:
+        synth_fn(short_prompt, 42)
+        synth_fn(long_prompt, 43)
+    finally:
+        cleanup()
+
+    est_short = (len(W2.strip_surface_tones(short_prompt)) / ref_stripped_len) * 6.0
+    est_long = (len(W2.strip_surface_tones(long_prompt)) / ref_stripped_len) * 6.0
+    assert est_short < 2.2
+    assert est_long > 2.2
+
+    assert captured_calls[0]["duration"] == pytest.approx(2.2)
+    assert "duration" not in captured_calls[1]
+    assert tel_default[0]["duration_mode"] == "short_floor_only"
+    assert tel_default[0]["min_duration_s"] == pytest.approx(2.2)
+    assert tel_default[0]["estimated_duration_s"] == pytest.approx(est_short, abs=1e-3)
+    assert tel_default[0]["passed_duration_s"] == pytest.approx(2.2)
+
+    assert tel_default[1]["duration_mode"] == "short_floor_only"
+    assert tel_default[1]["min_duration_s"] == pytest.approx(2.2)
+    assert tel_default[1]["estimated_duration_s"] == pytest.approx(est_long, abs=1e-3)
+    assert tel_default[1]["passed_duration_s"] is None
+
+    # 2. Explicit min_duration_s=2.5 override
+    captured_calls.clear()
+    tel_override: list[dict[str, Any]] = []
+    synth_ov, cleanup_ov = W2._create_backbone_synthesizer(
+        backbone="omnivoice",
+        ckpt_dir=tmp_path / "ckpt",
+        mode="full_sft",
+        ref_wav=ref_wav,
+        ref_text=ref_text,
+        device="cpu",
+        work_dir=tmp_path / "w_ov",
+        duration_mode="short_floor_only",
+        min_duration_s=2.5,
+        telemetry_out=tel_override,
+    )
+    try:
+        synth_ov(short_prompt, 42)
+    finally:
+        cleanup_ov()
+    assert captured_calls[0]["duration"] == pytest.approx(2.5)
+    assert tel_override[0]["min_duration_s"] == pytest.approx(2.5)
+    assert tel_override[0]["passed_duration_s"] == pytest.approx(2.5)
+
+    # 3. Speed scaling: mid_prompt is >= 2.2s at speed=1.0, but < 2.2s at speed=2.0 -> clamped!
+    est_mid_1x = (len(W2.strip_surface_tones(mid_prompt)) / ref_stripped_len) * 6.0
+    assert est_mid_1x >= 2.2
+    assert (est_mid_1x / 2.0) < 2.2
+
+    captured_calls.clear()
+    tel_spd: list[dict[str, Any]] = []
+    synth_spd, cleanup_spd = W2._create_backbone_synthesizer(
+        backbone="omnivoice",
+        ckpt_dir=tmp_path / "ckpt",
+        mode="full_sft",
+        ref_wav=ref_wav,
+        ref_text=ref_text,
+        device="cpu",
+        work_dir=tmp_path / "w_spd",
+        speed=2.0,
+        duration_mode="short_floor_only",
+        telemetry_out=tel_spd,
+    )
+    try:
+        synth_spd(mid_prompt, 42)
+    finally:
+        cleanup_spd()
+    assert captured_calls[0]["duration"] == pytest.approx(2.2)
+    assert tel_spd[0]["estimated_duration_s"] == pytest.approx(est_mid_1x / 2.0, abs=1e-3)
+    assert tel_spd[0]["passed_duration_s"] == pytest.approx(2.2)
+
+    # 4. Missing ref fallback -> clean duration=None, no crash
+    captured_calls.clear()
+    tel_noref: list[dict[str, Any]] = []
+    synth_nr, cleanup_nr = W2._create_backbone_synthesizer(
+        backbone="omnivoice",
+        ckpt_dir=tmp_path / "ckpt",
+        mode="full_sft",
+        ref_wav=None,
+        ref_text=None,
+        device="cpu",
+        work_dir=tmp_path / "w_nr",
+        duration_mode="short_floor_only",
+        telemetry_out=tel_noref,
+    )
+    try:
+        synth_nr(short_prompt, 42)
+    finally:
+        cleanup_nr()
+    assert "duration" not in captured_calls[0]
+    assert tel_noref[0]["passed_duration_s"] is None
+    assert tel_noref[0]["estimated_duration_s"] is None
+    assert tel_noref[0]["duration_mode"] == "short_floor_only"
+    assert tel_noref[0]["min_duration_s"] == pytest.approx(2.2)
+
+    # 5. VoxCPM2 telemetry includes new keys
+    class _MockVoxCPM:
+        def __init__(self, **kwargs):
+            self.tokenizer = _ByteLevelMockTokenizer()
+            self.tts_model = types.SimpleNamespace(sample_rate=sr)
+
+        def generate(self, **kwargs):
+            return _synth_harmonic_contour([(0.5, 180.0)], sr=sr)
+
+    fake_vox_mod = types.ModuleType("voxcpm")
+    fake_vox_mod.VoxCPM = _MockVoxCPM
+    monkeypatch.setitem(sys.modules, "voxcpm", fake_vox_mod)
+
+    tel_vox: list[dict[str, Any]] = []
+    synth_v, cleanup_v = W2._create_backbone_synthesizer(
+        backbone="voxcpm2",
+        ckpt_dir=tmp_path / "ckpt",
+        mode="full_sft",
+        ref_wav=ref_wav,
+        ref_text=ref_text,
+        device="cpu",
+        work_dir=tmp_path / "w_vox",
+        duration_mode="short_floor_only",
+        telemetry_out=tel_vox,
+    )
+    try:
+        synth_v(short_prompt, 42)
+    finally:
+        cleanup_v()
+    assert tel_vox[0]["duration_mode"] == "short_floor_only"
+    assert tel_vox[0]["min_duration_s"] == pytest.approx(2.2)
+    assert tel_vox[0]["estimated_duration_s"] is None
+
+
+def test_ensure_single_sentence_ref_split_and_passthrough(tmp_path: Path):
+    """Covers 2-sentence split, 1-sentence passthrough, and no-punctuation passthrough."""
+    sr = 16000
+    seg1 = _synth_harmonic_contour([(1.0, 200.0)], sr=sr, amp=0.30)
+    pause = np.zeros(int(0.15 * sr), dtype=np.float32)
+    seg2 = _synth_harmonic_contour([(1.0, 180.0)], sr=sr, amp=0.30)
+    ref_wav = tmp_path / "ref_2sent.wav"
+    sf.write(str(ref_wav), np.concatenate([seg1, pause, seg2]), sr, subtype="PCM_16")
+
+    # 1. Two-sentence ref -> split into out_dir/ref_1sent.{wav,txt}
+    split_dir = tmp_path / "split_out"
+    res_split = W2.ensure_single_sentence_ref(
+        ref_wav,
+        "Sàá àdùàné yí yɛ̀ pápá páá. Mè kɔ́ɔ̀ àfúóm̀ ànɔ̀pá yí.",
+        split_dir,
+    )
+    assert res_split["was_split"] is True
+    assert res_split["ref_text"] == "Sàá àdùàné yí yɛ̀ pápá páá."
+    assert Path(res_split["ref_wav"]) == split_dir / "ref_1sent.wav"
+    assert (split_dir / "ref_1sent.wav").is_file()
+    assert (split_dir / "ref_1sent.txt").read_text(encoding="utf-8").strip() == "Sàá àdùàné yí yɛ̀ pápá páá."
+    assert res_split["split_info"] is not None
+    assert res_split["split_info"]["sent_rest"] == "Mè kɔ́ɔ̀ àfúóm̀ ànɔ̀pá yí."
+
+    # 2. Single-sentence ref (ends with '.') -> passthrough without writing split_dir
+    no_split_dir = tmp_path / "no_split_1sent"
+    res_1sent = W2.ensure_single_sentence_ref(
+        ref_wav,
+        "  Sàá àdùàné yí yɛ̀ pápá páá.  ",
+        no_split_dir,
+    )
+    assert res_1sent["was_split"] is False
+    assert res_1sent["ref_wav"] == str(ref_wav)
+    assert res_1sent["ref_text"] == "Sàá àdùàné yí yɛ̀ pápá páá."
+    assert res_1sent["split_info"] is None
+    assert not no_split_dir.exists()
+
+    # 3. No punctuation -> passthrough without raising
+    no_punct_dir = tmp_path / "no_split_nopunct"
+    res_nopunct = W2.ensure_single_sentence_ref(
+        ref_wav,
+        "Sàá àdùàné yí yɛ̀ pápá páá",
+        no_punct_dir,
+    )
+    assert res_nopunct["was_split"] is False
+    assert res_nopunct["ref_wav"] == str(ref_wav)
+    assert res_nopunct["ref_text"] == "Sàá àdùàné yí yɛ̀ pápá páá"
+    assert res_nopunct["split_info"] is None
+
+    # 4. Single-sentence refs ending in '...' or '."' pass through without false-splitting
+    for label, txt in (
+        ("ellipsis", "Sàá àdùàné yí yɛ̀ pápá páá..."),
+        ("quoted", 'Sàá àdùàné yí yɛ̀ pápá páá."'),
+    ):
+        edge_dir = tmp_path / f"no_split_{label}"
+        res_edge = W2.ensure_single_sentence_ref(ref_wav, txt, edge_dir)
+        assert res_edge["was_split"] is False
+        assert res_edge["ref_wav"] == str(ref_wav)
+        assert res_edge["ref_text"] == txt
+        assert res_edge["split_info"] is None
+        assert not edge_dir.exists()
+
+
+def test_cli_production_defaults_precedence_and_auto_split_ref_wiring(tmp_path: Path, monkeypatch):
+    """Tests CLI parsing, resolve_production_inference_args precedence,
+    run_eval30_synth(..., auto_split_ref=True), and eval-kill-gate wiring."""
+    ap = W2.build_parser()
+
+    # Default without --production-defaults stays 100% unchanged: auto / None / False
+    for argv in (
+        ["synth-eval30", "--backbone", "omnivoice", "--ckpt-dir", "/ckpt", "--prompts-json", "/p.json", "--out-dir", "/o"],
+        ["eval-kill-gate", "--backbone", "omnivoice", "--out-dir", "/o"],
+    ):
+        ns = ap.parse_args(argv)
+        res = W2.resolve_production_inference_args(ns)
+        assert res["duration_mode"] == "auto"
+        assert res["min_duration_s"] is None
+        assert res["auto_split_ref"] is False
+        assert res["production_defaults"] is False
+
+    # Explicit --duration-mode short_floor_only + --auto-split-ref without --production-defaults
+    ns_exp = ap.parse_args([
+        "synth-eval30", "--backbone", "omnivoice", "--ckpt-dir", "/ckpt",
+        "--prompts-json", "/p.json", "--out-dir", "/o",
+        "--duration-mode", "short_floor_only", "--auto-split-ref",
+    ])
+    res_exp = W2.resolve_production_inference_args(ns_exp)
+    assert res_exp["duration_mode"] == "short_floor_only"
+    assert res_exp["min_duration_s"] is None
+    assert res_exp["auto_split_ref"] is True
+    assert res_exp["production_defaults"] is False
+
+    # --production-defaults alone -> short_floor_only / 2.2 / True
+    ns_prod = ap.parse_args([
+        "eval-kill-gate", "--backbone", "omnivoice", "--out-dir", "/o", "--production-defaults",
+    ])
+    res_prod = W2.resolve_production_inference_args(ns_prod)
+    assert res_prod["duration_mode"] == "short_floor_only"
+    assert res_prod["min_duration_s"] == pytest.approx(2.2)
+    assert res_prod["auto_split_ref"] is True
+    assert res_prod["production_defaults"] is True
+
+    # --production-defaults --min-duration-s 2.5 keeps 2.5
+    ns_ov_min = ap.parse_args([
+        "synth-eval30", "--backbone", "omnivoice", "--ckpt-dir", "/ckpt",
+        "--prompts-json", "/p.json", "--out-dir", "/o",
+        "--production-defaults", "--min-duration-s", "2.5",
+    ])
+    res_ov_min = W2.resolve_production_inference_args(ns_ov_min)
+    assert res_ov_min["duration_mode"] == "short_floor_only"
+    assert res_ov_min["min_duration_s"] == pytest.approx(2.5)
+    assert res_ov_min["auto_split_ref"] is True
+
+    # --production-defaults --duration-mode auto keeps "auto"
+    ns_ov_mode = ap.parse_args([
+        "eval-kill-gate", "--backbone", "omnivoice", "--out-dir", "/o",
+        "--production-defaults", "--duration-mode", "auto",
+    ])
+    res_ov_mode = W2.resolve_production_inference_args(ns_ov_mode)
+    assert res_ov_mode["duration_mode"] == "auto"
+    assert res_ov_mode["min_duration_s"] is None
+    assert res_ov_mode["auto_split_ref"] is True
+
+    # Explicit auto_split_ref=False (Python kwarg & CLI --no-auto-split-ref) overrides production_defaults=True
+    res_py_nosplit = W2.resolve_production_inference_args(
+        production_defaults=True,
+        auto_split_ref=False,
+    )
+    assert res_py_nosplit["duration_mode"] == "short_floor_only"
+    assert res_py_nosplit["min_duration_s"] == pytest.approx(2.2)
+    assert res_py_nosplit["auto_split_ref"] is False
+
+    ns_cli_nosplit = ap.parse_args([
+        "synth-eval30", "--backbone", "omnivoice", "--ckpt-dir", "/ckpt",
+        "--prompts-json", "/p.json", "--out-dir", "/o",
+        "--production-defaults", "--no-auto-split-ref",
+    ])
+    res_cli_nosplit = W2.resolve_production_inference_args(ns_cli_nosplit)
+    assert res_cli_nosplit["duration_mode"] == "short_floor_only"
+    assert res_cli_nosplit["min_duration_s"] == pytest.approx(2.2)
+    assert res_cli_nosplit["auto_split_ref"] is False
+
+    # End-to-end run_eval30_synth(..., auto_split_ref=True) splits 2-sentence ref into out_dir/_ref_1sent
+    sr = 16000
+    ref_wav = tmp_path / "multi_ref.wav"
+    sf.write(
+        str(ref_wav),
+        np.concatenate([
+            _synth_harmonic_contour([(1.0, 200.0)], sr=sr, amp=0.3),
+            np.zeros(int(0.1 * sr), dtype=np.float32),
+            _synth_harmonic_contour([(1.0, 180.0)], sr=sr, amp=0.3),
+        ]),
+        sr,
+        subtype="PCM_16",
+    )
+    two_sent_ref = "Sàá àdùàné yí yɛ̀ pápá páá. Mè kɔ́ɔ̀ àfúóm̀ ànɔ̀pá yí."
+    prompts_path = tmp_path / "prompts.json"
+    W2.write_json_atomic(prompts_path, {"records": [{"k": 1, "id": "s1", "toned_text": "Àmá tɔ\u0301 bɔ̀rɔ̀déɛ̀ wɔ\u0300 dwá só."}]})
+
+    captured_factory_kwargs: dict[str, Any] = {}
+
+    def _fake_factory(**kwargs):
+        captured_factory_kwargs.clear()
+        captured_factory_kwargs.update(kwargs)
+        return (lambda _txt, _s: (_synth_harmonic_contour([(0.25, 180.0)], sr=sr), sr)), (lambda: None)
+
+    monkeypatch.setattr(W2, "_create_backbone_synthesizer", _fake_factory)
+
+    out_eval30 = tmp_path / "eval30_prod"
+    manifest = W2.run_eval30_synth(
+        backbone="omnivoice",
+        mode="full_sft",
+        ckpt_dir="/ckpt",
+        prompts_json=prompts_path,
+        out_dir=out_eval30,
+        ref_wav=ref_wav,
+        ref_text=two_sent_ref,
+        duration_mode="short_floor_only",
+        min_duration_s=None,
+        auto_split_ref=True,
+    )
+    assert manifest["auto_split_ref"] is True
+    assert manifest["ref_was_split"] is True
+    assert manifest["min_duration_s"] == pytest.approx(2.2)
+    assert Path(captured_factory_kwargs["ref_wav"]) == out_eval30.resolve() / "_ref_1sent" / "ref_1sent.wav"
+    assert captured_factory_kwargs["ref_text"] == "Sàá àdùàné yí yɛ̀ pápá páá."
+    assert captured_factory_kwargs["duration_mode"] == "short_floor_only"
+    assert captured_factory_kwargs["min_duration_s"] is None
+
+    # CLI eval-kill-gate --phase synth --production-defaults wires both short_floor_only & _ref_1sent
+    suite = W2.build_counterfactual_suite(SAMPLE_MINIMAL_PAIRS[:1], style="unicode")
+    cf_prompts_path = tmp_path / "cf_prompts.json"
+    W2.write_json_atomic(cf_prompts_path, {"pairs": suite})
+    out_kg = tmp_path / "kg_prod"
+    rc = W2.main([
+        "eval-kill-gate",
+        "--backbone", "omnivoice",
+        "--phase", "synth",
+        "--ckpt-dir", "/ckpt",
+        "--counterfactual-prompts", str(cf_prompts_path),
+        "--out-dir", str(out_kg),
+        "--ref-wav", str(ref_wav),
+        "--ref-text", two_sent_ref,
+        "--production-defaults",
+    ])
+    assert rc == 0
+    assert Path(captured_factory_kwargs["ref_wav"]) == out_kg.resolve() / "_ref_1sent" / "ref_1sent.wav"
+    assert captured_factory_kwargs["ref_text"] == "Sàá àdùàné yí yɛ̀ pápá páá."
+    assert captured_factory_kwargs["duration_mode"] == "short_floor_only"
+    assert captured_factory_kwargs["min_duration_s"] == pytest.approx(2.2)
