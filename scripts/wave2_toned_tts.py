@@ -132,6 +132,11 @@ PRODUCTION_INFERENCE_DEFAULTS: dict[str, Any] = {
     "speed": 1.0,
 }
 
+# Wave 3 Step 3.0 relaxed trimmer & tail-cliff softener opt-in defaults
+WAVE3_MAX_INTERNAL_PAUSE_MS: float = 480.0
+WAVE3_TARGET_INTERNAL_PAUSE_MS: float = 340.0
+WAVE3_SOFTEN_TAIL_CLIFF: bool = True
+
 # Default model IDs & upstream pins
 OMNIVOICE_GHANA_REPO = "ghananlpcommunity/omnivoice-ghana"
 OMNIVOICE_GHANA_SUBFOLDER = "checkpoint-45000"
@@ -1475,6 +1480,159 @@ def _vad_highpass_f64(y: np.ndarray, sr_f: float, cutoff_hz: float) -> np.ndarra
     return out[pad : pad + n]
 
 
+def _analyze_tail_cliff_f32(
+    wav: np.ndarray,
+    sr: int,
+    *,
+    frame_ms: float = 10.0,
+    drop_threshold_db: float = 25.0,
+    active_db_thresh: float = -28.0,
+    post_drop_silence_db: float = -75.0,
+    edge_active_db: float = -46.0,
+) -> dict[str, Any]:
+    """Internal pure-NumPy tail-cliff analyzer returning public metrics plus frame index."""
+    y = np.asarray(wav, dtype=np.float32)
+    if y.ndim > 1:
+        y = y.mean(axis=1) if y.shape[0] >= y.shape[1] else y.mean(axis=0)
+    y = np.ascontiguousarray(y.reshape(-1), dtype=np.float32)
+    n_samples = len(y)
+    if n_samples == 0 or int(sr) <= 0:
+        return {
+            "tail_max_20ms_drop_db": 0.0,
+            "tail_last_active_db": -100.0,
+            "tail_post_drop_db": -100.0,
+            "is_hard_tail_cliff": False,
+            "cliff_end_frame": 0,
+        }
+    if not np.isfinite(y).all():
+        y = np.nan_to_num(y, nan=0.0, posinf=0.0, neginf=0.0).astype(np.float32)
+
+    sr_f = float(sr)
+    frame_len = max(1, int(round(sr_f * float(frame_ms) / 1000.0)))
+    n_full = n_samples // frame_len
+    rem = n_samples - n_full * frame_len
+    n_frames = n_full + (1 if rem > 0 else 0)
+    if n_frames == 0:
+        return {
+            "tail_max_20ms_drop_db": 0.0,
+            "tail_last_active_db": -100.0,
+            "tail_post_drop_db": -100.0,
+            "is_hard_tail_cliff": False,
+            "cliff_end_frame": 0,
+        }
+
+    y64 = y.astype(np.float64)
+    frm = np.empty(n_frames, dtype=np.float64)
+    if n_full > 0:
+        blocks = y64[: n_full * frame_len].reshape(n_full, frame_len)
+        frm[:n_full] = np.sqrt(np.mean(blocks * blocks, axis=1))
+    if rem > 0:
+        tail_seg = y64[n_full * frame_len :]
+        frm[n_full] = float(np.sqrt(np.mean(tail_seg * tail_seg)))
+    rms_db = 20.0 * np.log10(np.maximum(frm, 1e-5))  # floor at -100.0 dBFS
+
+    active_idx = np.flatnonzero(rms_db >= float(edge_active_db))
+    if len(active_idx) == 0:
+        return {
+            "tail_max_20ms_drop_db": 0.0,
+            "tail_last_active_db": round(float(np.max(rms_db)), 3),
+            "tail_post_drop_db": round(float(rms_db[-1]), 3),
+            "is_hard_tail_cliff": False,
+            "cliff_end_frame": 0,
+        }
+
+    i_end = int(active_idx[-1])
+    win_start = max(0, i_end - 15)
+
+    # Interior 20 ms drops within the tail of active speech (10 ms frame step -> i to i+2),
+    # including the final straddling 20 ms drop (i_end - 1 -> i_end + 1) when present.
+    max_drop = 0.0
+    upper_i = min(n_frames - 2, i_end) if i_end + 1 < n_frames else max(win_start, i_end - 1)
+    for i in range(win_start, max(win_start, upper_i)):
+        d20 = float(rms_db[i] - rms_db[i + 2])
+        if d20 > max_drop:
+            max_drop = d20
+
+    if i_end + 1 < n_frames:
+        post_slice = rms_db[i_end + 1 : min(n_frames, i_end + 8)]
+        tail_post_drop_db = float(np.min(post_slice))
+    else:
+        tail_post_drop_db = float(rms_db[i_end])
+
+    # Boundary cliff check: active speech (> -28 dBFS) plunging directly into digital silence (< -75 dBFS)
+    boundary_triggered = False
+    boundary_drop = 0.0
+    last_active_db = float(rms_db[i_end])
+    cliff_end_frame = i_end
+
+    if i_end + 1 < n_frames:
+        if float(rms_db[i_end]) > float(active_db_thresh):
+            # Brick-wall cutoff: last active 10 ms frame is still full speech (> -28 dBFS)
+            j_post = min(n_frames - 1, i_end + 2)
+            boundary_drop = float(rms_db[i_end] - rms_db[j_post])
+            last_active_db = float(rms_db[i_end])
+            boundary_triggered = True
+            cliff_end_frame = i_end
+        elif i_end >= 1 and float(rms_db[i_end - 1]) > float(active_db_thresh):
+            # Rapid 20 ms cliff across an intermediate frame: e.g. -22 -> -33 -> -65 -> -100 dBFS
+            j_post = min(n_frames - 1, i_end + 1)
+            cand_drop = float(rms_db[i_end - 1] - rms_db[j_post])
+            if cand_drop > float(drop_threshold_db):
+                boundary_drop = cand_drop
+                last_active_db = float(rms_db[i_end - 1])
+                boundary_triggered = True
+                cliff_end_frame = i_end - 1
+
+    tail_max_20ms_drop_db = max(max_drop, boundary_drop)
+    is_hard_tail_cliff = bool(
+        boundary_triggered
+        and last_active_db > float(active_db_thresh)
+        and boundary_drop > float(drop_threshold_db)
+        and tail_post_drop_db < float(post_drop_silence_db)
+    )
+
+    return {
+        "tail_max_20ms_drop_db": round(float(tail_max_20ms_drop_db), 3),
+        "tail_last_active_db": round(float(last_active_db), 3),
+        "tail_post_drop_db": round(float(tail_post_drop_db), 3),
+        "is_hard_tail_cliff": is_hard_tail_cliff,
+        "cliff_end_frame": int(cliff_end_frame),
+    }
+
+
+def measure_tail_cliff_db(
+    wav: np.ndarray,
+    sr: int,
+    *,
+    drop_threshold_db: float = 25.0,
+    active_db_thresh: float = -28.0,
+    post_drop_silence_db: float = -75.0,
+) -> dict[str, Any]:
+    """Pure-NumPy detector for abrupt digital-zero tail cliffs (like Arm D `k124`).
+
+    Returns:
+      {
+        "tail_max_20ms_drop_db": float,
+        "tail_last_active_db": float,
+        "tail_post_drop_db": float,
+        "is_hard_tail_cliff": bool,
+      }
+    """
+    info = _analyze_tail_cliff_f32(
+        wav,
+        sr,
+        drop_threshold_db=drop_threshold_db,
+        active_db_thresh=active_db_thresh,
+        post_drop_silence_db=post_drop_silence_db,
+    )
+    return {
+        "tail_max_20ms_drop_db": info["tail_max_20ms_drop_db"],
+        "tail_last_active_db": info["tail_last_active_db"],
+        "tail_post_drop_db": info["tail_post_drop_db"],
+        "is_hard_tail_cliff": info["is_hard_tail_cliff"],
+    }
+
+
 def trim_generated_audio_f32(
     wav: np.ndarray,
     sr: int,
@@ -1489,6 +1647,9 @@ def trim_generated_audio_f32(
     vad_highpass_hz: float = 60.0,
     max_internal_click_ms: float = 30.0,
     min_internal_click_gap_ms: float = 120.0,
+    soften_tail_cliff: bool = False,
+    tail_cliff_drop_db: float = 25.0,
+    tail_cliff_fade_ms: float = 25.0,
 ) -> np.ndarray:
     """Pure-float32 RMS-frame silence trimmer, isolated-click stripper & pause compressor.
 
@@ -1613,6 +1774,38 @@ def trim_generated_audio_f32(
     trail_pad = max(0, int(round(sr_f * float(trail_pad_ms) / 1000.0)))
     trim_start = max(0, speech_start - lead_pad)
     trim_end = min(n_samples, speech_end + trail_pad)
+
+    # Opt-in Wave 3 tail-cliff softener: detect abrupt digital-zero cliffs before trail pad
+    # and apply a smooth cosine release ramp so clips like k124 never end in a brick-wall drop.
+    if bool(soften_tail_cliff) and float(tail_cliff_fade_ms) > 0.0 and speech_end > speech_start:
+        probe_end = min(n_samples, speech_end + max(trail_pad, int(round(sr_f * 0.080))))
+        cliff_info = _analyze_tail_cliff_f32(
+            y_work[speech_start:probe_end],
+            int(sr),
+            frame_ms=float(frame_ms),
+            drop_threshold_db=float(tail_cliff_drop_db),
+        )
+        if cliff_info["is_hard_tail_cliff"]:
+            if y_work is y:
+                y_work = y.copy()
+            cliff_end_samp = min(
+                speech_end,
+                speech_start + (int(cliff_info["cliff_end_frame"]) + 1) * frame_len,
+            )
+            last_db = float(cliff_info["tail_last_active_db"])
+            min_smooth_ms = max(
+                75.0,
+                20.0 * max(2.5, (last_db - (-65.0)) / max(10.0, 0.40 * float(tail_cliff_drop_db))),
+            )
+            eff_fade_ms = max(float(tail_cliff_fade_ms), min_smooth_ms)
+            fade_samps = max(2, int(round(sr_f * eff_fade_ms / 1000.0)))
+            fade_samps = min(fade_samps, cliff_end_samp - speech_start)
+            if fade_samps >= 2:
+                u = np.linspace(0.0, 1.0, fade_samps, dtype=np.float32)
+                release_ramp = (np.exp(-1.2 * u) * (0.5 * (1.0 + np.cos(np.pi * u)))).astype(np.float32)
+                y_work[cliff_end_samp - fade_samps : cliff_end_samp] *= release_ramp
+                if cliff_end_samp < trim_end:
+                    y_work[cliff_end_samp:trim_end] = 0.0
 
     max_pause_samps = max(0, int(round(sr_f * float(max_internal_pause_ms) / 1000.0)))
     target_pause_samps = max(0, int(round(sr_f * float(target_internal_pause_ms) / 1000.0)))
