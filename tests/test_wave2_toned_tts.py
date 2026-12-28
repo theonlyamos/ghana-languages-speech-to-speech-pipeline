@@ -4592,3 +4592,189 @@ def test_merge_safetensors_checkpoints_torch_backend_parity_and_guards(
     )
     with pytest.raises(ValueError, match="Non-finite.*'ortho'"):
         W2.merge_safetensors_checkpoints(ckpt_a, nan_ckpt, tmp_path / "out_pt_err2")
+
+
+# ---------------------------------------------------------------------------
+# Wave 2 De-Click Audio Trimmer Regression Tests
+# ---------------------------------------------------------------------------
+def _synth_pop_impulse(dur_ms: float = 15.0, sr: int = 24000, peak: float = 0.45, freq_hz: float = 2700.0) -> np.ndarray:
+    """Synthesize a short broadband/2.7 kHz Higgs-codec style impulse pop."""
+    n = max(1, int(round(sr * dur_ms / 1000.0)))
+    t = np.arange(n, dtype=np.float64) / float(sr)
+    env = np.hanning(n)
+    sig = env * (0.75 * np.sin(2.0 * math.pi * freq_hz * t) + 0.25 * np.sin(2.0 * math.pi * (freq_hz * 1.37) * t))
+    mx = float(np.max(np.abs(sig)))
+    if mx > 0.0:
+        sig = sig * (float(peak) / mx)
+    return sig.astype(np.float32)
+
+
+def test_trim_strips_single_trailing_click():
+    sr = 24000
+    speech = _synth_harmonic_contour([(0.50, 180.0)], sr=sr, amp=0.30)
+    wav = np.concatenate([
+        np.zeros(int(0.15 * sr), dtype=np.float32),
+        speech,
+        np.zeros(int(0.25 * sr), dtype=np.float32),
+        _synth_pop_impulse(dur_ms=15.0, sr=sr, peak=0.45),
+        np.zeros(int(0.10 * sr), dtype=np.float32),
+    ])
+    out = W2.trim_generated_audio_f32(wav, sr)
+    dur_s = len(out) / float(sr)
+    # Expected: 0.04s lead + 0.50s speech + 0.06s trail = ~0.60s (no 0.25s silence + click)
+    assert 0.55 <= dur_s <= 0.66
+    # Final 40 ms must be quiet trail pad (no pop energy)
+    assert float(np.max(np.abs(out[-int(0.04 * sr) :]))) < 0.02
+
+
+def test_trim_strips_multi_click_trailing_burst():
+    sr = 24000
+    speech = _synth_harmonic_contour([(0.60, 190.0)], sr=sr, amp=0.30)
+    # Matches already-trimmed Wave 2 clips with 4 periodic 10-20 ms pops separated by ~200 ms silence
+    tail_pops: list[np.ndarray] = []
+    for dur_ms, pk in ((10.0, 0.35), (20.0, 0.50), (10.0, 0.28), (20.0, 0.48)):
+        tail_pops.append(np.zeros(int(0.20 * sr), dtype=np.float32))
+        tail_pops.append(_synth_pop_impulse(dur_ms=dur_ms, sr=sr, peak=pk))
+    tail_pops.append(np.zeros(int(0.06 * sr), dtype=np.float32))
+    wav = np.concatenate([np.zeros(int(0.04 * sr), dtype=np.float32), speech, *tail_pops])
+
+    out = W2.trim_generated_audio_f32(wav, sr)
+    dur_s = len(out) / float(sr)
+    assert 0.65 <= dur_s <= 0.76
+    assert float(np.max(np.abs(out[-int(0.04 * sr) :]))) < 0.02
+
+
+def test_trim_strips_leading_click():
+    sr = 24000
+    speech = _synth_harmonic_contour([(0.50, 175.0)], sr=sr, amp=0.30)
+    wav = np.concatenate([
+        np.zeros(int(0.04 * sr), dtype=np.float32),
+        _synth_pop_impulse(dur_ms=15.0, sr=sr, peak=0.40),
+        np.zeros(int(0.22 * sr), dtype=np.float32),
+        speech,
+        np.zeros(int(0.10 * sr), dtype=np.float32),
+    ])
+    out = W2.trim_generated_audio_f32(wav, sr)
+    dur_s = len(out) / float(sr)
+    assert 0.55 <= dur_s <= 0.66
+    # Leading 30 ms must be quiet lead pad (leading click completely removed)
+    assert float(np.max(np.abs(out[: int(0.03 * sr)]))) < 0.02
+
+
+def test_trim_preserves_short_word_final_speech_and_internal_pause():
+    sr = 24000
+    # 0.45s speech + 0.18s internal pause (< 280 ms) + 0.07s legitimate word-final syllable (>= 60 ms)
+    w1 = _synth_harmonic_contour([(0.45, 185.0)], sr=sr, amp=0.30)
+    pause = np.zeros(int(0.18 * sr), dtype=np.float32)
+    final_syll = _synth_harmonic_contour([(0.07, 165.0)], sr=sr, amp=0.25)
+    wav = np.concatenate([
+        np.zeros(int(0.10 * sr), dtype=np.float32),
+        w1,
+        pause,
+        final_syll,
+        np.zeros(int(0.20 * sr), dtype=np.float32),
+    ])
+    out = W2.trim_generated_audio_f32(wav, sr)
+    dur_s = len(out) / float(sr)
+    # 0.04 lead + 0.45 + 0.18 + 0.07 + 0.06 trail = 0.80s
+    assert 0.75 <= dur_s <= 0.85
+    # Verify final syllable energy is still present right before the 60 ms trail pad
+    syll_slice = out[-int(0.13 * sr) : -int(0.06 * sr)]
+    assert float(np.max(np.abs(syll_slice))) > 0.15
+
+
+def test_trim_fallback_on_ultra_short_synthetic_audio():
+    sr = 24000
+    # Only 25 ms active total (< min_edge_speech_ms=50 ms) -> must fall back to original active_idx bounds
+    pulse = _synth_harmonic_contour([(0.025, 220.0)], sr=sr, amp=0.30)
+    wav = np.concatenate([
+        np.zeros(int(0.20 * sr), dtype=np.float32),
+        pulse,
+        np.zeros(int(0.20 * sr), dtype=np.float32),
+    ])
+    out = W2.trim_generated_audio_f32(wav, sr)
+    dur_s = len(out) / float(sr)
+    # 0.04 lead + ~0.03 active + 0.06 trail = ~0.13s, pulse preserved intact
+    assert 0.10 <= dur_s <= 0.16
+    assert float(np.max(np.abs(out))) > 0.20
+
+
+def test_trim_strips_subsonic_tail_drift_and_pop():
+    sr = 24000
+    speech = _synth_harmonic_contour([(0.50, 175.0)], sr=sr, amp=0.30)
+    # 200 ms silence -> 15 ms pop -> 150 ms silence -> 300 ms of 18 Hz subsonic codec drift (0.07 peak)
+    t_sub = np.arange(int(0.30 * sr), dtype=np.float64) / float(sr)
+    subsonic_drift = (0.07 * np.sin(2.0 * math.pi * 18.0 * t_sub)).astype(np.float32)
+    wav = np.concatenate([
+        np.zeros(int(0.04 * sr), dtype=np.float32),
+        speech,
+        np.zeros(int(0.20 * sr), dtype=np.float32),
+        _synth_pop_impulse(dur_ms=15.0, sr=sr, peak=0.35),
+        np.zeros(int(0.15 * sr), dtype=np.float32),
+        subsonic_drift,
+        np.zeros(int(0.06 * sr), dtype=np.float32),
+    ])
+    out = W2.trim_generated_audio_f32(wav, sr)
+    dur_s = len(out) / float(sr)
+    assert 0.55 <= dur_s <= 0.66
+    assert float(np.max(np.abs(out[-int(0.04 * sr) :]))) < 0.02
+
+
+def test_trim_suppresses_isolated_internal_pause_click_and_keeps_short_burst():
+    sr = 24000
+    w1 = _synth_harmonic_contour([(0.30, 180.0)], sr=sr, amp=0.30)
+    # Isolated 15 ms click flanked by 200 ms silence on both sides -> suppressed & pause compressed to ~200 ms
+    w2 = _synth_harmonic_contour([(0.30, 190.0)], sr=sr, amp=0.30)
+    # Genuine 20 ms plosive/consonant burst flanked by 60 ms silence -> preserved
+    short_burst = _synth_harmonic_contour([(0.025, 450.0)], sr=sr, amp=0.18)
+    w3 = _synth_harmonic_contour([(0.30, 170.0)], sr=sr, amp=0.30)
+    wav = np.concatenate([
+        np.zeros(int(0.04 * sr), dtype=np.float32),
+        w1,
+        np.zeros(int(0.20 * sr), dtype=np.float32),
+        _synth_pop_impulse(dur_ms=15.0, sr=sr, peak=0.45),
+        np.zeros(int(0.20 * sr), dtype=np.float32),
+        w2,
+        np.zeros(int(0.06 * sr), dtype=np.float32),
+        short_burst,
+        np.zeros(int(0.06 * sr), dtype=np.float32),
+        w3,
+        np.zeros(int(0.06 * sr), dtype=np.float32),
+    ])
+    out = W2.trim_generated_audio_f32(wav, sr)
+    dur_s = len(out) / float(sr)
+    # 0.04 + 0.30 + 0.20 (compressed) + 0.30 + 0.06 + 0.025 + 0.06 + 0.30 + 0.06 = ~1.345s
+    assert 1.28 <= dur_s <= 1.42
+    # Internal pause region between w1 and w2 (~0.36s..0.52s) must have no pop
+    pause_mid = out[int(0.36 * sr) : int(0.52 * sr)]
+    assert float(np.max(np.abs(pause_mid))) < 0.02
+    # Short genuine burst between w2 and w3 (~0.88s..0.95s) must still be present
+    burst_region = out[int(0.86 * sr) : int(0.96 * sr)]
+    assert float(np.max(np.abs(burst_region))) > 0.12
+
+
+def test_trim_does_not_delegate_to_unpatched_ov_eval(monkeypatch):
+    import types
+
+    called = {"count": 0}
+
+    def _stale_ov_trim(*args: Any, **kwargs: Any) -> np.ndarray:
+        called["count"] += 1
+        raise AssertionError("Wave 2 trim_generated_audio_f32 must NOT delegate to _OV_EVAL!")
+
+    monkeypatch.setattr(W2, "_OV_EVAL", types.SimpleNamespace(trim_generated_audio_f32=_stale_ov_trim))
+
+    sr = 24000
+    speech = _synth_harmonic_contour([(0.40, 180.0)], sr=sr, amp=0.30)
+    wav = np.concatenate([
+        np.zeros(int(0.04 * sr), dtype=np.float32),
+        speech,
+        np.zeros(int(0.22 * sr), dtype=np.float32),
+        _synth_pop_impulse(dur_ms=15.0, sr=sr, peak=0.45),
+        np.zeros(int(0.06 * sr), dtype=np.float32),
+    ])
+    out = W2.trim_generated_audio_f32(wav, sr)
+    assert called["count"] == 0
+    assert 0.45 <= len(out) / float(sr) <= 0.56
+    assert float(np.max(np.abs(out[-int(0.04 * sr) :]))) < 0.02
+

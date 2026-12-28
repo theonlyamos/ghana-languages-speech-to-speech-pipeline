@@ -1460,6 +1460,21 @@ def _resample_linear_or_scipy(y: np.ndarray, orig_sr: int, target_sr: int) -> np
         return np.interp(x_new, x_old, y).astype(np.float32)
 
 
+def _vad_highpass_f64(y: np.ndarray, sr_f: float, cutoff_hz: float) -> np.ndarray:
+    """Zero-phase 4th-order Butterworth high-pass filter (pure NumPy, VAD-only)."""
+    n = len(y)
+    if cutoff_hz <= 0.0 or n < 4 or cutoff_hz >= 0.5 * sr_f:
+        return y.astype(np.float64)
+    x = y.astype(np.float64) - float(np.mean(y, dtype=np.float64))
+    pad = min(n - 1, max(1, int(round(sr_f * 0.05))))
+    xp = np.pad(x, (pad, pad), mode="reflect")
+    freqs = np.fft.rfftfreq(len(xp), d=1.0 / sr_f)
+    r4 = (freqs / cutoff_hz) ** 4
+    gain = r4 / (1.0 + r4)
+    out = np.fft.irfft(np.fft.rfft(xp) * gain, n=len(xp))
+    return out[pad : pad + n]
+
+
 def trim_generated_audio_f32(
     wav: np.ndarray,
     sr: int,
@@ -1470,20 +1485,17 @@ def trim_generated_audio_f32(
     max_internal_pause_ms: float = 280.0,
     target_internal_pause_ms: float = 200.0,
     frame_ms: float = 10.0,
+    min_edge_speech_ms: float = 50.0,
+    vad_highpass_hz: float = 60.0,
+    max_internal_click_ms: float = 30.0,
+    min_internal_click_gap_ms: float = 120.0,
 ) -> np.ndarray:
-    """Wave 1 pure-float32 RMS-frame silence trimmer & internal pause compressor."""
-    if _OV_EVAL is not None and hasattr(_OV_EVAL, "trim_generated_audio_f32"):
-        return _OV_EVAL.trim_generated_audio_f32(
-            wav,
-            sr,
-            edge_thresh_db=edge_thresh_db,
-            lead_pad_ms=lead_pad_ms,
-            trail_pad_ms=trail_pad_ms,
-            max_internal_pause_ms=max_internal_pause_ms,
-            target_internal_pause_ms=target_internal_pause_ms,
-            frame_ms=frame_ms,
-        )
+    """Pure-float32 RMS-frame silence trimmer, isolated-click stripper & pause compressor.
 
+    Always runs locally (never delegates to `_OV_EVAL.trim_generated_audio_f32`) so Wave 2
+    always strips isolated Higgs-codec impulse clicks (leading, trailing, and inside long
+    internal pauses) and ignores subsonic/DC tail drift during boundary detection.
+    """
     y = np.asarray(wav, dtype=np.float32)
     if y.ndim > 1:
         y = y.mean(axis=1) if y.shape[0] >= y.shape[1] else y.mean(axis=0)
@@ -1500,24 +1512,103 @@ def trim_generated_audio_f32(
     rem = n_samples - n_full * frame_len
     n_frames = n_full + (1 if rem > 0 else 0)
 
-    frame_rms = np.empty(n_frames, dtype=np.float64)
-    if n_full > 0:
-        blocks = y[: n_full * frame_len].reshape(n_full, frame_len).astype(np.float64)
-        frame_rms[:n_full] = np.sqrt(np.mean(blocks * blocks, axis=1))
-    if rem > 0:
-        tail = y[n_full * frame_len :].astype(np.float64)
-        frame_rms[n_full] = float(np.sqrt(np.mean(tail * tail)))
+    def _frame_active(sig: np.ndarray) -> np.ndarray:
+        frm = np.empty(n_frames, dtype=np.float64)
+        if n_full > 0:
+            blocks = sig[: n_full * frame_len].reshape(n_full, frame_len)
+            frm[:n_full] = np.sqrt(np.mean(blocks * blocks, axis=1))
+        if rem > 0:
+            tail = sig[n_full * frame_len :]
+            frm[n_full] = float(np.sqrt(np.mean(tail * tail)))
+        return (20.0 * np.log10(np.maximum(frm, 1e-12))) >= float(edge_thresh_db)
 
-    frame_db = 20.0 * np.log10(np.maximum(frame_rms, 1e-12))
-    active = frame_db >= float(edge_thresh_db)
+    def _collect_runs(mask: np.ndarray) -> list[tuple[bool, int, int]]:
+        out_runs: list[tuple[bool, int, int]] = []
+        r_idx = 0
+        while r_idx < n_frames:
+            is_act = bool(mask[r_idx])
+            r_end = r_idx + 1
+            while r_end < n_frames and bool(mask[r_end]) == is_act:
+                r_end += 1
+            out_runs.append((is_act, r_idx, r_end))
+            r_idx = r_end
+        return out_runs
+
+    active = _frame_active(y.astype(np.float64))
     active_idx = np.flatnonzero(active)
     if len(active_idx) == 0:
         return y.copy()
 
-    first_frame = int(active_idx[0])
-    last_frame = int(active_idx[-1])
+    # High-pass VAD for speech boundary detection ignores subsonic (~15-25 Hz) codec tail drift
+    if float(vad_highpass_hz) > 0.0 and n_samples >= 4 and float(vad_highpass_hz) < 0.5 * sr_f:
+        edge_active = _frame_active(_vad_highpass_f64(y, sr_f, float(vad_highpass_hz)))
+    else:
+        edge_active = active
+
+    min_edge_frames = (
+        max(1, int(math.ceil(float(min_edge_speech_ms) / float(frame_ms))))
+        if float(min_edge_speech_ms) > 0.0
+        else 1
+    )
+    edge_runs = _collect_runs(edge_active)
+    long_edge_runs = [(s, e) for (is_act, s, e) in edge_runs if is_act and (e - s) >= min_edge_frames]
+    if long_edge_runs:
+        first_frame = int(long_edge_runs[0][0])
+        last_frame = int(long_edge_runs[-1][1] - 1)
+    else:
+        raw_runs_fallback = _collect_runs(active)
+        long_raw_runs = [(s, e) for (is_act, s, e) in raw_runs_fallback if is_act and (e - s) >= min_edge_frames]
+        if long_raw_runs:
+            first_frame = int(long_raw_runs[0][0])
+            last_frame = int(long_raw_runs[-1][1] - 1)
+        else:
+            # Safe fallback for ultra-short synthetic audio (< min_edge_speech_ms)
+            first_frame = int(active_idx[0])
+            last_frame = int(active_idx[-1])
+
     speech_start = first_frame * frame_len
     speech_end = min(n_samples, (last_frame + 1) * frame_len)
+
+    # Suppress isolated short AC impulse clicks inside long internal pauses without touching speech
+    y_work = y
+    if float(max_internal_click_ms) > 0.0 and float(min_internal_click_gap_ms) > 0.0:
+        max_click_frames = max(1, int(math.floor(float(max_internal_click_ms) / float(frame_ms))))
+        min_gap_frames = max(1, int(math.ceil(float(min_internal_click_gap_ms) / float(frame_ms))))
+        raw_runs = _collect_runs(active)
+        active_clean = active.copy()
+        suppressed: list[tuple[int, int]] = []
+        for k, (is_act, s, e) in enumerate(raw_runs):
+            if not is_act:
+                continue
+            if s <= first_frame or (e - 1) >= last_frame:
+                continue
+            if (e - s) > max_click_frames:
+                continue
+            if not bool(np.any(edge_active[s:e])):
+                continue
+            prev_sil = (raw_runs[k - 1][2] - raw_runs[k - 1][1]) if (k > 0 and not raw_runs[k - 1][0]) else 0
+            next_sil = (raw_runs[k + 1][2] - raw_runs[k + 1][1]) if (k + 1 < len(raw_runs) and not raw_runs[k + 1][0]) else 0
+            if prev_sil >= min_gap_frames and next_sil >= min_gap_frames:
+                active_clean[s:e] = False
+                suppressed.append((s, e))
+        if suppressed:
+            active = active_clean
+            y_work = y.copy()
+            mute_pad = frame_len
+            ramp_len = max(2, frame_len // 2)
+            for s, e in suppressed:
+                m0 = max(speech_start, s * frame_len - mute_pad)
+                m1 = min(speech_end, e * frame_len + mute_pad)
+                y_work[m0:m1] = 0.0
+                r0 = min(ramp_len, m0 - speech_start)
+                if r0 >= 2:
+                    fade_out = 0.5 * (1.0 + np.cos(np.linspace(0.0, np.pi, r0, dtype=np.float32)))
+                    y_work[m0 - r0 : m0] *= fade_out
+                r1 = min(ramp_len, speech_end - m1)
+                if r1 >= 2:
+                    fade_in = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, r1, dtype=np.float32)))
+                    y_work[m1 : m1 + r1] *= fade_in
+
     lead_pad = max(0, int(round(sr_f * float(lead_pad_ms) / 1000.0)))
     trail_pad = max(0, int(round(sr_f * float(trail_pad_ms) / 1000.0)))
     trim_start = max(0, speech_start - lead_pad)
@@ -1529,7 +1620,7 @@ def trim_generated_audio_f32(
 
     pieces: list[np.ndarray] = []
     if speech_start > trim_start:
-        pieces.append(y[trim_start:speech_start])
+        pieces.append(y_work[trim_start:speech_start])
 
     inner_active = active[first_frame : last_frame + 1]
     n_inner = len(inner_active)
@@ -1541,7 +1632,7 @@ def trim_generated_audio_f32(
             j += 1
         seg_start = (first_frame + idx) * frame_len
         seg_end = min(speech_end, (first_frame + j) * frame_len)
-        seg = y[seg_start:seg_end]
+        seg = y_work[seg_start:seg_end]
         if is_act or len(seg) <= max_pause_samps or target_pause_samps >= len(seg):
             pieces.append(seg)
         elif target_pause_samps > 0:
@@ -1563,9 +1654,9 @@ def trim_generated_audio_f32(
         idx = j
 
     if trim_end > speech_end:
-        pieces.append(y[speech_end:trim_end])
+        pieces.append(y_work[speech_end:trim_end])
 
-    out = np.concatenate(pieces).astype(np.float32) if pieces else y[trim_start:trim_end].copy()
+    out = np.concatenate(pieces).astype(np.float32) if pieces else y_work[trim_start:trim_end].copy()
     fade_n = min(int(round(sr_f * 0.010)), len(out) // 2)
     if fade_n >= 2:
         ramp = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, fade_n, dtype=np.float32)))
