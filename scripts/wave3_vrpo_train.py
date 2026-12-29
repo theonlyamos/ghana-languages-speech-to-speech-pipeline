@@ -75,6 +75,50 @@ CODEBOOK_WEIGHTS_NORM: tuple[float, ...] = tuple(
     w / sum(CODEBOOK_WEIGHTS_RAW) for w in CODEBOOK_WEIGHTS_RAW
 )
 
+
+def parse_codebook_weights(
+    raw: str | Sequence[float] | np.ndarray | None,
+) -> tuple[float, ...]:
+    """Parse and normalize 8 positive finite Higgs codebook weights to sum to 1.0."""
+    if raw is None:
+        return CODEBOOK_WEIGHTS_NORM
+
+    if isinstance(raw, str):
+        parts = [p.strip() for p in raw.split(",")]
+        if len(parts) != HIGGS_NUM_CODEBOOKS or any(not p for p in parts):
+            raise ValueError(
+                f"codebook_weights must be {HIGGS_NUM_CODEBOOKS} comma-separated positive floats, got {raw!r}"
+            )
+        vals: list[float] = []
+        for p in parts:
+            try:
+                v = float(p)
+            except ValueError as exc:
+                raise ValueError(
+                    f"Invalid float in codebook_weights {raw!r}: {p!r}"
+                ) from exc
+            vals.append(v)
+    else:
+        raw_list = list(raw)
+        if len(raw_list) != HIGGS_NUM_CODEBOOKS:
+            raise ValueError(
+                f"codebook_weights must have exactly {HIGGS_NUM_CODEBOOKS} values, got {len(raw_list)}"
+            )
+        vals = []
+        for item in raw_list:
+            if isinstance(item, (bool, np.bool_)):
+                raise ValueError(f"Boolean value not allowed in codebook_weights: {item!r}")
+            vals.append(float(item))
+
+    if any((not math.isfinite(v)) or v <= 0.0 for v in vals):
+        raise ValueError(
+            f"All {HIGGS_NUM_CODEBOOKS} codebook_weights must be finite and > 0, got {vals!r}"
+        )
+    total = float(sum(vals))
+    if not math.isfinite(total) or total <= 0.0:
+        raise ValueError(f"codebook_weights sum must be finite and > 0, got {total!r}")
+    return tuple(v / total for v in vals)
+
 OMNIVOICE_LANG_ID: str = "twi-asante"
 OMNIVOICE_LORA_TARGET_REGEX: str = (
     r"llm\..*\.(q_proj|k_proj|v_proj|o_proj|gate_proj|up_proj|down_proj)"
@@ -211,6 +255,89 @@ def _truncate_metrics_jsonl_to_step(path: Path, max_step: int) -> None:
         if 1 <= step_val <= int(max_step):
             kept.append(json.dumps(obj, ensure_ascii=False, allow_nan=False))
     write_text_atomic(path, ("\n".join(kept) + "\n") if kept else "")
+
+
+def _load_metrics_jsonl(path: Path) -> list[dict[str, Any]]:
+    if not path.is_file():
+        return []
+    rows: list[dict[str, Any]] = []
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(obj, Mapping):
+            rows.append(dict(obj))
+    return rows
+
+
+def compute_calibration_health(
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    beta: float = DEFAULT_BETA,
+    lambda_nll: float = DEFAULT_LAMBDA_NLL,
+    window: int = 100,
+) -> dict[str, Any]:
+    """Summarize APO-zero calibration health from recorded metrics rows (last up to `window` steps vs initial)."""
+    if not rows:
+        return {
+            "n_rows": 0,
+            "initial_loss_apo": None,
+            "mean_loss_apo_last100": None,
+            "loss_apo_drop_pct": None,
+            "mean_win_acc_last100": None,
+            "mean_chosen_delta_pos_last100": None,
+            "mean_margin_last100": None,
+            "mean_beta_margin_last100": None,
+            "mean_loss_anchor_weighted_last100": None,
+        }
+
+    tail = list(rows[-int(window) :]) if int(window) > 0 else list(rows)
+    initial_loss_apo = float(rows[0]["loss_apo"])
+    mean_loss_apo = float(np.mean([float(r["loss_apo"]) for r in tail]))
+    if abs(initial_loss_apo) > 1e-12:
+        loss_apo_drop_pct = ((initial_loss_apo - mean_loss_apo) / initial_loss_apo) * 100.0
+    else:
+        loss_apo_drop_pct = 0.0
+
+    mean_win_acc = float(np.mean([float(r["win_acc"]) for r in tail]))
+    mean_chosen_pos = float(np.mean([float(r["chosen_delta_pos_frac"]) for r in tail]))
+    mean_margin = float(np.mean([float(r["margin_mean"]) for r in tail]))
+    mean_beta_margin = float(
+        np.mean(
+            [
+                float(r["beta_margin_mean"])
+                if "beta_margin_mean" in r and r["beta_margin_mean"] is not None
+                else float(beta) * float(r["margin_mean"])
+                for r in tail
+            ]
+        )
+    )
+    mean_loss_anchor_weighted = float(
+        np.mean(
+            [
+                float(r["loss_anchor_weighted"])
+                if "loss_anchor_weighted" in r and r["loss_anchor_weighted"] is not None
+                else float(lambda_nll) * float(r["loss_anchor"])
+                for r in tail
+            ]
+        )
+    )
+
+    return {
+        "n_rows": int(len(rows)),
+        "initial_loss_apo": round(initial_loss_apo, 6),
+        "mean_loss_apo_last100": round(mean_loss_apo, 6),
+        "loss_apo_drop_pct": round(loss_apo_drop_pct, 4),
+        "mean_win_acc_last100": round(mean_win_acc, 6),
+        "mean_chosen_delta_pos_last100": round(mean_chosen_pos, 6),
+        "mean_margin_last100": round(mean_margin, 6),
+        "mean_beta_margin_last100": round(mean_beta_margin, 6),
+        "mean_loss_anchor_weighted_last100": round(mean_loss_anchor_weighted, 6),
+    }
 
 
 def _serialize_np_rng_state(rng: np.random.Generator) -> dict[str, Any]:
@@ -1440,6 +1567,7 @@ class TorchOmniVoiceBackend:
         seed: int,
         refs_catalog: dict[str, dict[str, Any]] | None = None,
         encode_refs_if_needed: bool = True,
+        codebook_weights: str | Sequence[float] | np.ndarray | None = None,
     ) -> None:
         import torch
         from peft import LoraConfig, get_peft_model
@@ -1557,8 +1685,9 @@ class TorchOmniVoiceBackend:
             lr=float(lr),
             weight_decay=float(weight_decay),
         )
+        cb_weights = parse_codebook_weights(codebook_weights)
         self.codebook_weights = torch.tensor(
-            list(CODEBOOK_WEIGHTS_NORM), dtype=torch.float32, device=self.device
+            list(cb_weights), dtype=torch.float32, device=self.device
         )
 
     def _maybe_encode_missing_refs(
@@ -2125,6 +2254,7 @@ def train_vrpo(
     t_max: float = DEFAULT_T_MAX,
     beta: float = DEFAULT_BETA,
     lambda_nll: float = DEFAULT_LAMBDA_NLL,
+    codebook_weights: str | Sequence[float] | np.ndarray | None = None,
     anchor_drop_cond_ratio: float = DEFAULT_ANCHOR_DROP_COND_RATIO,
     anchor_language_ratio: float = DEFAULT_ANCHOR_LANGUAGE_RATIO,
     anchor_prompt_ratio_max: float = DEFAULT_ANCHOR_PROMPT_RATIO_MAX,
@@ -2167,6 +2297,7 @@ def train_vrpo(
         raise ValueError(f"lr must be > 0, got {lr}")
     if float(max_grad_norm) <= 0.0:
         raise ValueError(f"max_grad_norm must be > 0, got {max_grad_norm}")
+    cb_weights = parse_codebook_weights(codebook_weights)
 
     t_wall_start = time.monotonic()
     base_ckpt_p = Path(base_ckpt).resolve()
@@ -2197,6 +2328,7 @@ def train_vrpo(
             seed=int(seed),
             refs_catalog=refs_catalog,
             encode_refs_if_needed=bool(encode_refs_if_needed),
+            codebook_weights=cb_weights,
         )
     elif expected_base_sha256 is not None:
         exp = normalize_sha256(expected_base_sha256, label="expected_base_sha256")
@@ -2302,6 +2434,7 @@ def train_vrpo(
         "t_max": float(t_max),
         "beta": float(beta),
         "lambda_nll": float(lambda_nll),
+        "codebook_weights": [float(w) for w in cb_weights],
         "anchor_drop_cond_ratio": float(anchor_drop_cond_ratio),
         "anchor_language_ratio": float(anchor_language_ratio),
         "anchor_prompt_ratio_max": float(anchor_prompt_ratio_max),
@@ -2467,7 +2600,10 @@ def train_vrpo(
 
         loss_apo_mean = float(np.mean(acc_loss_apo))
         loss_anchor_mean = float(np.mean(acc_loss_anchor))
-        loss_total_mean = loss_apo_mean + float(lambda_nll) * loss_anchor_mean
+        loss_anchor_weighted = float(lambda_nll) * loss_anchor_mean
+        loss_total_mean = loss_apo_mean + loss_anchor_weighted
+        margin_mean = float(np.mean(acc_margin))
+        beta_margin_mean = float(beta) * margin_mean
         if not (
             math.isfinite(loss_total_mean)
             and math.isfinite(loss_apo_mean)
@@ -2485,9 +2621,11 @@ def train_vrpo(
             "loss_total": round(loss_total_mean, 6),
             "loss_apo": round(loss_apo_mean, 6),
             "loss_anchor": round(loss_anchor_mean, 6),
+            "loss_anchor_weighted": round(loss_anchor_weighted, 6),
             "delta_w_mean": round(float(np.mean(acc_dw)), 6),
             "delta_l_mean": round(float(np.mean(acc_dl)), 6),
-            "margin_mean": round(float(np.mean(acc_margin)), 6),
+            "margin_mean": round(margin_mean, 6),
+            "beta_margin_mean": round(beta_margin_mean, 6),
             "u_pos_mean": round(float(np.mean(acc_upos)), 6),
             "u_neg_mean": round(float(np.mean(acc_uneg)), 6),
             "win_acc": round(float(np.mean(acc_win)), 6),
@@ -2522,6 +2660,13 @@ def train_vrpo(
         _save_checkpoint_bundle(current_step, final_metrics)
         last_saved_step = current_step
 
+    recorded_rows = _load_metrics_jsonl(metrics_path)
+    calibration_health = compute_calibration_health(
+        recorded_rows,
+        beta=float(beta),
+        lambda_nll=float(lambda_nll),
+    )
+
     summary = {
         "status": "ok",
         "stopped_reason": stopped_reason,
@@ -2539,6 +2684,7 @@ def train_vrpo(
         "checkpoints": checkpoints_saved,
         "initial_metrics": initial_metrics,
         "final_metrics": final_metrics,
+        "calibration_health": calibration_health,
         "elapsed_s": round(prior_elapsed_s + (time.monotonic() - t_wall_start), 3),
         "created_utc": _utc_now(),
     }
@@ -2633,6 +2779,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_LAMBDA_NLL,
         help="Real-Twi V3 anchor masked-CE weight (default 0.20).",
     )
+    p_tr.add_argument(
+        "--codebook-weights",
+        default=None,
+        help=(
+            "Optional comma-separated 8 positive floats for Higgs codebook weighting "
+            "(normalized to sum to 1.0; default None uses OmniVoice [8,8,6,6,4,4,2,2])."
+        ),
+    )
     p_tr.add_argument("--anchor-drop-cond-ratio", type=float, default=DEFAULT_ANCHOR_DROP_COND_RATIO)
     p_tr.add_argument("--anchor-language-ratio", type=float, default=DEFAULT_ANCHOR_LANGUAGE_RATIO)
     p_tr.add_argument("--anchor-prompt-ratio-max", type=float, default=DEFAULT_ANCHOR_PROMPT_RATIO_MAX)
@@ -2699,6 +2853,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             t_max=args.t_max,
             beta=args.beta,
             lambda_nll=args.lambda_nll,
+            codebook_weights=args.codebook_weights,
             anchor_drop_cond_ratio=args.anchor_drop_cond_ratio,
             anchor_language_ratio=args.anchor_language_ratio,
             anchor_prompt_ratio_max=args.anchor_prompt_ratio_max,

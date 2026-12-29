@@ -1044,7 +1044,11 @@ def test_end_to_end_synthetic_vrpo_training_and_resume(tmp_path: Path) -> None:
     for idx, row in enumerate(metrics_lines, 1):
         assert row["step"] == idx
         assert REQUIRED_METRIC_KEYS <= set(row.keys())
-        for k in REQUIRED_METRIC_KEYS:
+        assert "loss_anchor_weighted" in row and "beta_margin_mean" in row
+        assert row["loss_anchor_weighted"] == pytest.approx(round(0.20 * row["loss_anchor"], 6), abs=1e-5)
+        assert row["beta_margin_mean"] == pytest.approx(round(2.0 * row["margin_mean"], 6), abs=1e-5)
+        assert row["loss_total"] == pytest.approx(row["loss_apo"] + row["loss_anchor_weighted"], abs=2e-6)
+        for k in REQUIRED_METRIC_KEYS | {"loss_anchor_weighted", "beta_margin_mean"}:
             assert math.isfinite(float(row[k]))
 
     first3_apo = float(np.mean([r["loss_apo"] for r in metrics_lines[:3]]))
@@ -1574,3 +1578,294 @@ def test_sync_file_atomic_drive_fuse_overwrite_fallback(
     assert dst.read_bytes() == src.read_bytes()
     leftover_tmps = [p for p in dst.parent.iterdir() if ".sync_tmp." in p.name]
     assert leftover_tmps == []
+
+
+# ---------------------------------------------------------------------------
+# Test 13 (Stage 3.2c): `--codebook-weights` Parsing, Validation & Weighting
+# ---------------------------------------------------------------------------
+def test_codebook_weights_parsing_validation_cli_and_weighting(tmp_path: Path) -> None:
+    # Default None -> exact CODEBOOK_WEIGHTS_NORM
+    assert VRPO.parse_codebook_weights(None) == VRPO.CODEBOOK_WEIGHTS_NORM
+
+    # Comma-separated string normalized to sum to 1.0
+    parsed_default_str = VRPO.parse_codebook_weights("8,8,6,6,4,4,2,2")
+    assert len(parsed_default_str) == 8
+    assert sum(parsed_default_str) == pytest.approx(1.0, abs=1e-12)
+    assert parsed_default_str == pytest.approx(VRPO.CODEBOOK_WEIGHTS_NORM, abs=1e-12)
+
+    parsed_uniform = VRPO.parse_codebook_weights("1, 1, 1, 1, 1, 1, 1, 1")
+    assert parsed_uniform == pytest.approx((0.125,) * 8, abs=1e-12)
+
+    parsed_seq = VRPO.parse_codebook_weights([10.0, 2.0, 2.0, 2.0, 1.0, 1.0, 1.0, 1.0])
+    assert sum(parsed_seq) == pytest.approx(1.0, abs=1e-12)
+    assert parsed_seq[0] == pytest.approx(0.5, abs=1e-12)
+
+    # Validation errors: wrong count, empty, non-float, non-positive, non-finite, bool
+    for bad in (
+        "",
+        "8,8,6,6,4,4,2",
+        "8,8,6,6,4,4,2,2,1",
+        "8,8,6,6,4,4,2,0",
+        "8,8,6,6,4,4,2,-1",
+        "8,8,6,6,4,4,2,nan",
+        "8,8,6,6,4,4,2,inf",
+        "8,8,6,6,4,4,2,abc",
+        "8,8,,6,4,4,2,2",
+        [1.0] * 7,
+        [1.0] * 9,
+        [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0],
+        [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, float("nan")],
+        [True, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+    ):
+        with pytest.raises(ValueError):
+            VRPO.parse_codebook_weights(bad)
+
+    # CLI default is None; custom string parses cleanly
+    parser = VRPO.build_parser()
+    args_def = parser.parse_args(
+        ["train-vrpo", "--base-ckpt", "/tmp/b", "--out-dir", "/tmp/o", "--pair-shards-dir", "/tmp/p"]
+    )
+    assert args_def.codebook_weights is None
+    args_custom = parser.parse_args(
+        [
+            "train-vrpo",
+            "--base-ckpt", "/tmp/b",
+            "--out-dir", "/tmp/o",
+            "--pair-shards-dir", "/tmp/p",
+            "--codebook-weights", "16,8,4,4,2,2,2,2",
+        ]
+    )
+    assert args_custom.codebook_weights == "16,8,4,4,2,2,2,2"
+
+    # Weighting effect on masked NLL: CB0-heavy weights emphasize CB0 error over CB7 error
+    logits = np.zeros((1, 8, 4, 4), dtype=np.float64)
+    targets = np.zeros((1, 8, 4), dtype=np.int64)
+    logits[0, 0, :, 0] = 3.0   # low NLL on CB0
+    logits[0, 7, :, 0] = -3.0  # high NLL on CB7
+    mask = np.ones((1, 8, 4), dtype=np.bool_)
+    w_cb0_heavy = VRPO.parse_codebook_weights("100,1,1,1,1,1,1,1")
+    w_cb7_heavy = VRPO.parse_codebook_weights("1,1,1,1,1,1,1,100")
+    nll_cb0_heavy, _ = VRPO.compute_per_sample_masked_nll_np(logits, targets, mask, w_cb0_heavy)
+    nll_cb7_heavy, _ = VRPO.compute_per_sample_masked_nll_np(logits, targets, mask, w_cb7_heavy)
+    assert float(nll_cb0_heavy[0]) < float(nll_cb7_heavy[0]) - 2.0
+
+    # Recorded in run_config inside vrpo_train_summary.json
+    base_ckpt, base_sha, _ = _make_base_checkpoint(tmp_path / "base_ckpt")
+    pair_bundle = _make_synthetic_pair_shards(tmp_path / "pairs", num_pairs=4, num_shards=1)
+    anchor_bundle = _make_synthetic_anchor_shards(tmp_path / "anchor", num_samples=4, num_shards=1)
+    backend = FakeOmniVoiceLoRABackend(base_ckpt=base_ckpt, lora_r=4, lora_alpha=8, seed=42)
+    summary = VRPO.train_vrpo(
+        base_ckpt=base_ckpt,
+        expected_base_sha256=base_sha,
+        out_dir=tmp_path / "run_cbw",
+        pair_lst=pair_bundle["pair_lst"],
+        anchor_lst=anchor_bundle["anchor_lst"],
+        codebook_weights="10,6,4,4,2,2,1,1",
+        lora_r=4,
+        lora_alpha=8,
+        n_t=2,
+        steps=2,
+        save_steps=2,
+        grad_accum=1,
+        lr=5e-2,
+        seed=42,
+        backend=backend,
+    )
+    expected_norm = list(VRPO.parse_codebook_weights("10,6,4,4,2,2,1,1"))
+    assert summary["config"]["codebook_weights"] == pytest.approx(expected_norm, abs=1e-12)
+    assert sum(summary["config"]["codebook_weights"]) == pytest.approx(1.0, abs=1e-12)
+
+    # Invalid codebook_weights fails fast in train_vrpo before touching backend
+    with pytest.raises(ValueError, match="codebook_weights"):
+        VRPO.train_vrpo(
+            base_ckpt=base_ckpt,
+            out_dir=tmp_path / "run_bad_cbw",
+            pair_lst=pair_bundle["pair_lst"],
+            anchor_lst=anchor_bundle["anchor_lst"],
+            codebook_weights="1,2,3",
+            steps=1,
+            save_steps=1,
+            grad_accum=1,
+            backend=backend,
+        )
+
+
+# ---------------------------------------------------------------------------
+# Test 14 (Stage 3.2c): Calibration Telemetry & `calibration_health` (Incl. Resume)
+# ---------------------------------------------------------------------------
+def test_calibration_telemetry_and_health_summary_including_resume(tmp_path: Path) -> None:
+    expected_health_keys = {
+        "n_rows",
+        "initial_loss_apo",
+        "mean_loss_apo_last100",
+        "loss_apo_drop_pct",
+        "mean_win_acc_last100",
+        "mean_chosen_delta_pos_last100",
+        "mean_margin_last100",
+        "mean_beta_margin_last100",
+        "mean_loss_anchor_weighted_last100",
+    }
+
+    # 1. Empty rows -> n_rows=0, all metric fields None
+    empty_h = VRPO.compute_calibration_health([], beta=30.0, lambda_nll=0.03)
+    assert set(empty_h.keys()) == expected_health_keys
+    assert empty_h["n_rows"] == 0
+    for k in expected_health_keys - {"n_rows"}:
+        assert empty_h[k] is None
+
+    # 2. >100 rows windowing (150 rows: step 1 loss_apo=1.0, steps 51..150 loss_apo=0.4)
+    synth_rows = []
+    for s in range(1, 151):
+        is_tail = s > 50
+        loss_apo = 0.40 if is_tail else (1.00 if s == 1 else 0.80)
+        margin = 0.05 if is_tail else 0.01
+        loss_anc = 2.0
+        synth_rows.append(
+            {
+                "step": s,
+                "loss_apo": loss_apo,
+                "loss_anchor": loss_anc,
+                "loss_anchor_weighted": round(0.03 * loss_anc, 6),
+                "margin_mean": margin,
+                "beta_margin_mean": round(30.0 * margin, 6),
+                "win_acc": 0.90 if is_tail else 0.50,
+                "chosen_delta_pos_frac": 0.80 if is_tail else 0.50,
+            }
+        )
+    h150 = VRPO.compute_calibration_health(synth_rows, beta=30.0, lambda_nll=0.03)
+    assert h150["n_rows"] == 150
+    assert h150["initial_loss_apo"] == pytest.approx(1.0, abs=1e-6)
+    assert h150["mean_loss_apo_last100"] == pytest.approx(0.4, abs=1e-6)
+    assert h150["loss_apo_drop_pct"] == pytest.approx(60.0, abs=1e-4)
+    assert h150["mean_win_acc_last100"] == pytest.approx(0.9, abs=1e-6)
+    assert h150["mean_chosen_delta_pos_last100"] == pytest.approx(0.8, abs=1e-6)
+    assert h150["mean_margin_last100"] == pytest.approx(0.05, abs=1e-6)
+    assert h150["mean_beta_margin_last100"] == pytest.approx(1.5, abs=1e-6)
+    assert h150["mean_loss_anchor_weighted_last100"] == pytest.approx(0.06, abs=1e-6)
+
+    # 3. End-to-end calibrated training + in-place `--resume` + fresh `--resume-from` + 0-step stop
+    base_ckpt, base_sha, _ = _make_base_checkpoint(tmp_path / "base_ckpt")
+    pair_bundle = _make_synthetic_pair_shards(tmp_path / "pairs", num_pairs=8, num_shards=2)
+    anchor_bundle = _make_synthetic_anchor_shards(tmp_path / "anchor", num_samples=8, num_shards=2)
+
+    full_dir = tmp_path / "cal_full_12"
+    full_backend = FakeOmniVoiceLoRABackend(base_ckpt=base_ckpt, lora_r=4, lora_alpha=8, seed=77)
+    full_sum = VRPO.train_vrpo(
+        base_ckpt=base_ckpt,
+        expected_base_sha256=base_sha,
+        out_dir=full_dir,
+        pair_lst=pair_bundle["pair_lst"],
+        anchor_lst=anchor_bundle["anchor_lst"],
+        refs_manifest=pair_bundle["refs_manifest"],
+        lora_r=4,
+        lora_alpha=8,
+        n_t=4,
+        beta=30.0,
+        lambda_nll=0.03,
+        lr=4e-2,
+        steps=12,
+        save_steps=6,
+        grad_accum=2,
+        seed=77,
+        backend=full_backend,
+    )
+    full_health = full_sum["calibration_health"]
+    assert set(full_health.keys()) == expected_health_keys
+    assert full_health["n_rows"] == 12
+    assert full_health["loss_apo_drop_pct"] > 0.0
+    assert full_health["mean_beta_margin_last100"] == pytest.approx(
+        30.0 * full_health["mean_margin_last100"], abs=1e-4
+    )
+
+    # Verify JSON persisted on disk matches returned summary
+    disk_sum = json.loads((full_dir / "vrpo_train_summary.json").read_text(encoding="utf-8"))
+    assert disk_sum["calibration_health"] == full_health
+
+    # Verify metrics JSONL rows carry exact Stage 3.2c fields
+    full_rows = [
+        json.loads(ln)
+        for ln in (full_dir / "vrpo_train_metrics.jsonl").read_text(encoding="utf-8").splitlines()
+        if ln.strip()
+    ]
+    assert len(full_rows) == 12
+    for row in full_rows:
+        assert row["loss_anchor_weighted"] == pytest.approx(round(0.03 * row["loss_anchor"], 6), abs=1e-5)
+        assert row["beta_margin_mean"] == pytest.approx(round(30.0 * row["margin_mean"], 6), abs=1e-4)
+
+    # 3a. In-place `--resume` from step-006 (with steps 1..6 metrics preserved) matches continuous calibration_health bit-for-bit
+    import shutil
+
+    auto_dir = tmp_path / "cal_resumed_auto"
+    shutil.copytree(full_dir / "adapter_ckpt" / "step-006", auto_dir / "adapter_ckpt" / "step-006")
+    (auto_dir / "vrpo_train_metrics.jsonl").write_text(
+        "\n".join(json.dumps(r) for r in full_rows[:6]) + "\n",
+        encoding="utf-8",
+    )
+    auto_backend = FakeOmniVoiceLoRABackend(base_ckpt=base_ckpt, lora_r=4, lora_alpha=8, seed=77)
+    auto_sum = VRPO.train_vrpo(
+        base_ckpt=base_ckpt,
+        out_dir=auto_dir,
+        pair_lst=pair_bundle["pair_lst"],
+        anchor_lst=anchor_bundle["anchor_lst"],
+        refs_manifest=pair_bundle["refs_manifest"],
+        lora_r=4,
+        lora_alpha=8,
+        n_t=4,
+        beta=30.0,
+        lambda_nll=0.03,
+        lr=4e-2,
+        steps=12,
+        save_steps=6,
+        grad_accum=2,
+        seed=77,
+        resume=True,
+        backend=auto_backend,
+    )
+    assert auto_sum["calibration_health"] == full_health
+
+    # 3b. Explicit `--resume-from` into a fresh directory computes calibration_health cleanly from its 6 recorded rows
+    fresh_res_dir = tmp_path / "cal_resumed_fresh"
+    fresh_backend = FakeOmniVoiceLoRABackend(base_ckpt=base_ckpt, lora_r=4, lora_alpha=8, seed=77)
+    fresh_sum = VRPO.train_vrpo(
+        base_ckpt=base_ckpt,
+        out_dir=fresh_res_dir,
+        pair_lst=pair_bundle["pair_lst"],
+        anchor_lst=anchor_bundle["anchor_lst"],
+        refs_manifest=pair_bundle["refs_manifest"],
+        lora_r=4,
+        lora_alpha=8,
+        n_t=4,
+        beta=30.0,
+        lambda_nll=0.03,
+        lr=4e-2,
+        steps=12,
+        save_steps=6,
+        grad_accum=2,
+        seed=77,
+        resume_from=full_dir / "adapter_ckpt" / "step-006",
+        backend=fresh_backend,
+    )
+    assert fresh_sum["calibration_health"]["n_rows"] == 6
+    assert fresh_sum["calibration_health"]["initial_loss_apo"] == pytest.approx(full_rows[6]["loss_apo"], abs=1e-6)
+
+    # 3c. Zero-step wall-clock stop emits clean empty calibration_health
+    zero_backend = FakeOmniVoiceLoRABackend(base_ckpt=base_ckpt, lora_r=4, lora_alpha=8, seed=77)
+    zero_sum = VRPO.train_vrpo(
+        base_ckpt=base_ckpt,
+        out_dir=tmp_path / "cal_zero_step",
+        pair_lst=pair_bundle["pair_lst"],
+        anchor_lst=anchor_bundle["anchor_lst"],
+        lora_r=4,
+        lora_alpha=8,
+        n_t=2,
+        beta=30.0,
+        lambda_nll=0.03,
+        steps=10,
+        save_steps=5,
+        grad_accum=1,
+        lr=4e-2,
+        max_wall_seconds=1e-9,
+        backend=zero_backend,
+    )
+    assert zero_sum["calibration_health"]["n_rows"] == 0
+    assert zero_sum["calibration_health"]["loss_apo_drop_pct"] is None

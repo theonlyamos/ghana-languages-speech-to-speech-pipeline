@@ -54,6 +54,7 @@ import wave3_vrpo_train as W3T  # noqa: E402
 
 NB_32A_NAME = "stage3_wave3_step32a_vrpo_pairs_colab.ipynb"
 NB_32B_NAME = "stage3_wave3_step32b_vrpo_train_colab.ipynb"
+NB_32C_NAME = "stage3_wave3_step32c_vrpo_train_colab.ipynb"
 
 EXPECTED_RAFT_S200_SHA256 = "a8d507944d30aa53947eae5ecd7c62bdf884a8ec2640b5f767db72c2e8fd1a60"
 EXPECTED_RAFT_SOUP_SHA256 = "f62302c87d6b9346ac6e6063b74b189fb08ef816029cc1e9ef2243ba420315e0"
@@ -69,6 +70,10 @@ EXPECTED_10_RO_SUFFIXES = (
     "wave2_tone/step21_extractor_v2",
     "wave1_omnivoice",
     "refs",
+)
+EXPECTED_11_RO_SUFFIXES_32C = (
+    "wave3_rl/step32_vrpo",
+    *EXPECTED_10_RO_SUFFIXES,
 )
 
 
@@ -297,6 +302,7 @@ def _validate_invocation_against_real_argparse(inv: dict[str, Any]) -> int:
     [
         (NB_32A_NAME, "L4"),
         (NB_32B_NAME, "A100"),
+        (NB_32C_NAME, "A100"),
     ],
 )
 def test_step32_notebooks_valid_nbformat_v4_12_cells_and_ast_compile(nb_name: str, expected_gpu: str):
@@ -324,10 +330,12 @@ def test_step32_notebooks_valid_nbformat_v4_12_cells_and_ast_compile(nb_name: st
 def test_step32_notebooks_all_cli_flags_match_real_argparse_verbatim():
     inv_32a = _collect_script_cli_invocations(NB_32A_NAME)
     inv_32b = _collect_script_cli_invocations(NB_32B_NAME)
-    all_invs = [*inv_32a, *inv_32b]
+    inv_32c = _collect_script_cli_invocations(NB_32C_NAME)
+    all_invs = [*inv_32a, *inv_32b, *inv_32c]
 
     assert len(inv_32a) >= 12, f"Expected >= 12 script CLI calls in 3.2a, found {len(inv_32a)}"
     assert len(inv_32b) >= 10, f"Expected >= 10 script CLI calls in 3.2b, found {len(inv_32b)}"
+    assert len(inv_32c) >= 10, f"Expected >= 10 script CLI calls in 3.2c, found {len(inv_32c)}"
 
     total_flags_verified = 0
     seen_commands: set[tuple[str, str | None]] = set()
@@ -657,6 +665,161 @@ def test_step32b_trainer_sha256_anti_aliasing_soups_ear_checks_and_winner_archiv
 
     # Cell 5: summarize-step32, 7 ear-check WAVs for BOTH best single + best soup, winner archive SHA-256 check, auto-disconnect
     assert "summarize-step32" in cell5
+    assert "best_single_arm" in cell5 and "best_soup_arm" in cell5
+    assert "assert len(exp_list) == 7 and not miss_list" in cell5
+    assert "SAFE_CHECKPOINT_SIDECARS" in cell5
+    assert "assert archived_sha == expected_sha" in cell5
+    assert "assert archived_sha != RAFT_S200_SHA256" in cell5
+    assert "runtime.unassign()" in cell5
+
+
+# ===========================================================================
+# 7. Step 3.2c Calibrated VRPO Notebook Guardrails, Isolation & 4-Arm Eval
+# ===========================================================================
+def test_step32c_cell0_isolated_exec_11_readonly_roots_calibrated_hparams_and_isolation():
+    _, nb = _load_nb(NB_32C_NAME)
+    expected_ids = [
+        "md-32c-step0",
+        "code-32c-step0",
+        "md-32c-step1",
+        "code-32c-step1",
+        "md-32c-step2",
+        "code-32c-step2",
+        "md-32c-step3",
+        "code-32c-step3",
+        "md-32c-step4",
+        "code-32c-step4",
+        "md-32c-step5",
+        "code-32c-step5",
+    ]
+    assert [str(c.get("id")) for c in nb.cells] == expected_ids
+
+    cells = _code_cells_by_id(NB_32C_NAME)
+    all_code = "\n".join(cells.values())
+    cell0_src = cells["code-32c-step0"]
+
+    ns: dict[str, Any] = {}
+    exec(compile(cell0_src, f"{NB_32C_NAME}#code-32c-step0", "exec"), ns)
+
+    # 11 strictly read-only upstream Drive roots (all 10 Step 3.2b roots + wave3_rl/step32_vrpo)
+    ro_roots = ns["READONLY_DRIVE_ROOTS"]
+    assert len(ro_roots) == 11
+    assert "assert len(READONLY_DRIVE_ROOTS) == 11" in cell0_src
+    for suf in EXPECTED_11_RO_SUFFIXES_32C:
+        assert any(r.endswith(suf) for r in ro_roots), f"{NB_32C_NAME}: missing read-only root {suf!r}"
+
+    # Every single read-only root (including step32_vrpo!) MUST raise PermissionError on write
+    for ro in ro_roots:
+        with pytest.raises(PermissionError):
+            ns["_assert_not_readonly_drive_write"](f"{ro}/forbidden_write.json")
+        with pytest.raises(PermissionError):
+            ns["_assert_not_readonly_drive_write"](f"{ro}/base_ckpt/raft_s200/model.safetensors")
+
+    # Isolated writable output root strictly under wave3_rl/step32c_vrpo
+    assert ns["DRIVE_OUT"].endswith("wave3_rl/step32c_vrpo")
+    ns["_assert_not_readonly_drive_write"](f"{ns['DRIVE_OUT']}/allowed.json")
+    assert ns["LEDGER_FILENAME"] == "cu_ledger_32c.json"
+    assert ns["LOCAL_WORK"] == "/content/wave3_step32c_vrpo_train"
+    assert ns["DRIVE_STEP32B_ROOT"].endswith("wave3_rl/step32_vrpo")
+    assert ns["DRIVE_STEP32B_RAFT_S200_CKPT"].endswith("wave3_rl/step32_vrpo/base_ckpt/raft_s200")
+    assert ns["DRIVE_STEP32B_VRPO_PAIRS_DIR"].endswith("wave3_rl/step32_vrpo/vrpo_pairs")
+
+    # Calibrated Stage 3.2c hyperparameters
+    assert ns["BETA"] == pytest.approx(30.0)
+    assert ns["LAMBDA_NLL"] == pytest.approx(0.03)
+    assert ns["LR"] == pytest.approx(4e-5)
+    assert ns["STEPS"] == 300
+    assert ns["SAVE_STEPS"] == 100
+    assert ns["GRAD_ACCUM"] == 4
+    assert ns["N_T"] == 4
+    assert ns["T_MIN"] == pytest.approx(0.05)
+    assert ns["T_MAX"] == pytest.approx(0.95)
+    assert ns["LORA_R"] == 16
+    assert ns["LORA_ALPHA"] == 32
+    assert ns["LORA_DROPOUT"] == pytest.approx(0.0)
+    assert ns["WEIGHT_DECAY"] == pytest.approx(0.01)
+    assert ns["WARMUP_RATIO"] == pytest.approx(0.10)
+    assert ns["MAX_GRAD_NORM"] == pytest.approx(1.0)
+    assert ns["MIXED_PRECISION"] == "bf16"
+    assert ns["ATTN_IMPLEMENTATION"] == "sdpa"
+    assert ns["EXPORT_DTYPE"] == "auto"
+    assert ns["LOGGING_STEPS"] == 10
+    assert ns["SEED"] == 42
+
+    # Compute budget, soup switches, and locked eval knobs
+    assert ns["CU_CAP"] == pytest.approx(18.0)
+    assert ns["TRAIN_EVAL_RESERVE_CU"] == pytest.approx(2.5)
+    assert ns["SOUP_MIN_HEADROOM_CU"] == pytest.approx(1.0)
+    assert ns["AUTO_DISCONNECT"] is True
+    assert ns["DENOISE"] is False
+    assert ns["ENABLE_SOUP_RAFT"] is True
+    assert ns["ENABLE_SOUP_ARMD"] is False
+    assert ns["BASE_CKPT_CHOICE"] == "raft_s200"
+    assert ns["RAFT_S200_SHA256"] == EXPECTED_RAFT_S200_SHA256
+    assert ns["RAFT_SOUP_SHA256"] == EXPECTED_RAFT_SOUP_SHA256
+    assert ns["EVAL_REF_ID"] == "waxal_s4_twi_968"
+    assert ns["EVAL_SPEED"] == pytest.approx(0.96)
+    assert ns["EVAL_GUIDANCE_SCALE"] == pytest.approx(2.0)
+    assert ns["EVAL_CLASS_TEMPERATURE"] == pytest.approx(0.0)
+    assert ns["CF40_MIN_DURATION_S"] == pytest.approx(2.8)
+    assert ns["CF40_MIN_VOICED_FRAC"] == pytest.approx(0.35)
+    assert ns["CF40_MAX_RETRIES"] == 2
+    assert ns["EAR_CHECK_KS"] == (100, 106, 172, 182, 189, 124, 11)
+
+    # Zero leftover step32b write paths or identifiers
+    for forbidden in (
+        "cu_ledger_32b",
+        "smi_step32b",
+        "wave3_step32b_vrpo_train",
+        "step32b_",
+        "_cache_clean_ckpt_to_drive",
+        "DRIVE_CACHED_RAFT_S200",
+        "step30_ref_texts",
+        "DRIVE_STEP30_REFS_JSON",
+    ):
+        assert forbidden not in all_code, f"Unexpected leftover identifier in 3.2c notebook: {forbidden!r}"
+
+
+def test_step32c_readonly_staging_calibration_health_unconditional_3arm_eval_and_archive():
+    cells = _code_cells_by_id(NB_32C_NAME)
+    cell2 = cells["code-32c-step2"]
+    cell3 = cells["code-32c-step3"]
+    cell4 = cells["code-32c-step4"]
+    cell5 = cells["code-32c-step5"]
+
+    # Cell 2: strictly read-only staging of raft_s200 + 213 vrpo_pairs to LOCAL SSD only + verify-vrpo-pairs
+    assert "DRIVE_STEP32B_RAFT_S200_CKPT" in cell2
+    assert "DRIVE_STEP31_RAFT_S200_CKPT" in cell2
+    assert "extract-ckpt-from-tar" in cell2
+    assert "DRIVE_STEP32B_VRPO_PAIRS_DIR" in cell2
+    assert "verify-vrpo-pairs" in cell2
+    assert "rewrite-token-shards" in cell2
+    assert "LOCAL_TRAIN_REFS_MANIFEST" in cell2
+
+    # Cell 3: train-vrpo via BACKBONE_PYTHON, calibration_health diagnostics printout, 4-way SHA-256 anti-aliasing
+    assert 'BACKBONE_PYTHON,\n        "scripts/wave3_vrpo_train.py",\n        "train-vrpo"' in cell3
+    assert '"--drive-sync-dir", DRIVE_TRAIN_RUN_DIR' in cell3
+    assert '"--resume"' in cell3
+    assert "calibration_health" in cell3
+    assert "loss_apo_drop_pct" in cell3
+    assert "mean_win_acc_last100" in cell3
+    assert "mean_chosen_delta_pos_last100" in cell3
+    assert "mean_beta_margin_last100" in cell3
+    assert "assert h != RAFT_S200_SHA256" in cell3
+    assert 'assert len({RAFT_S200_SHA256, CHECKPOINT_SHA256["vrpo_s100"], CHECKPOINT_SHA256["vrpo_s200"], CHECKPOINT_SHA256["vrpo_s300"]}) == 4' in cell3
+
+    # Cell 4: UNCONDITIONAL vrpo_s300, vrpo_s200, AND vrpo_s100 evals + vrpo_soup_raft (Eval-30 + CF-40)
+    assert 'EVAL_RESULTS["vrpo_s300"] = run_single_pass_eval_arm("vrpo_s300", CKPT_300)' in cell4
+    assert 'EVAL_RESULTS["vrpo_s200"] = run_single_pass_eval_arm("vrpo_s200", CKPT_200)' in cell4
+    assert 'EVAL_RESULTS["vrpo_s100"] = run_single_pass_eval_arm("vrpo_s100", CKPT_100)' in cell4
+    assert "s300_regressed and s200_regressed" not in cell4
+    assert 'run_single_pass_eval_arm("vrpo_soup_raft", soup_raft_dir)' in cell4
+    assert "assert soup_raft_sha != RAFT_S200_SHA256" in cell4
+    assert "score-bo8" in cell4 and "score-cf40" in cell4
+
+    # Cell 5: summarize-step32, 7 matched ear-check WAVs (best single + best soup), winner archive SHA-256, auto-disconnect
+    assert "summarize-step32" in cell5
+    assert "DRIVE_STEP32B_PAIR_MINING_SUMMARY" in cell5
     assert "best_single_arm" in cell5 and "best_soup_arm" in cell5
     assert "assert len(exp_list) == 7 and not miss_list" in cell5
     assert "SAFE_CHECKPOINT_SIDECARS" in cell5
