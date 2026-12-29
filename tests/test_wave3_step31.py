@@ -1218,6 +1218,9 @@ def test_step31_notebooks_parse_compile_exec_cell1_and_9_readonly_drive_guardrai
         assert ns["EXTRA_ASANTE_MAX_WORDS"] == 40
         assert ns["EXTRA_ASANTE_TAG_CAP"] == 2500
         assert ns["EXTRA_ASANTE_SAMPLE_SEED"] == 42
+        assert ns["PACK_MAX_TRIM_REMOVED_S"] == pytest.approx(6.0)
+        assert ns["PACK_MIN_TRIM_KEPT_RATIO"] == pytest.approx(0.55)
+        assert ns["PACK_MAX_RAW_TAIL_DROP_DB"] == pytest.approx(25.0)
         assert "DRIVE_CHUNKS_DIR" in ns
         assert "DRIVE_STEP30_REFS_JSON" not in ns
         assert "chunks_done.json" in all_code
@@ -1225,6 +1228,9 @@ def test_step31_notebooks_parse_compile_exec_cell1_and_9_readonly_drive_guardrai
         assert "build-rollout-manifest" in all_code
         assert "score-raft-rollouts" in all_code
         assert "pack-raft-shards" in all_code
+        assert '"--max-trim-removed-s", str(PACK_MAX_TRIM_REMOVED_S)' in all_code
+        assert '"--min-trim-kept-ratio", str(PACK_MIN_TRIM_KEPT_RATIO)' in all_code
+        assert '"--max-raw-tail-drop-db", str(PACK_MAX_RAW_TAIL_DROP_DB)' in all_code
         assert "verify-shards" in all_code
         assert "build-mix-data-config" in all_code
         assert "sync_dir_atomic(LOCAL_WAV_DIR" not in all_code
