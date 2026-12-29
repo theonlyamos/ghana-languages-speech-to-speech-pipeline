@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+import copy
 import csv
 import gc
 import json
@@ -144,17 +145,36 @@ BO8_HARD_GATES: dict[str, Any] = {
     "cer_abs_max": 12.0,
     "cer_rel_margin": 4.0,
     "len_ratio_range": (0.85, 1.15),
-    "last_3_word_recall_min": 0.67,
-    "max_bigram_repeat_excess_max": 0,
+    "tail_char_cer_18_max": 45.0,
+    "max_bigram_repeat_excess_max": 1,
     "pitch_glitch_rate_max": 0.0040,
     "octave_jump_count_max": 0,
-    "hnr_db_min": 14.5,
-    "spectral_slope_range": (-7.2, -5.0),
+    "hnr_db_min": 13.0,
+    "spectral_slope_range": (-7.5, -5.0),
     "tail_max_20ms_drop_db_max": 25.0,
-    "artic_rate_range": (4.2, 5.4),
+    "artic_rate_range": (4.2, 5.5),
     "rf_range_st_range": (11.0, 15.5),
     "rf_resid_sd_range": (3.2, 4.5),
     "voiced_frac_min": 0.45,
+}
+
+SHORT_UTT_MAX_WORDS: int = 10
+
+CF40_SHORT_UTT_GATES: dict[str, Any] = {
+    **BO8_HARD_GATES,
+    "cer_abs_max": 15.0,
+    "cer_rel_margin": 5.0,
+    "len_ratio_range": (0.70, 1.30),
+    "pitch_glitch_rate_max": 0.0050,
+    "spectral_slope_range": (-7.5, -4.5),
+    "artic_rate_range": (3.0, 6.0),
+    "rf_range_st_range": (9.5, 17.0),
+    "rf_resid_sd_range": (2.0, 5.0),
+}
+
+RAFT_HIGH_YIELD_GATES: dict[str, Any] = {
+    **BO8_HARD_GATES,
+    "pitch_glitch_rate_max": 0.0055,
 }
 
 BO8_RANK_WEIGHTS: dict[str, float] = {
@@ -163,6 +183,65 @@ BO8_RANK_WEIGHTS: dict[str, float] = {
     "voice_quality_sv": 0.25,
     "pacing": 0.20,
 }
+
+DEFAULT_SOFT_PENALTY_WEIGHT: float = 0.12
+
+STEP30_REF_FREE_BO8_BASELINE: dict[str, Any] = {
+    "label": "Step 3.0 Ref-Free Bo8 (v1 selector, arm_d_v3_adapt400_s300)",
+    "tone_bacc_2class": 0.7110,
+    "asante_24_tone_bacc_2class": 0.7268,
+    "unit_r": 0.4684,
+    "cer_pct": 7.33,
+    "tier4_on_means_pass": 6,
+    "tier4_clip_all_pass_rate": 0.50,
+    "pitch_glitch_rate": 0.002724,
+    "hnr_db": 15.8708,
+    "octave_jump_total": 2,
+    "cf40_flip_accuracy": 0.80,
+    "cf40_valid_pairs": 40,
+    "cf40_total_pairs": 40,
+    "cf40_no_voiced_f0": 0,
+}
+
+STEP31_PROMOTION_GATES: dict[str, Any] = {
+    "min_tone_bacc_2class": 0.720,
+    "min_asante_24_tone_bacc_2class": 0.725,
+    "min_unit_r": 0.485,
+    "max_cer_pct": 8.5,
+    "min_tier4_on_means_pass": 6,
+    "min_tier4_clip_all_pass_rate": 0.35,
+    "max_pitch_glitch_rate": 0.0035,
+    "min_hnr_db": 15.5,
+    "max_octave_jump_total": 5,
+    "min_cf40_flip_accuracy": 0.80,
+    "max_cf40_no_voiced_f0": 0,
+}
+
+_VALID_RANGE_GATE_KEYS: frozenset[str] = frozenset(
+    {
+        "len_ratio_range",
+        "spectral_slope_range",
+        "artic_rate_range",
+        "rf_range_st_range",
+        "rf_resid_sd_range",
+    }
+)
+_VALID_SCALAR_GATE_KEYS: frozenset[str] = frozenset(
+    {
+        "cer_abs_max",
+        "cer_rel_margin",
+        "tail_char_cer_18_max",
+        "last_3_word_recall_min",
+        "max_bigram_repeat_excess_max",
+        "pitch_glitch_rate_max",
+        "octave_jump_count_max",
+        "hnr_db_min",
+        "tail_max_20ms_drop_db_max",
+        "voiced_frac_min",
+    }
+)
+_VALID_GATE_KEYS: frozenset[str] = _VALID_RANGE_GATE_KEYS | _VALID_SCALAR_GATE_KEYS
+_VALID_WEIGHT_KEYS: frozenset[str] = frozenset(BO8_RANK_WEIGHTS.keys())
 
 OCTAVE_JUMP_THRESHOLD_ST: float = 9.0
 FAST_BURST_INI_THRESHOLD_S: float = 0.140
@@ -208,8 +287,41 @@ def _load_audio_16k_trimmed(wav: np.ndarray, sr: int) -> np.ndarray:
 # ---------------------------------------------------------------------------
 # 1. ASR Completeness, Repetition, 24 kHz Timbre & Pacing Metrics
 # ---------------------------------------------------------------------------
+def _levenshtein(a: str, b: str) -> int:
+    if a == b:
+        return 0
+    if not a:
+        return len(b)
+    if not b:
+        return len(a)
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        curr = [i] + [0] * len(b)
+        for j, cb in enumerate(b, 1):
+            curr[j] = min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + (0 if ca == cb else 1))
+        prev = curr
+    return prev[-1]
+
+
+def compute_tail_char_cer(ref_text: str, hyp_text: str, *, n_chars: int = 18) -> float:
+    """Space-stripped normalized Levenshtein CER (%) on the last `n_chars` of normalized
+    `ref_text` vs the best-matching suffix window `[L-5, L+5]` of normalized `hyp_text`."""
+    rn = re.sub(r"[\s']+", "", ASR.normalize(W2.strip_surface_tones(str(ref_text or ""))))
+    hn = re.sub(r"[\s']+", "", ASR.normalize(W2.strip_surface_tones(str(hyp_text or ""))))
+    if not rn:
+        return 0.0
+    rtail = rn[-min(max(1, int(n_chars)), len(rn)) :]
+    if not hn:
+        return 100.0
+    L = len(rtail)
+    lo = max(1, min(len(hn), L - 5))
+    hi = min(len(hn), L + 5)
+    best = min(_levenshtein(rtail, hn[-k:]) for k in range(lo, hi + 1))
+    return round(100.0 * float(best) / float(L), 4)
+
+
 def compute_asr_completeness_metrics(ref_text: str, hyp_text: str) -> dict[str, Any]:
-    """Compute opening drop, len_ratio, last_3_word_recall, and max_bigram_repeat_excess."""
+    """Compute opening drop, len_ratio, tail_char_cer_18, last_3_word_recall, and max_bigram_repeat_excess."""
     open_m = W2.compute_opening_drop_metrics(ref_text, hyp_text)
     ref_words = _norm_words(ref_text)
     hyp_words = _norm_words(hyp_text)
@@ -243,6 +355,7 @@ def compute_asr_completeness_metrics(ref_text: str, hyp_text: str) -> dict[str, 
         "len_ratio": float(open_m["len_ratio"]),
         "opening_word_recall": float(open_m["opening_word_recall"]),
         "opening_dropped": bool(open_m["opening_dropped"]),
+        "tail_char_cer_18": compute_tail_char_cer(ref_text, hyp_text, n_chars=18),
         "last_3_word_recall": round(float(last_3_recall), 4),
         "max_bigram_repeat_excess": int(max_excess),
         "ref_word_count": int(len(ref_words)),
@@ -737,6 +850,7 @@ def score_candidate_batch(
                 "len_ratio": float("nan"),
                 "opening_word_recall": float("nan"),
                 "opening_dropped": False,
+                "tail_char_cer_18": float("nan"),
                 "last_3_word_recall": float("nan"),
                 "max_bigram_repeat_excess": 0,
                 "ref_word_count": len(_norm_words(ref_text_eval)),
@@ -798,13 +912,126 @@ def _strip_paired_eval_fields(row: Mapping[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in row.items() if k not in FORBIDDEN_PAIRED_EVAL_COLS}
 
 
+def _row_tail_char_cer_18(row: Mapping[str, Any]) -> float | None:
+    """Return `tail_char_cer_18` from row, or compute lazily from text + `hyp_griot` if present."""
+    v = _to_float_or_none(row.get("tail_char_cer_18"))
+    if v is not None:
+        return v
+    ref_t = row.get("untoned_text") or row.get("text")
+    if ref_t and "hyp_griot" in row and row.get("hyp_griot") is not None:
+        return compute_tail_char_cer(str(ref_t), str(row.get("hyp_griot") or ""), n_chars=18)
+    return None
+
+
+def _row_ref_word_count(row: Mapping[str, Any]) -> int | None:
+    v = _to_float_or_none(row.get("ref_word_count"))
+    if v is not None and v > 0:
+        return int(round(v))
+    ref_t = row.get("untoned_text") or row.get("text")
+    if ref_t:
+        wc = len(_norm_words(str(ref_t)))
+        return wc if wc > 0 else None
+    return None
+
+
+def _is_catastrophic_defect(
+    row: Mapping[str, Any],
+    *,
+    gates: Mapping[str, Any] | None = None,
+) -> bool:
+    eff_g = {**BO8_HARD_GATES, **gates} if gates is not None else BO8_HARD_GATES
+    tcer_lim = _to_float_or_none(eff_g.get("tail_char_cer_18_max"))
+    bg_lim = _to_float_or_none(eff_g.get("max_bigram_repeat_excess_max"))
+    tcer = _row_tail_char_cer_18(row)
+    bg = _to_float_or_none(row.get("max_bigram_repeat_excess"))
+    return bool(
+        (tcer_lim is not None and tcer is not None and tcer > tcer_lim)
+        or (bg_lim is not None and bg is not None and bg > bg_lim)
+    )
+
+
+def _validate_gate_dict(raw_gates: Mapping[str, Any], base_gates: Mapping[str, Any], *, label: str) -> dict[str, Any]:
+    out = dict(base_gates)
+    for k, v in raw_gates.items():
+        if k in FORBIDDEN_PAIRED_EVAL_COLS or k in FORBIDDEN_CF40_PAIR_COLS:
+            raise ValueError(f"{label}: forbidden anti-leakage key {k!r}")
+        if k not in _VALID_GATE_KEYS:
+            raise ValueError(f"{label}: unknown gate key {k!r}")
+        if v is None:
+            out[k] = None
+            continue
+        if k in _VALID_RANGE_GATE_KEYS:
+            if not isinstance(v, (list, tuple)) or len(v) != 2:
+                raise ValueError(f"{label}.{k}: expected 2-element [lo, hi] range, got {v!r}")
+            lo, hi = _to_float_or_none(v[0]), _to_float_or_none(v[1])
+            if lo is None or hi is None or lo > hi:
+                raise ValueError(f"{label}.{k}: invalid finite range {v!r}")
+            out[k] = (float(lo), float(hi))
+        else:
+            fv = _to_float_or_none(v)
+            if fv is None:
+                raise ValueError(f"{label}.{k}: expected finite number, got {v!r}")
+            out[k] = int(fv) if k in ("max_bigram_repeat_excess_max", "octave_jump_count_max") and float(fv).is_integer() else float(fv)
+    return out
+
+
+def load_selector_config(
+    path: Path | str,
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, float], float]:
+    """Load and validate a pluggable JSON selector config file.
+
+    Returns `(gates, short_gates, weights, soft_penalty_weight)`.
+    """
+    p = Path(path)
+    raw = json.loads(p.read_text(encoding="utf-8"))
+    if not isinstance(raw, Mapping):
+        raise ValueError(f"Selector config {p} must be a JSON object")
+
+    raw_gates = raw.get("gates") if "gates" in raw else raw.get("bo8_hard_gates")
+    raw_short = raw.get("short_gates") if "short_gates" in raw else raw.get("cf40_short_utt_gates")
+    raw_weights = raw.get("weights") if "weights" in raw else raw.get("bo8_rank_weights")
+    raw_spw = raw.get("soft_penalty_weight", DEFAULT_SOFT_PENALTY_WEIGHT)
+
+    gates = dict(BO8_HARD_GATES)
+    if raw_gates is not None:
+        if not isinstance(raw_gates, Mapping):
+            raise ValueError("selector config 'gates' must be a JSON object")
+        gates = _validate_gate_dict(raw_gates, BO8_HARD_GATES, label="gates")
+
+    short_gates = dict(CF40_SHORT_UTT_GATES)
+    if raw_short is not None:
+        if not isinstance(raw_short, Mapping):
+            raise ValueError("selector config 'short_gates' must be a JSON object")
+        short_gates = _validate_gate_dict(raw_short, CF40_SHORT_UTT_GATES, label="short_gates")
+
+    weights = dict(BO8_RANK_WEIGHTS)
+    if raw_weights is not None:
+        if not isinstance(raw_weights, Mapping):
+            raise ValueError("selector config 'weights' must be a JSON object")
+        for k, v in raw_weights.items():
+            if k not in _VALID_WEIGHT_KEYS:
+                raise ValueError(f"weights: unknown axis key {k!r} (allowed: {sorted(_VALID_WEIGHT_KEYS)})")
+            fv = _to_float_or_none(v)
+            if fv is None or fv < 0.0:
+                raise ValueError(f"weights.{k}: expected finite non-negative float, got {v!r}")
+            weights[k] = float(fv)
+        if sum(weights.values()) <= 0.0:
+            raise ValueError("weights: sum of axis weights must be > 0")
+
+    spw = _to_float_or_none(raw_spw)
+    if spw is None or spw < 0.0:
+        raise ValueError(f"soft_penalty_weight: expected finite non-negative float, got {raw_spw!r}")
+
+    return gates, short_gates, weights, float(spw)
+
+
 def evaluate_bo8_hard_gates(
     row: Mapping[str, Any],
     *,
     group_min_cer: float | None = None,
     gates: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Evaluate all 13 reference-free hard eligibility gates and soft-penalty violation distance."""
+    """Evaluate all reference-free hard eligibility gates and soft-penalty violation distance."""
     r = _strip_paired_eval_fields(row)
     g = dict(BO8_HARD_GATES)
     if gates:
@@ -813,28 +1040,37 @@ def evaluate_bo8_hard_gates(
     failed: list[str] = []
     soft_penalty = 0.0
 
-    def _check_max(key: str, limit: float, scale: float) -> None:
+    def _check_max(key: str, limit: Any, scale: float, *, val_override: float | None = None, use_override: bool = False) -> None:
         nonlocal soft_penalty
+        if limit is None:
+            return
+        lim_f = float(limit)
+        v = val_override if use_override else _to_float_or_none(r.get(key))
+        if v is None:
+            failed.append(f"{key}_missing")
+            soft_penalty += 2.0
+        elif v > lim_f:
+            failed.append(key)
+            soft_penalty += 1.0 + (v - lim_f) / max(scale, 1e-6)
+
+    def _check_min(key: str, limit: Any, scale: float) -> None:
+        nonlocal soft_penalty
+        if limit is None:
+            return
+        lim_f = float(limit)
         v = _to_float_or_none(r.get(key))
         if v is None:
             failed.append(f"{key}_missing")
             soft_penalty += 2.0
-        elif v > limit:
+        elif v < lim_f:
             failed.append(key)
-            soft_penalty += 1.0 + (v - limit) / max(scale, 1e-6)
+            soft_penalty += 1.0 + (lim_f - v) / max(scale, 1e-6)
 
-    def _check_min(key: str, limit: float, scale: float) -> None:
+    def _check_range(key: str, rng: Any, scale: float) -> None:
         nonlocal soft_penalty
-        v = _to_float_or_none(r.get(key))
-        if v is None:
-            failed.append(f"{key}_missing")
-            soft_penalty += 2.0
-        elif v < limit:
-            failed.append(key)
-            soft_penalty += 1.0 + (limit - v) / max(scale, 1e-6)
-
-    def _check_range(key: str, lo: float, hi: float, scale: float) -> None:
-        nonlocal soft_penalty
+        if rng is None:
+            return
+        lo, hi = float(rng[0]), float(rng[1])
         v = _to_float_or_none(r.get(key))
         if v is None:
             failed.append(f"{key}_missing")
@@ -850,29 +1086,40 @@ def evaluate_bo8_hard_gates(
         failed.append("error")
         soft_penalty += 100.0
 
-    cer_cap = float(g["cer_abs_max"])
-    if group_min_cer is not None and math.isfinite(float(group_min_cer)):
-        cer_cap = max(cer_cap, float(group_min_cer) + float(g["cer_rel_margin"]))
+    cer_cap: float | None = None
+    if g.get("cer_abs_max") is not None:
+        cer_cap = float(g["cer_abs_max"])
+        if group_min_cer is not None and math.isfinite(float(group_min_cer)) and g.get("cer_rel_margin") is not None:
+            cer_cap = max(cer_cap, float(group_min_cer) + float(g["cer_rel_margin"]))
     _check_max("cer_pct", cer_cap, 5.0)
-    _check_range("len_ratio", float(g["len_ratio_range"][0]), float(g["len_ratio_range"][1]), 0.15)
-    _check_min("last_3_word_recall", float(g["last_3_word_recall_min"]), 0.33)
-    _check_max("max_bigram_repeat_excess", float(g["max_bigram_repeat_excess_max"]), 1.0)
-    _check_max("pitch_glitch_rate", float(g["pitch_glitch_rate_max"]), 0.002)
-    _check_max("octave_jump_count", float(g["octave_jump_count_max"]), 1.0)
-    _check_min("hnr_db", float(g["hnr_db_min"]), 2.0)
-    _check_range("spectral_slope_db_khz", float(g["spectral_slope_range"][0]), float(g["spectral_slope_range"][1]), 1.0)
-    _check_max("tail_max_20ms_drop_db", float(g["tail_max_20ms_drop_db_max"]), 10.0)
-    _check_range("artic_rate_nuclei_s", float(g["artic_rate_range"][0]), float(g["artic_rate_range"][1]), 0.6)
-    _check_range("rf_range_st", float(g["rf_range_st_range"][0]), float(g["rf_range_st_range"][1]), 2.0)
-    _check_range("rf_resid_sd", float(g["rf_resid_sd_range"][0]), float(g["rf_resid_sd_range"][1]), 0.6)
-    _check_min("voiced_frac", float(g["voiced_frac_min"]), 0.15)
+    _check_range("len_ratio", g.get("len_ratio_range"), 0.15)
+    _check_max(
+        "tail_char_cer_18",
+        g.get("tail_char_cer_18_max"),
+        15.0,
+        val_override=_row_tail_char_cer_18(r),
+        use_override=True,
+    )
+    # Legacy gate supported only when explicitly passed in custom `gates`
+    if g.get("last_3_word_recall_min") is not None:
+        _check_min("last_3_word_recall", g.get("last_3_word_recall_min"), 0.33)
+    _check_max("max_bigram_repeat_excess", g.get("max_bigram_repeat_excess_max"), 1.0)
+    _check_max("pitch_glitch_rate", g.get("pitch_glitch_rate_max"), 0.002)
+    _check_max("octave_jump_count", g.get("octave_jump_count_max"), 1.0)
+    _check_min("hnr_db", g.get("hnr_db_min"), 2.0)
+    _check_range("spectral_slope_db_khz", g.get("spectral_slope_range"), 1.0)
+    _check_max("tail_max_20ms_drop_db", g.get("tail_max_20ms_drop_db_max"), 10.0)
+    _check_range("artic_rate_nuclei_s", g.get("artic_rate_range"), 0.6)
+    _check_range("rf_range_st", g.get("rf_range_st_range"), 2.0)
+    _check_range("rf_resid_sd", g.get("rf_resid_sd_range"), 0.6)
+    _check_min("voiced_frac", g.get("voiced_frac_min"), 0.15)
 
     return {
         "hard_gate_pass": len(failed) == 0,
         "hard_gate_failed_count": len(failed),
         "hard_gate_failed_reasons": failed,
         "soft_penalty": round(float(soft_penalty), 6),
-        "cer_cap_used": round(float(cer_cap), 4),
+        "cer_cap_used": round(float(cer_cap), 4) if cer_cap is not None else None,
     }
 
 
@@ -941,7 +1188,9 @@ def _compute_group_rank_scores(
             scores.append((num / den) if den > 0.0 else 0.5)
         return scores
 
-    # 1. ASR / completeness (0.25)
+    # 1. ASR / completeness (0.25) — calibrated E2+penFB (rank_mode="v1") keeps last_3_word_recall
+    # as the 0.10 ranking sub-feature so live scoring and offline CSV replay produce identical winners,
+    # while tail_char_cer_18 enforces the hard gate and catastrophic-defect exclusion.
     asr_feats: list[tuple[list[float | None], bool, float]] = [
         ([_to_float_or_none(r.get("cer_pct")) for r in clean_rows], False, 0.50),
         ([_to_float_or_none(r.get("secondary_cer_pct")) for r in clean_rows], False, 0.20),
@@ -1005,7 +1254,10 @@ def select_bo8_winners(
     *,
     group_key: str = "prompt_id",
     gates: Mapping[str, Any] | None = None,
+    short_gates: Mapping[str, Any] | None = None,
     weights: Mapping[str, float] | None = None,
+    auto_short_utt_gates: bool = True,
+    soft_penalty_weight: float = DEFAULT_SOFT_PENALTY_WEIGHT,
 ) -> dict[str, Any]:
     """Select one reference-free Bo8 winner per `group_key` with strict anti-leakage."""
     grouped: dict[str, list[dict[str, Any]]] = {}
@@ -1023,13 +1275,24 @@ def select_bo8_winners(
     annotated_all: list[dict[str, Any]] = []
     n_hard_survived_groups = 0
     n_soft_fallback_groups = 0
+    n_short_utt_groups = 0
 
     for gid in group_order:
         grp = grouped[gid]
         cers = [float(r["cer_pct"]) for r in grp if _is_finite(r.get("cer_pct"))]
         group_min_cer = min(cers) if cers else None
 
-        gate_evals = [evaluate_bo8_hard_gates(r, group_min_cer=group_min_cer, gates=gates) for r in grp]
+        group_ref_wc = next((wc for r in grp if (wc := _row_ref_word_count(r)) is not None), None)
+        use_short = bool(auto_short_utt_gates and group_ref_wc is not None and group_ref_wc <= SHORT_UTT_MAX_WORDS)
+        if use_short:
+            n_short_utt_groups += 1
+            eff_gates: Mapping[str, Any] | None = (
+                {**CF40_SHORT_UTT_GATES, **short_gates} if short_gates is not None else CF40_SHORT_UTT_GATES
+            )
+        else:
+            eff_gates = gates
+
+        gate_evals = [evaluate_bo8_hard_gates(r, group_min_cer=group_min_cer, gates=eff_gates) for r in grp]
         eligible_idx = [i for i, ge in enumerate(gate_evals) if ge["hard_gate_pass"]]
 
         used_soft_fallback = len(eligible_idx) == 0
@@ -1056,25 +1319,31 @@ def select_bo8_winners(
                 ),
             )
         else:
-            best_i = min(
-                pool_idx,
+            non_cat = [i for i in pool_idx if not _is_catastrophic_defect(grp[i], gates=eff_gates)]
+            fb_pool = non_cat if non_cat else pool_idx
+            best_i = max(
+                fb_pool,
                 key=lambda i: (
-                    gate_evals[i]["soft_penalty"],
-                    gate_evals[i]["hard_gate_failed_count"],
-                    -rank_full[i]["bo8_composite_score"],
-                    i,
+                    rank_full[i]["bo8_composite_score"] - float(soft_penalty_weight) * gate_evals[i]["soft_penalty"],
+                    -gate_evals[i]["hard_gate_failed_count"],
+                    -(float(grp[i]["cer_pct"]) if _is_finite(grp[i].get("cer_pct")) else 999.0),
+                    -i,
                 ),
             )
 
         for i, r in enumerate(grp):
             rk = pool_score_by_i.get(i, rank_full[i])
+            tcer = _row_tail_char_cer_18(r)
+            extra_tcer = {"tail_char_cer_18": tcer} if (tcer is not None and not _is_finite(r.get("tail_char_cer_18"))) else {}
             ann = {
                 **r,
+                **extra_tcer,
                 **gate_evals[i],
                 **rk,
                 "bo8_group_size": len(grp),
                 "bo8_hard_survivors": len(eligible_idx),
                 "bo8_used_soft_fallback": used_soft_fallback,
+                "bo8_gate_profile": "short_utt" if use_short else "standard",
                 "bo8_selected": bool(i == best_i),
             }
             annotated_all.append(ann)
@@ -1085,6 +1354,7 @@ def select_bo8_winners(
         "n_groups": len(group_order),
         "n_hard_survived_groups": n_hard_survived_groups,
         "n_soft_fallback_groups": n_soft_fallback_groups,
+        "n_short_utt_groups": n_short_utt_groups,
         "hard_survival_rate": round(n_hard_survived_groups / float(max(1, len(group_order))), 4),
         "winners": winners,
         "annotated_candidates": annotated_all,
@@ -1396,17 +1666,23 @@ def select_cf40_matched_slot_winners(
     weights: Mapping[str, float] | None = None,
     min_voiced_frac: float = 0.35,
     baseline_slot: int = 0,
+    soft_penalty_weight: float = DEFAULT_SOFT_PENALTY_WEIGHT,
 ) -> dict[str, Any]:
     """Jointly select ONE matched `(slot, ref_id, seed)` per CF-40 `mp_id` using strictly reference-free signals.
 
     Guarantees:
       - `orig` and `cf` for each `mp_id` MUST share the exact same `(slot, ref_id, seed)`.
         Cross-slot, cross-speaker (`ref_id`), and cross-seed pairings are strictly rejected.
+      - Defaults to `CF40_SHORT_UTT_GATES` unless overridden via `gates`.
       - NEVER reads `score_counterfactual_pair` outputs, counterfactual F0 deltas, or paired Eval v2
         columns — all such fields are stripped on entry.
       - Also extracts the matched baseline slot (`baseline_slot`, default 0; lowest matched slot fallback)
         so single-take `(orig_0, cf_0)` is reported side-by-side vs matched-slot BoN.
     """
+    eff_gates = dict(CF40_SHORT_UTT_GATES)
+    if gates is not None:
+        eff_gates.update(gates)
+
     by_mp: dict[str, dict[tuple[int | None, str, int | None], dict[str, dict[str, Any]]]] = {}
     mp_order: list[str] = []
     n_unparsed_rows = 0
@@ -1470,8 +1746,8 @@ def select_cf40_matched_slot_winners(
         min_cer_orig = min(orig_cers) if orig_cers else None
         min_cer_cf = min(cf_cers) if cf_cers else None
 
-        evals_orig = [evaluate_bo8_hard_gates(r, group_min_cer=min_cer_orig, gates=gates) for r in orig_rows]
-        evals_cf = [evaluate_bo8_hard_gates(r, group_min_cer=min_cer_cf, gates=gates) for r in cf_rows]
+        evals_orig = [evaluate_bo8_hard_gates(r, group_min_cer=min_cer_orig, gates=eff_gates) for r in orig_rows]
+        evals_cf = [evaluate_bo8_hard_gates(r, group_min_cer=min_cer_cf, gates=eff_gates) for r in cf_rows]
         joint_hard_pass = [bool(eo["hard_gate_pass"] and ec["hard_gate_pass"]) for eo, ec in zip(evals_orig, evals_cf)]
         joint_soft_pen = [round(float(eo["soft_penalty"]) + float(ec["soft_penalty"]), 6) for eo, ec in zip(evals_orig, evals_cf)]
         joint_fail_cnt = [int(eo["hard_gate_failed_count"]) + int(ec["hard_gate_failed_count"]) for eo, ec in zip(evals_orig, evals_cf)]
@@ -1496,6 +1772,13 @@ def select_cf40_matched_slot_winners(
         ]
         both_voiced_ok = [
             bool(both_no_err[i] and min_vfs[i] is not None and float(min_vfs[i]) >= float(min_voiced_frac))
+            for i in range(len(matched_items))
+        ]
+        non_cat_flags = [
+            not (
+                _is_catastrophic_defect(orig_rows[i], gates=eff_gates)
+                or _is_catastrophic_defect(cf_rows[i], gates=eff_gates)
+            )
             for i in range(len(matched_items))
         ]
 
@@ -1540,15 +1823,16 @@ def select_cf40_matched_slot_winners(
                 ),
             )
         else:
-            best_i = min(
+            best_i = max(
                 pool_idx,
                 key=lambda i: (
-                    0 if both_no_err[i] else 1,
-                    0 if both_voiced_ok[i] else 1,
-                    joint_soft_pen[i],
-                    joint_fail_cnt[i],
-                    -scores_full[i],
-                    matched_items[i][0][0] if matched_items[i][0][0] is not None else 10**9,
+                    1 if both_no_err[i] else 0,
+                    1 if both_voiced_ok[i] else 0,
+                    1 if non_cat_flags[i] else 0,
+                    scores_full[i] - float(soft_penalty_weight) * joint_soft_pen[i],
+                    -joint_fail_cnt[i],
+                    -_mean_cer(orig_rows[i], cf_rows[i]),
+                    -i,
                 ),
             )
 
@@ -1913,6 +2197,510 @@ def format_step30_summary_md(summary: Mapping[str, Any]) -> str:
     return "\n".join(lines)
 
 
+# ---------------------------------------------------------------------------
+# 7b. Stage 3.1 Verifier-RAFT Admission & Step 3.1 Promotion Summary
+# ---------------------------------------------------------------------------
+def admit_raft_winners(
+    bo8_sel: Mapping[str, Any],
+    *,
+    max_soft_penalty: float = 1.5,
+    max_winner_cer: float = 12.0,
+    require_hard_pass: bool = False,
+    gates: Mapping[str, Any] | None = None,
+    short_gates: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Mark every Bo8 winner with `raft_admitted` and `raft_reject_reason` (strictly ref-free)."""
+    winners_in = bo8_sel.get("winners") or []
+    annotated_in = bo8_sel.get("annotated_candidates") or []
+
+    std_gates = {**BO8_HARD_GATES, **gates} if gates is not None else dict(BO8_HARD_GATES)
+    if short_gates is not None:
+        utt_short_gates = {**CF40_SHORT_UTT_GATES, **short_gates}
+    elif gates is not None:
+        utt_short_gates = {**CF40_SHORT_UTT_GATES, **gates}
+    else:
+        utt_short_gates = dict(CF40_SHORT_UTT_GATES)
+
+    admitted_by_job: dict[str, tuple[bool, str]] = {}
+    winners_out: list[dict[str, Any]] = []
+    reject_reason_counts: Counter[str] = Counter()
+    n_admitted = 0
+    n_admitted_hard = 0
+    n_admitted_soft = 0
+
+    for raw_w in winners_in:
+        w = _strip_paired_eval_fields(raw_w)
+        eff_g = utt_short_gates if str(w.get("bo8_gate_profile") or "") == "short_utt" else std_gates
+        reasons: list[str] = []
+
+        if str(w.get("error") or "").strip():
+            reasons.append("error")
+
+        hard_pass = bool(w.get("hard_gate_pass"))
+        if require_hard_pass and not hard_pass:
+            reasons.append("failed_hard_gate")
+
+        sp = _to_float_or_none(w.get("soft_penalty"))
+        if not hard_pass and (sp is None or sp > float(max_soft_penalty)):
+            reasons.append("soft_penalty_exceeded")
+
+        cer = _to_float_or_none(w.get("cer_pct"))
+        if cer is None or cer > float(max_winner_cer):
+            reasons.append("cer_exceeded")
+
+        tcer_lim = _to_float_or_none(eff_g.get("tail_char_cer_18_max"))
+        tcer = _row_tail_char_cer_18(w)
+        if tcer_lim is not None and tcer is not None and tcer > tcer_lim:
+            reasons.append("catastrophic_tail_cer")
+
+        bg_lim = _to_float_or_none(eff_g.get("max_bigram_repeat_excess_max"))
+        bg = _to_float_or_none(w.get("max_bigram_repeat_excess"))
+        if bg_lim is not None and bg is not None and bg > bg_lim:
+            reasons.append("catastrophic_bigram_loop")
+
+        oct_lim = _to_float_or_none(eff_g.get("octave_jump_count_max"))
+        oct_cnt = _to_float_or_none(w.get("octave_jump_count"))
+        if oct_lim is not None and oct_cnt is not None and oct_cnt > oct_lim:
+            reasons.append("octave_jump")
+
+        cliff_lim = _to_float_or_none(eff_g.get("tail_max_20ms_drop_db_max"))
+        cliff = _to_float_or_none(w.get("tail_max_20ms_drop_db"))
+        if cliff_lim is not None and cliff is not None and cliff > cliff_lim:
+            reasons.append("hard_tail_cliff")
+
+        admitted = len(reasons) == 0
+        reason_str = ";".join(reasons)
+        if admitted:
+            n_admitted += 1
+            if hard_pass:
+                n_admitted_hard += 1
+            else:
+                n_admitted_soft += 1
+        else:
+            for rs in reasons:
+                reject_reason_counts[rs] += 1
+
+        jid = str(w.get("job_id") or "")
+        admitted_by_job[jid] = (admitted, reason_str)
+        winners_out.append(
+            {
+                **w,
+                "raft_admitted": admitted,
+                "raft_reject_reason": reason_str,
+            }
+        )
+
+    annotated_out: list[dict[str, Any]] = []
+    for raw_c in annotated_in:
+        c = _strip_paired_eval_fields(raw_c)
+        jid = str(c.get("job_id") or "")
+        if bool(c.get("bo8_selected")) and jid in admitted_by_job:
+            adm, rsn = admitted_by_job[jid]
+        else:
+            adm, rsn = False, "not_selected"
+        annotated_out.append(
+            {
+                **c,
+                "raft_admitted": adm,
+                "raft_reject_reason": rsn,
+            }
+        )
+
+    admitted_rows = [w for w in winners_out if w["raft_admitted"]]
+
+    def _mean(col: str) -> float | None:
+        xs = [float(r[col]) for r in admitted_rows if _is_finite(r.get(col))]
+        return round(float(np.mean(xs)), 4) if xs else None
+
+    admitted_t4 = sum(1 for r in admitted_rows if bool(r.get("tier4_all_pass")))
+    admitted_metrics = {
+        "cer_pct_mean": _mean("cer_pct"),
+        "tail_char_cer_18_mean": _mean("tail_char_cer_18"),
+        "hnr_db_mean": _mean("hnr_db"),
+        "pitch_glitch_rate_mean": (
+            round(float(np.mean([float(r["pitch_glitch_rate"]) for r in admitted_rows if _is_finite(r.get("pitch_glitch_rate"))])), 6)
+            if any(_is_finite(r.get("pitch_glitch_rate")) for r in admitted_rows)
+            else None
+        ),
+        "cmd_tone_bacc_2class_mean": _mean("cmd_tone_bacc_2class"),
+        "cmd_hl_delta_st_mean": _mean("cmd_hl_delta_st"),
+        "octave_jump_total": int(sum(int(r.get("octave_jump_count") or 0) for r in admitted_rows)),
+        "tier4_clip_all_pass_rate": round(admitted_t4 / float(max(1, len(admitted_rows))), 4) if admitted_rows else None,
+    }
+
+    return {
+        "n_winners": len(winners_out),
+        "n_admitted": n_admitted,
+        "n_rejected": len(winners_out) - n_admitted,
+        "admission_rate": round(n_admitted / float(max(1, len(winners_out))), 4),
+        "n_admitted_hard_pass": n_admitted_hard,
+        "n_admitted_soft_fallback": n_admitted_soft,
+        "reject_reason_counts": dict(sorted(reject_reason_counts.items())),
+        "admitted_ref_id_counts": dict(sorted(Counter(str(r.get("ref_id") or "") for r in admitted_rows).items())),
+        "admitted_slot_counts": {str(k): int(v) for k, v in sorted(Counter(r.get("slot") for r in admitted_rows).items(), key=lambda kv: str(kv[0]))},
+        "admitted_gate_profile_counts": dict(sorted(Counter(str(r.get("bo8_gate_profile") or "standard") for r in admitted_rows).items())),
+        "admitted_metrics": admitted_metrics,
+        "winners": winners_out,
+        "annotated_candidates": annotated_out,
+    }
+
+
+def _extract_step31_arm_metrics(
+    eval_doc: Mapping[str, Any] | None,
+    cf40_doc: Mapping[str, Any] | None = None,
+    *,
+    label: str = "",
+    prefer_key: str = "single_take",
+) -> dict[str, Any] | None:
+    """Normalize Eval-30 + CF-40 JSON summaries into a flat canonical dict for Step 3.1 gates."""
+    if not eval_doc and not cf40_doc:
+        return None
+
+    ev: Mapping[str, Any] = eval_doc or {}
+    cf: Mapping[str, Any] = cf40_doc or {}
+
+    if "support_gate" in ev and isinstance(ev["support_gate"], Mapping):
+        sg = ev["support_gate"]
+        inner = sg.get(prefer_key) or sg.get("single_take") or sg.get("ref_free_bo8") or {}
+        if not cf:
+            cf = (
+                sg.get("cf40_bon") if prefer_key == "ref_free_bo8" and sg.get("cf40_bon") else sg.get("cf40_single_take")
+            ) or {}
+        ev = inner if isinstance(inner, Mapping) else {}
+    elif "overall" in ev and isinstance(ev["overall"], Mapping):
+        # stage3_eval_v2 summary format
+        merged = dict(ev["overall"])
+        if isinstance(ev.get("slices"), Mapping):
+            merged["slices"] = ev["slices"]
+        ev = merged
+
+    def _pick(*keys: str) -> float | None:
+        for k in keys:
+            v = _to_float_or_none(ev.get(k))
+            if v is not None:
+                return v
+        return None
+
+    slices = ev.get("slices") if isinstance(ev.get("slices"), Mapping) else {}
+    as24 = slices.get("asante_24") if isinstance(slices.get("asante_24"), Mapping) else {}
+    as24_bacc = _to_float_or_none(ev.get("asante_24_tone_bacc_2class"))
+    if as24_bacc is None and as24:
+        as24_bacc = _to_float_or_none(as24.get("tone_bacc_2class"))
+        if as24_bacc is None:
+            as24_bacc = _to_float_or_none(as24.get("tone_bacc_2class_mean"))
+
+    t4_means = _to_float_or_none(ev.get("tier4_on_means_pass"))
+    if t4_means is None and isinstance(ev.get("tier4_on_means"), Mapping):
+        t4_means = _to_float_or_none(ev["tier4_on_means"].get("tier4_pass_count"))
+
+    oct_total = _to_float_or_none(ev.get("octave_jump_total"))
+    if oct_total is None:
+        oct_total = _to_float_or_none(ev.get("octave_jumps"))
+
+    cf_flip = _to_float_or_none(cf.get("flip_accuracy"))
+    if cf_flip is None:
+        cf_flip = _to_float_or_none(ev.get("cf40_flip_accuracy"))
+    cf_nov = _to_float_or_none(cf.get("no_voiced_f0_count"))
+    if cf_nov is None:
+        cf_nov = _to_float_or_none(ev.get("cf40_no_voiced_f0"))
+    cf_valid = _to_float_or_none(cf.get("n_pairs_valid"))
+    if cf_valid is None:
+        cf_valid = _to_float_or_none(ev.get("cf40_valid_pairs"))
+    cf_total = _to_float_or_none(cf.get("n_pairs_total"))
+    if cf_total is None:
+        cf_total = _to_float_or_none(ev.get("cf40_total_pairs"))
+    cf_df0 = _to_float_or_none(cf.get("mean_signed_delta_f0_st"))
+
+    return {
+        "label": label or str(ev.get("label") or ev.get("set_name") or ""),
+        "tone_bacc_2class": _pick("tone_bacc_2class", "tone_bacc_2class_mean"),
+        "asante_24_tone_bacc_2class": as24_bacc,
+        "unit_r": _pick("unit_r", "unit_r_mean"),
+        "cer_pct": _pick("cer_pct", "cer_pct_mean"),
+        "tier4_on_means_pass": int(round(t4_means)) if t4_means is not None else None,
+        "tier4_clip_all_pass_rate": _pick("tier4_clip_all_pass_rate"),
+        "pitch_glitch_rate": _pick("pitch_glitch_rate", "pitch_glitch_rate_mean"),
+        "hnr_db": _pick("hnr_db", "hnr_db_mean"),
+        "octave_jump_total": int(round(oct_total)) if oct_total is not None else None,
+        "cf40_flip_accuracy": cf_flip,
+        "cf40_no_voiced_f0": int(round(cf_nov)) if cf_nov is not None else None,
+        "cf40_valid_pairs": int(round(cf_valid)) if cf_valid is not None else None,
+        "cf40_total_pairs": int(round(cf_total)) if cf_total is not None else None,
+        "cf40_mean_signed_delta_f0_st": cf_df0,
+    }
+
+
+def evaluate_step31_promotion_gates(
+    metrics: Mapping[str, Any] | None,
+    *,
+    gates: Mapping[str, Any] | None = None,
+    treat_missing_as_na: bool = False,
+) -> dict[str, Any]:
+    """Evaluate all 11 Stage 3.1 Verifier-RAFT promotion gates on a normalized arm metrics dict.
+
+    When `treat_missing_as_na=True` (used for historical reference baselines such as `arm_d_s300`
+    that did not record every Stage 3.1 metric), missing fields evaluate to `None` (`na_gates`)
+    instead of counting as failures, while still keeping `all_pass=False` if any gate is N/A.
+    """
+    g = dict(STEP31_PROMOTION_GATES)
+    if gates:
+        g.update(gates)
+
+    gate_names = (
+        "pass_tone_bacc_2class",
+        "pass_asante_24",
+        "pass_unit_r",
+        "pass_cer",
+        "pass_tier4_means",
+        "pass_tier4_clip_rate",
+        "pass_pitch_glitch",
+        "pass_hnr",
+        "pass_octave_jumps",
+        "pass_cf40_flip",
+        "pass_cf40_no_voiced_f0",
+    )
+
+    if not metrics:
+        empty_checks: dict[str, bool | None] = {
+            k: (None if treat_missing_as_na else False) for k in gate_names
+        }
+        return {
+            "checks": empty_checks,
+            "n_passed": 0,
+            "n_evaluated": 0 if treat_missing_as_na else len(empty_checks),
+            "n_total": len(empty_checks),
+            "failed_gates": [] if treat_missing_as_na else list(empty_checks.keys()),
+            "na_gates": list(empty_checks.keys()) if treat_missing_as_na else [],
+            "all_pass": False,
+        }
+
+    def _ge(key: str, lim: float) -> bool | None:
+        v = _to_float_or_none(metrics.get(key))
+        if v is None:
+            return None if treat_missing_as_na else False
+        return bool(v >= float(lim))
+
+    def _le(key: str, lim: float) -> bool | None:
+        v = _to_float_or_none(metrics.get(key))
+        if v is None:
+            return None if treat_missing_as_na else False
+        return bool(v <= float(lim))
+
+    checks: dict[str, bool | None] = {
+        "pass_tone_bacc_2class": _ge("tone_bacc_2class", float(g["min_tone_bacc_2class"])),
+        "pass_asante_24": _ge("asante_24_tone_bacc_2class", float(g["min_asante_24_tone_bacc_2class"])),
+        "pass_unit_r": _ge("unit_r", float(g["min_unit_r"])),
+        "pass_cer": _le("cer_pct", float(g["max_cer_pct"])),
+        "pass_tier4_means": _ge("tier4_on_means_pass", float(g["min_tier4_on_means_pass"])),
+        "pass_tier4_clip_rate": _ge("tier4_clip_all_pass_rate", float(g["min_tier4_clip_all_pass_rate"])),
+        "pass_pitch_glitch": _le("pitch_glitch_rate", float(g["max_pitch_glitch_rate"])),
+        "pass_hnr": _ge("hnr_db", float(g["min_hnr_db"])),
+        "pass_octave_jumps": _le("octave_jump_total", float(g["max_octave_jump_total"])),
+        "pass_cf40_flip": _ge("cf40_flip_accuracy", float(g["min_cf40_flip_accuracy"])),
+        "pass_cf40_no_voiced_f0": _le("cf40_no_voiced_f0", float(g["max_cf40_no_voiced_f0"])),
+    }
+    failed = [k for k, ok in checks.items() if ok is False]
+    na_gates = [k for k, ok in checks.items() if ok is None]
+    n_passed = sum(1 for ok in checks.values() if ok is True)
+    n_evaluated = sum(1 for ok in checks.values() if ok is not None)
+    return {
+        "checks": checks,
+        "n_passed": int(n_passed),
+        "n_evaluated": int(n_evaluated),
+        "n_total": int(len(checks)),
+        "failed_gates": failed,
+        "na_gates": na_gates,
+        "all_pass": bool(len(failed) == 0 and len(na_gates) == 0 and n_evaluated > 0),
+    }
+
+
+def summarize_step31_results(
+    *,
+    arm_d_s300: Mapping[str, Any] | None = None,
+    step30_ref_free_bo8: Mapping[str, Any] | None = None,
+    raft_s300: Mapping[str, Any] | None = None,
+    raft_s200: Mapping[str, Any] | None = None,
+    raft_soup: Mapping[str, Any] | None = None,
+    raft_selection_summary: Mapping[str, Any] | None = None,
+    gates: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Compare Arm D s300, Step 3.0 Ref-Free Bo8, raft_s300, raft_s200, and optional raft_soup
+    against all Stage 3.1 promotion gates."""
+    eff_gates = dict(STEP31_PROMOTION_GATES)
+    if gates:
+        eff_gates.update(gates)
+
+    arm_d_m = _extract_step31_arm_metrics(arm_d_s300 or ARM_D_S300_BASELINE, label="Arm D s300")
+    s30_m = _extract_step31_arm_metrics(
+        step30_ref_free_bo8 or STEP30_REF_FREE_BO8_BASELINE,
+        label="Step 3.0 Ref-Free Bo8",
+        prefer_key="ref_free_bo8",
+    )
+
+    arms: dict[str, dict[str, Any]] = {}
+    if arm_d_m is not None:
+        arms["arm_d_s300"] = arm_d_m
+    if s30_m is not None:
+        arms["step30_ref_free_bo8"] = s30_m
+
+    candidate_names: list[str] = []
+    for name, raw_doc, lbl in (
+        ("raft_s300", raft_s300, "Stage 3.1 RAFT s300"),
+        ("raft_s200", raft_s200, "Stage 3.1 RAFT s200"),
+        ("raft_soup", raft_soup, "Stage 3.1 RAFT Soup"),
+    ):
+        if raw_doc is not None:
+            m = _extract_step31_arm_metrics(raw_doc, label=lbl)
+            if m is not None:
+                arms[name] = m
+                candidate_names.append(name)
+
+    baseline_arm_names = {"arm_d_s300", "step30_ref_free_bo8"}
+    gate_evals = {
+        name: evaluate_step31_promotion_gates(
+            m,
+            gates=eff_gates,
+            treat_missing_as_na=(name in baseline_arm_names),
+        )
+        for name, m in arms.items()
+    }
+
+    def _cand_rank_key(name: str) -> tuple[int, int, float]:
+        ge = gate_evals[name]
+        m = arms[name]
+        bacc = _to_float_or_none(m.get("tone_bacc_2class")) or 0.0
+        ur = _to_float_or_none(m.get("unit_r")) or 0.0
+        cer = _to_float_or_none(m.get("cer_pct"))
+        cer_pen = 0.01 * cer if cer is not None else 1.0
+        return (1 if ge["all_pass"] else 0, int(ge["n_passed"]), float(bacc + 0.5 * ur - cer_pen))
+
+    passing_cands = [n for n in candidate_names if gate_evals[n]["all_pass"]]
+    promoted_arm = max(passing_cands, key=_cand_rank_key) if passing_cands else None
+    best_candidate_arm = max(candidate_names, key=_cand_rank_key) if candidate_names else None
+
+    if promoted_arm is not None:
+        verdict = "PROMOTE"
+        recommendation = (
+            f"Promote `{promoted_arm}` as the new Stage 3.1 single-take checkpoint (clears all "
+            f"{gate_evals[promoted_arm]['n_total']}/{gate_evals[promoted_arm]['n_total']} promotion gates). "
+            "Proceed to Amos ear-check on the 7 matched clips and Stage 3.2 VRPO-APO-zero."
+        )
+    elif best_candidate_arm is not None:
+        bm = arms[best_candidate_arm]
+        arm_d_bacc = _to_float_or_none((arm_d_m or {}).get("tone_bacc_2class")) or 0.7128
+        arm_d_cer = _to_float_or_none((arm_d_m or {}).get("cer_pct")) or 9.29
+        b_bacc = _to_float_or_none(bm.get("tone_bacc_2class"))
+        b_cer = _to_float_or_none(bm.get("cer_pct"))
+        improved = bool((b_bacc is not None and b_bacc > arm_d_bacc) or (b_cer is not None and b_cer < arm_d_cer))
+        verdict = "PARTIAL_IMPROVEMENT" if improved else "HOLD_ARM_D"
+        failed_str = ", ".join(gate_evals[best_candidate_arm]["failed_gates"])
+        recommendation = (
+            f"Best Stage 3.1 candidate `{best_candidate_arm}` passed "
+            f"{gate_evals[best_candidate_arm]['n_passed']}/{gate_evals[best_candidate_arm]['n_total']} gates "
+            f"(failed: {failed_str}). Review deltas & ear-checks before promoting over Arm D s300."
+        )
+    else:
+        verdict = "HOLD_ARM_D"
+        recommendation = "No Stage 3.1 candidate summaries provided."
+
+    def _deltas_vs(ref_m: Mapping[str, Any] | None, cand_m: Mapping[str, Any]) -> dict[str, float | None]:
+        if not ref_m:
+            return {}
+        out_d: dict[str, float | None] = {}
+        for col in ("tone_bacc_2class", "asante_24_tone_bacc_2class", "unit_r", "cer_pct", "tier4_clip_all_pass_rate", "pitch_glitch_rate", "hnr_db", "cf40_flip_accuracy"):
+            rv = _to_float_or_none(ref_m.get(col))
+            cv = _to_float_or_none(cand_m.get(col))
+            out_d[f"delta_{col}"] = round(cv - rv, 6 if col == "pitch_glitch_rate" else 4) if (rv is not None and cv is not None) else None
+        return out_d
+
+    return {
+        "verdict": verdict,
+        "promoted_arm": promoted_arm,
+        "best_candidate_arm": best_candidate_arm,
+        "recommendation": recommendation,
+        "promotion_gates": eff_gates,
+        "arms": arms,
+        "gate_evaluations": gate_evals,
+        "deltas_vs_arm_d_s300": {n: _deltas_vs(arm_d_m, arms[n]) for n in candidate_names},
+        "deltas_vs_step30_bo8": {n: _deltas_vs(s30_m, arms[n]) for n in candidate_names},
+        "raft_selection_summary": dict(raft_selection_summary) if raft_selection_summary else None,
+        "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+
+
+def format_step31_summary_md(summary: Mapping[str, Any]) -> str:
+    """Format `step31_summary.json` into a readable Stage 3.1 promotion report."""
+    arms = summary.get("arms") or {}
+    ge = summary.get("gate_evaluations") or {}
+    gates = summary.get("promotion_gates") or STEP31_PROMOTION_GATES
+
+    arm_order = [k for k in ("arm_d_s300", "step30_ref_free_bo8", "raft_s300", "raft_s200", "raft_soup") if k in arms]
+    col_labels = {
+        "arm_d_s300": "Arm D `s300`",
+        "step30_ref_free_bo8": "Step 3.0 Bo8",
+        "raft_s300": "`raft_s300`",
+        "raft_s200": "`raft_s200`",
+        "raft_soup": "`raft_soup`",
+    }
+
+    def _fmt(val: Any, spec: str = ".4f", suf: str = "", scale: float = 1.0) -> str:
+        fv = _to_float_or_none(val)
+        return f"{fv * scale:{spec}}{suf}" if fv is not None else "—"
+
+    lines = [
+        f"# Stage 3.1 Verifier-RAFT Summary: **{summary.get('verdict', 'UNKNOWN')}**",
+        "",
+        f"> {summary.get('recommendation', '')}",
+        "",
+        f"- **Promoted arm:** `{summary.get('promoted_arm') or 'None'}`",
+        f"- **Best candidate arm:** `{summary.get('best_candidate_arm') or 'None'}`",
+        "",
+        "## Promotion Gate Comparison",
+        "",
+        "| Metric | Stage 3.1 Gate | " + " | ".join(col_labels[k] for k in arm_order) + " |",
+        "|---|---:|" + "---:|" * len(arm_order),
+    ]
+
+    metric_rows = [
+        ("`tone_bacc_2class` (Locked-30)", f">= {gates['min_tone_bacc_2class']:.3f}", "tone_bacc_2class", ".4f", "", 1.0),
+        ("`asante_24` `tone_bacc_2class`", f">= {gates['min_asante_24_tone_bacc_2class']:.3f}", "asante_24_tone_bacc_2class", ".4f", "", 1.0),
+        ("`unit_r`", f">= {gates['min_unit_r']:.3f}", "unit_r", ".4f", "", 1.0),
+        ("Griot `CER`", f"<= {gates['max_cer_pct']:.1f}%", "cer_pct", ".2f", "%", 1.0),
+        ("Tier-4 on means", f">= {int(gates['min_tier4_on_means_pass'])}/6", "tier4_on_means_pass", ".0f", "/6", 1.0),
+        ("Per-clip Tier-4 6/6", f">= {gates['min_tier4_clip_all_pass_rate'] * 100.0:.0f}%", "tier4_clip_all_pass_rate", ".1f", "%", 100.0),
+        ("`pitch_glitch_rate`", f"<= {gates['max_pitch_glitch_rate']:.4f}", "pitch_glitch_rate", ".5f", "", 1.0),
+        ("`hnr_db`", f">= {gates['min_hnr_db']:.1f} dB", "hnr_db", ".2f", " dB", 1.0),
+        ("`octave_jump_total`", f"<= {int(gates['max_octave_jump_total'])}", "octave_jump_total", ".0f", "", 1.0),
+        ("CF-40 `flip_accuracy`", f">= {gates['min_cf40_flip_accuracy'] * 100.0:.0f}%", "cf40_flip_accuracy", ".1f", "%", 100.0),
+        ("CF-40 `no_voiced_f0`", f"== {int(gates['max_cf40_no_voiced_f0'])}", "cf40_no_voiced_f0", ".0f", "", 1.0),
+    ]
+    for label, thresh, key, spec, suf, scale in metric_rows:
+        vals = [_fmt(arms[a].get(key), spec, suf, scale) for a in arm_order]
+        lines.append(f"| {label} | {thresh} | " + " | ".join(vals) + " |")
+
+    def _pass_cell(ev_g: Mapping[str, Any]) -> str:
+        n_p = int(ev_g["n_passed"])
+        n_ev = int(ev_g.get("n_evaluated", ev_g["n_total"]))
+        n_na = len(ev_g.get("na_gates") or [])
+        if ev_g["all_pass"]:
+            return f"**{n_p}/{ev_g['n_total']}**"
+        if n_na > 0:
+            return f"{n_p}/{n_ev} ({n_na} —)"
+        return f"{n_p}/{ev_g['n_total']}"
+
+    pass_cells = [_pass_cell(ge[a]) for a in arm_order]
+    lines.append("| **Promotion Gates Passed** | **11/11** | " + " | ".join(pass_cells) + " |")
+    lines.append("")
+
+    for a in arm_order:
+        if a.startswith("raft_"):
+            ev_g = ge[a]
+            status = "PASS" if ev_g["all_pass"] else f"FAIL ({', '.join(ev_g['failed_gates'])})"
+            lines.append(f"- **{col_labels[a]}:** `{ev_g['n_passed']}/{ev_g['n_total']}` — {status}")
+    lines.append("")
+    return "\n".join(lines)
+
+
 def _write_rows_csv(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     if not rows:
@@ -2008,10 +2796,43 @@ def _cmd_score_sweep(args: argparse.Namespace) -> int:
     return 0
 
 
+def _eval30_selection_signature(rows: Sequence[Mapping[str, Any]]) -> list[tuple[str, str]]:
+    """Canonical ordered `(prompt_id, job_id)` signature for deduplicating identical Eval-30 arms."""
+    return [
+        (str(r.get("prompt_id") or r.get("id") or r.get("k") or ""), str(r.get("job_id") or ""))
+        for r in rows
+    ]
+
+
+def _clone_eval30_result(
+    clips: Sequence[Mapping[str, Any]],
+    summary: Mapping[str, Any],
+    *,
+    set_name: str,
+    diagnostic_only: bool | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Deep-copy an already-computed Eval-30 `(clips, summary)` pair under a new `set_name`."""
+    cloned_clips = [copy.deepcopy(dict(c)) for c in clips]
+    for c in cloned_clips:
+        c["set"] = set_name
+    cloned_summary = copy.deepcopy(dict(summary))
+    cloned_summary["set_name"] = set_name
+    if diagnostic_only is not None:
+        cloned_summary["diagnostic_only"] = bool(diagnostic_only)
+    return cloned_clips, cloned_summary
+
+
 def _cmd_score_bo8(args: argparse.Namespace) -> int:
     jobs, refs = _load_manifest(args.manifest)
     out_dir = Path(args.out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    gates: dict[str, Any] | None = None
+    short_gates: dict[str, Any] | None = None
+    weights: dict[str, float] | None = None
+    soft_penalty_weight = DEFAULT_SOFT_PENALTY_WEIGHT
+    if getattr(args, "selector_config", None):
+        gates, short_gates, weights, soft_penalty_weight = load_selector_config(args.selector_config)
 
     bundle = SingleLoadScorerBundle(
         device=args.device,
@@ -2023,7 +2844,14 @@ def _cmd_score_bo8(args: argparse.Namespace) -> int:
     )
     try:
         scored = score_candidate_batch(jobs, refs, scorer_bundle=bundle)
-        bo8_sel = select_bo8_winners(scored, group_key="prompt_id")
+        bo8_sel = select_bo8_winners(
+            scored,
+            group_key="prompt_id",
+            gates=gates,
+            short_gates=short_gates,
+            weights=weights,
+            soft_penalty_weight=soft_penalty_weight,
+        )
         _write_rows_csv(out_dir / "bo8_all_candidates.csv", bo8_sel["annotated_candidates"])
         _write_rows_csv(out_dir / "bo8_winners.csv", bo8_sel["winners"])
 
@@ -2051,15 +2879,30 @@ def _cmd_score_bo8(args: argparse.Namespace) -> int:
         oracle_eval_summary: dict[str, Any] | None = None
 
         if real_audio_map:
+            st_sig = _eval30_selection_signature(single_take_rows)
+            bo8_sig = _eval30_selection_signature(bo8_sel["winners"])
+            all_sig = _eval30_selection_signature(bo8_sel["annotated_candidates"])
+
             st_clips, single_eval_summary = _score_paired_eval30_rows(
                 single_take_rows, real_audio_map, set_name="step30_single_take"
             )
-            bo8_clips, bo8_eval_summary = _score_paired_eval30_rows(
-                bo8_sel["winners"], real_audio_map, set_name="step30_ref_free_bo8"
-            )
-            ora_clips, oracle_eval_summary = select_oracle_bo8_upper_bound(
-                bo8_sel["annotated_candidates"], real_audio_map
-            )
+            if bo8_sig == st_sig:
+                bo8_clips, bo8_eval_summary = _clone_eval30_result(
+                    st_clips, single_eval_summary, set_name="step30_ref_free_bo8"
+                )
+            else:
+                bo8_clips, bo8_eval_summary = _score_paired_eval30_rows(
+                    bo8_sel["winners"], real_audio_map, set_name="step30_ref_free_bo8"
+                )
+
+            if all_sig == st_sig:
+                ora_clips, oracle_eval_summary = _clone_eval30_result(
+                    st_clips, single_eval_summary, set_name="oracle_bo8", diagnostic_only=True
+                )
+            else:
+                ora_clips, oracle_eval_summary = select_oracle_bo8_upper_bound(
+                    bo8_sel["annotated_candidates"], real_audio_map
+                )
             _write_rows_csv(out_dir / "eval30_single_take_per_clip.csv", st_clips)
             _write_rows_csv(out_dir / "eval30_ref_free_bo8_per_clip.csv", bo8_clips)
             _write_rows_csv(out_dir / "eval30_oracle_bo8_per_clip.csv", ora_clips)
@@ -2067,8 +2910,18 @@ def _cmd_score_bo8(args: argparse.Namespace) -> int:
             # Corpus-level Griot ASR summary via stage3_bakeoff.score_asr_griot(..., transcribe_fn=...)
             if sentences and bundle.active_scorers.get("griot_asr"):
                 st_asr = run_eval30_corpus_griot_asr(single_take_rows, sentences, out_dir / "asr_single_take", bundle)
-                bo8_asr = run_eval30_corpus_griot_asr(bo8_sel["winners"], sentences, out_dir / "asr_ref_free_bo8", bundle)
-                ora_asr = run_eval30_corpus_griot_asr(ora_clips, sentences, out_dir / "asr_oracle_bo8", bundle)
+                bo8_asr = (
+                    copy.deepcopy(st_asr)
+                    if bo8_sig == st_sig
+                    else run_eval30_corpus_griot_asr(bo8_sel["winners"], sentences, out_dir / "asr_ref_free_bo8", bundle)
+                )
+                ora_sig = _eval30_selection_signature(ora_clips)
+                if all_sig == st_sig or ora_sig == st_sig:
+                    ora_asr = copy.deepcopy(st_asr)
+                elif ora_sig == bo8_sig:
+                    ora_asr = copy.deepcopy(bo8_asr)
+                else:
+                    ora_asr = run_eval30_corpus_griot_asr(ora_clips, sentences, out_dir / "asr_oracle_bo8", bundle)
                 if st_asr and st_asr.get("cer_pct") is not None:
                     single_eval_summary["cer_pct"] = st_asr["cer_pct"]
                     single_eval_summary["wer_pct"] = st_asr.get("wer_pct")
@@ -2137,6 +2990,12 @@ def _cmd_score_cf40(args: argparse.Namespace) -> int:
     out_dir = Path(args.out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    short_gates: dict[str, Any] | None = None
+    weights: dict[str, float] | None = None
+    soft_penalty_weight = DEFAULT_SOFT_PENALTY_WEIGHT
+    if getattr(args, "selector_config", None):
+        _, short_gates, weights, soft_penalty_weight = load_selector_config(args.selector_config)
+
     bundle = SingleLoadScorerBundle(
         device=args.device,
         griot_dir=args.griot_dir,
@@ -2150,7 +3009,13 @@ def _cmd_score_cf40(args: argparse.Namespace) -> int:
         _write_rows_csv(out_dir / "cf40_all_candidates.csv", scored)
 
         # Jointly match (slot, ref_id, seed) per mp_id for BOTH baseline slot 0 and matched-slot BoN
-        sel = select_cf40_matched_slot_winners(scored, baseline_slot=0)
+        sel = select_cf40_matched_slot_winners(
+            scored,
+            gates=short_gates,
+            weights=weights,
+            baseline_slot=0,
+            soft_penalty_weight=soft_penalty_weight,
+        )
         _write_rows_csv(out_dir / "cf40_matched_slots.csv", sel["annotated_slots"])
         max_k = int(sel["max_matched_slots"])
 
@@ -2197,8 +3062,170 @@ def _cmd_score_cf40(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_score_raft_rollouts(args: argparse.Namespace) -> int:
+    jobs, refs = _load_manifest(args.manifest)
+    out_dir = Path(args.out_dir).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    if args.selector_config:
+        gates, short_gates, weights, soft_penalty_weight = load_selector_config(args.selector_config)
+    else:
+        gates = dict(BO8_HARD_GATES)
+        short_gates = dict(CF40_SHORT_UTT_GATES)
+        weights = dict(BO8_RANK_WEIGHTS)
+        soft_penalty_weight = DEFAULT_SOFT_PENALTY_WEIGHT
+
+    if bool(args.raft_high_yield):
+        hy_glitch = float(RAFT_HIGH_YIELD_GATES["pitch_glitch_rate_max"])
+        cur_g = _to_float_or_none(gates.get("pitch_glitch_rate_max"))
+        gates["pitch_glitch_rate_max"] = max(cur_g, hy_glitch) if cur_g is not None else hy_glitch
+        cur_sg = _to_float_or_none(short_gates.get("pitch_glitch_rate_max"))
+        short_gates["pitch_glitch_rate_max"] = max(cur_sg, hy_glitch) if cur_sg is not None else hy_glitch
+
+    bundle = SingleLoadScorerBundle(
+        device=args.device,
+        griot_dir=args.griot_dir,
+        secondary_asr=args.secondary_asr,
+        enable_audiobox=not args.no_audiobox,
+        enable_wavlm_sv=not args.no_wavlm_sv,
+        enable_utmosv2=bool(getattr(args, "enable_utmosv2", False)),
+    )
+    try:
+        scored = score_candidate_batch(jobs, refs, scorer_bundle=bundle)
+        bo8_sel = select_bo8_winners(
+            scored,
+            group_key="prompt_id",
+            gates=gates,
+            short_gates=short_gates,
+            weights=weights,
+            auto_short_utt_gates=True,
+            soft_penalty_weight=soft_penalty_weight,
+        )
+        adm = admit_raft_winners(
+            bo8_sel,
+            max_soft_penalty=float(args.max_soft_penalty),
+            max_winner_cer=float(args.max_winner_cer),
+            require_hard_pass=bool(args.require_hard_pass),
+            gates=gates,
+            short_gates=short_gates,
+        )
+        _write_rows_csv(out_dir / "raft_all_candidates.csv", adm["annotated_candidates"])
+        _write_rows_csv(out_dir / "raft_winners.csv", adm["winners"])
+
+        summary = {
+            "n_candidates": len(scored),
+            "n_prompts": bo8_sel["n_groups"],
+            "n_winners": adm["n_winners"],
+            "n_admitted": adm["n_admitted"],
+            "n_rejected": adm["n_rejected"],
+            "admission_rate": adm["admission_rate"],
+            "n_hard_survived_groups": bo8_sel["n_hard_survived_groups"],
+            "n_soft_fallback_groups": bo8_sel["n_soft_fallback_groups"],
+            "n_short_utt_groups": bo8_sel["n_short_utt_groups"],
+            "hard_survival_rate": bo8_sel["hard_survival_rate"],
+            "n_admitted_hard_pass": adm["n_admitted_hard_pass"],
+            "n_admitted_soft_fallback": adm["n_admitted_soft_fallback"],
+            "reject_reason_counts": adm["reject_reason_counts"],
+            "admitted_ref_id_counts": adm["admitted_ref_id_counts"],
+            "admitted_slot_counts": adm["admitted_slot_counts"],
+            "admitted_gate_profile_counts": adm["admitted_gate_profile_counts"],
+            "admitted_metrics": adm["admitted_metrics"],
+            "selector_config": {
+                "config_path": str(args.selector_config) if args.selector_config else None,
+                "raft_high_yield": bool(args.raft_high_yield),
+                "max_soft_penalty": float(args.max_soft_penalty),
+                "max_winner_cer": float(args.max_winner_cer),
+                "require_hard_pass": bool(args.require_hard_pass),
+                "soft_penalty_weight": float(soft_penalty_weight),
+                "gates": gates,
+                "short_gates": short_gates,
+                "weights": weights,
+            },
+            "active_scorers": bundle.active_scorers,
+            "secondary_asr_active": bundle.secondary_asr_active,
+            "scorer_errors": bundle.scorer_errors,
+            "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        }
+        W2.write_json_atomic(out_dir / "raft_selection_summary.json", summary)
+        print(
+            json.dumps(
+                {
+                    "n_candidates": summary["n_candidates"],
+                    "n_prompts": summary["n_prompts"],
+                    "n_admitted": summary["n_admitted"],
+                    "admission_rate": summary["admission_rate"],
+                    "hard_survival_rate": summary["hard_survival_rate"],
+                    "active_scorers": bundle.active_scorers,
+                },
+                indent=2,
+            ),
+            flush=True,
+        )
+    finally:
+        bundle.close()
+    return 0
+
+
+def _cmd_summarize_step31(args: argparse.Namespace) -> int:
+    out_dir = Path(args.out_dir).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    def _load_opt(p: str | None) -> dict[str, Any] | None:
+        if not p:
+            return None
+        return json.loads(Path(p).read_text(encoding="utf-8"))
+
+    step30_doc = _load_opt(args.step30_summary)
+    arm_d_doc = _load_opt(args.arm_d_eval)
+    if arm_d_doc is None and step30_doc and isinstance(step30_doc.get("support_gate"), Mapping):
+        arm_d_doc = step30_doc["support_gate"].get("arm_d_s300_baseline")
+
+    def _merge_arm(eval_p: str | None, cf_p: str | None, label: str) -> dict[str, Any] | None:
+        ev = _load_opt(eval_p)
+        cf = _load_opt(cf_p)
+        if ev is None and cf is None:
+            return None
+        return _extract_step31_arm_metrics(ev, cf, label=label)
+
+    raft_s300_m = _merge_arm(args.raft_s300_eval, args.raft_s300_cf40, "Stage 3.1 RAFT s300")
+    raft_s200_m = _merge_arm(args.raft_s200_eval, args.raft_s200_cf40, "Stage 3.1 RAFT s200")
+    raft_soup_m = _merge_arm(args.raft_soup_eval, args.raft_soup_cf40, "Stage 3.1 RAFT Soup")
+    raft_sel_doc = _load_opt(args.raft_selection_summary)
+
+    summary = summarize_step31_results(
+        arm_d_s300=arm_d_doc,
+        step30_ref_free_bo8=step30_doc,
+        raft_s300=raft_s300_m,
+        raft_s200=raft_s200_m,
+        raft_soup=raft_soup_m,
+        raft_selection_summary=raft_sel_doc,
+    )
+    W2.write_json_atomic(out_dir / "step31_summary.json", summary)
+    W2.write_text_atomic(out_dir / "step31_summary.md", format_step31_summary_md(summary))
+    print(
+        json.dumps(
+            {
+                "verdict": summary["verdict"],
+                "promoted_arm": summary["promoted_arm"],
+                "best_candidate_arm": summary["best_candidate_arm"],
+                "gate_pass_counts": {
+                    k: (
+                        f"{v['n_passed']}/{v['n_evaluated']} ({len(v['na_gates'])} —)"
+                        if v.get("na_gates")
+                        else f"{v['n_passed']}/{v['n_total']}"
+                    )
+                    for k, v in summary["gate_evaluations"].items()
+                },
+            },
+            indent=2,
+        ),
+        flush=True,
+    )
+    return 0
+
+
 def build_arg_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Wave 3 Step 3.0 single-load batch scorer & Bo8 selector")
+    p = argparse.ArgumentParser(description="Wave 3 Step 3.0 / 3.1 single-load batch scorer & Selector v2")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def _add_common(sp: argparse.ArgumentParser) -> None:
@@ -2218,6 +3245,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
 
     sp_bo = sub.add_parser("score-bo8", help="Score Eval-30 Bo8 candidates, run selector & Support Gate")
     _add_common(sp_bo)
+    sp_bo.add_argument("--selector-config", default=None)
     sp_bo.add_argument("--sentences", default=str(G.DEFAULT_SENTENCES))
     sp_bo.add_argument("--real-parquet", default=None)
     sp_bo.add_argument("--real-dir", default=None)
@@ -2229,8 +3257,31 @@ def build_arg_parser() -> argparse.ArgumentParser:
 
     sp_cf = sub.add_parser("score-cf40", help="Score Phase 4 CF-40 single-take & optional BoN")
     _add_common(sp_cf)
+    sp_cf.add_argument("--selector-config", default=None)
     sp_cf.add_argument("--cf-prompts", required=True)
     sp_cf.set_defaults(func=_cmd_score_cf40)
+
+    sp_raft = sub.add_parser("score-raft-rollouts", help="Score Stage 3.1 RAFT rollouts & admit winners (ref-free)")
+    _add_common(sp_raft)
+    sp_raft.add_argument("--selector-config", default=None)
+    sp_raft.add_argument("--raft-high-yield", action="store_true")
+    sp_raft.add_argument("--max-soft-penalty", type=float, default=1.5)
+    sp_raft.add_argument("--max-winner-cer", type=float, default=12.0)
+    sp_raft.add_argument("--require-hard-pass", action="store_true")
+    sp_raft.set_defaults(func=_cmd_score_raft_rollouts)
+
+    sp_s31 = sub.add_parser("summarize-step31", help="Compare Stage 3.1 RAFT checkpoints vs promotion gates")
+    sp_s31.add_argument("--out-dir", required=True)
+    sp_s31.add_argument("--step30-summary", default=None)
+    sp_s31.add_argument("--arm-d-eval", default=None)
+    sp_s31.add_argument("--raft-s300-eval", default=None)
+    sp_s31.add_argument("--raft-s300-cf40", default=None)
+    sp_s31.add_argument("--raft-s200-eval", default=None)
+    sp_s31.add_argument("--raft-s200-cf40", default=None)
+    sp_s31.add_argument("--raft-soup-eval", default=None)
+    sp_s31.add_argument("--raft-soup-cf40", default=None)
+    sp_s31.add_argument("--raft-selection-summary", default=None)
+    sp_s31.set_defaults(func=_cmd_summarize_step31)
 
     return p
 

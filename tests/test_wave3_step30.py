@@ -11,6 +11,7 @@ Covers:
 from __future__ import annotations
 
 import ast
+import csv
 import inspect
 import json
 import math
@@ -607,6 +608,7 @@ def _clean_candidate(job_id: str, prompt_id: str = "k100", **overrides: Any) -> 
         "secondary_cer_pct": 6.0,
         "len_ratio": 1.00,
         "opening_word_recall": 1.0,
+        "tail_char_cer_18": 0.0,
         "last_3_word_recall": 1.0,
         "max_bigram_repeat_excess": 0,
         "pitch_glitch_rate": 0.0015,
@@ -634,12 +636,13 @@ def _clean_candidate(job_id: str, prompt_id: str = "k100", **overrides: Any) -> 
 
 
 def test_bo8_hard_gates_and_soft_penalty_fallback():
-    # Candidate A passes all 13 hard gates; B fails octave_jump_count; C fails tail cliff; D fails loop
-    c_good = _clean_candidate("c_good", cmd_tone_bacc_2class=0.78, cer_pct=6.5)
+    # Candidate A passes all Selector v2 hard gates; B fails octave_jump_count; C fails tail cliff;
+    # D fails real loop (excess=2 > 1); E fails tail_char_cer_18 (> 45.0)
+    c_good = _clean_candidate("c_good", cmd_tone_bacc_2class=0.78, cer_pct=6.5, hnr_db=13.2, spectral_slope_db_khz=-7.4, artic_rate_nuclei_s=5.45, max_bigram_repeat_excess=1)
     c_oct = _clean_candidate("c_oct", octave_jump_count=1, cmd_tone_bacc_2class=0.99, cer_pct=1.0)
     c_cliff = _clean_candidate("c_cliff", tail_max_20ms_drop_db=34.7, cmd_tone_bacc_2class=0.99, cer_pct=1.0)
-    c_loop = _clean_candidate("c_loop", max_bigram_repeat_excess=1, cmd_tone_bacc_2class=0.99, cer_pct=1.0)
-    c_trunc = _clean_candidate("c_trunc", last_3_word_recall=0.33, cmd_tone_bacc_2class=0.99, cer_pct=1.0)
+    c_loop = _clean_candidate("c_loop", max_bigram_repeat_excess=2, cmd_tone_bacc_2class=0.99, cer_pct=1.0)
+    c_trunc = _clean_candidate("c_trunc", tail_char_cer_18=72.2, cmd_tone_bacc_2class=0.99, cer_pct=1.0)
 
     sel = W3S.select_bo8_winners([c_oct, c_cliff, c_loop, c_trunc, c_good])
     assert sel["n_hard_survived_groups"] == 1
@@ -647,13 +650,551 @@ def test_bo8_hard_gates_and_soft_penalty_fallback():
     assert sel["winners"][0]["job_id"] == "c_good"
     assert sel["winners"][0]["bo8_used_soft_fallback"] is False
 
-    # Soft-penalty fallback when 0/8 survive: slightly slow candidate beats catastrophically bad one
-    s_mild = _clean_candidate("s_mild", prompt_id="k124", artic_rate_nuclei_s=4.15)  # 1 tiny violation
+    # Legacy last_3_word_recall_min is honored ONLY when explicitly passed in custom gates
+    ge_default = W3S.evaluate_bo8_hard_gates(_clean_candidate("c_l3r_low", last_3_word_recall=0.33, tail_char_cer_18=10.0))
+    assert ge_default["hard_gate_pass"] is True
+    ge_legacy = W3S.evaluate_bo8_hard_gates(
+        _clean_candidate("c_l3r_low", last_3_word_recall=0.33, tail_char_cer_18=10.0),
+        gates={"last_3_word_recall_min": 0.67},
+    )
+    assert ge_legacy["hard_gate_pass"] is False
+    assert "last_3_word_recall" in ge_legacy["hard_gate_failed_reasons"]
+
+    # Penalized-rank soft-fallback (penFB): excludes catastrophic tail/loop defects when non-catastrophic exists
+    s_mild = _clean_candidate("s_mild", prompt_id="k124", artic_rate_nuclei_s=4.10)  # 1 minor violation
+    s_cat_tail = _clean_candidate("s_cat_tail", prompt_id="k124", tail_char_cer_18=66.7, cmd_tone_bacc_2class=0.99, cer_pct=1.0)
     s_bad = _clean_candidate("s_bad", prompt_id="k124", cer_pct=28.0, hnr_db=10.0, octave_jump_count=3)
-    sel_fb = W3S.select_bo8_winners([s_bad, s_mild])
+    sel_fb = W3S.select_bo8_winners([s_bad, s_cat_tail, s_mild])
     assert sel_fb["n_soft_fallback_groups"] == 1
     assert sel_fb["winners"][0]["job_id"] == "s_mild"
     assert sel_fb["winners"][0]["bo8_used_soft_fallback"] is True
+
+
+def test_selector_v2_tail_char_cer_short_utt_config_and_step31_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    # 1. compute_tail_char_cer tolerates Twi compound spacing while catching real truncations
+    ref = "Saa aduane yi yɛ papa paa."
+    hyp_merged = "saa aduane yi ye papapaa"
+    assert W3S.compute_tail_char_cer(ref, hyp_merged) <= 15.0
+    m_comp = W3S.compute_asr_completeness_metrics(ref, hyp_merged)
+    assert "tail_char_cer_18" in m_comp and "last_3_word_recall" in m_comp
+    assert m_comp["tail_char_cer_18"] <= 15.0
+
+    ref_long = "Nnipa nnan bi gyinagyina baabi. Baako kuta adeɛ wɔ ne nsam. Kyiniiɛ etwitwa ɔmo ho ehyia."
+    hyp_trunc = "Nnipa nnan bi gyinagyina baabi. Baako kuta adeɛ wɔ ne nsam."
+    assert W3S.compute_tail_char_cer(ref_long, hyp_trunc) >= 60.0
+
+    # 2. auto_short_utt_gates switches groups with ref_word_count <= 10 to CF40_SHORT_UTT_GATES
+    c_short = _clean_candidate(
+        "s1",
+        prompt_id="short_01",
+        ref_word_count=6,
+        cer_pct=13.5,
+        len_ratio=0.75,
+        artic_rate_nuclei_s=3.4,
+        rf_resid_sd=2.5,
+    )
+    sel_auto = W3S.select_bo8_winners([c_short], auto_short_utt_gates=True)
+    assert sel_auto["n_hard_survived_groups"] == 1
+    assert sel_auto["winners"][0]["bo8_gate_profile"] == "short_utt"
+    sel_no_auto = W3S.select_bo8_winners([c_short], auto_short_utt_gates=False)
+    assert sel_no_auto["n_hard_survived_groups"] == 0
+    assert sel_no_auto["winners"][0]["bo8_gate_profile"] == "standard"
+
+    # 3. load_selector_config validation
+    cfg_p = tmp_path / "sel_v2.json"
+    cfg_p.write_text(
+        json.dumps(
+            {
+                "gates": {"hnr_db_min": 13.5, "artic_rate_range": [4.1, 5.6]},
+                "short_gates": {"cer_abs_max": 16.0},
+                "weights": {"asr": 0.25, "commanded_tone": 0.30, "voice_quality_sv": 0.25, "pacing": 0.20},
+                "soft_penalty_weight": 0.15,
+            }
+        ),
+        encoding="utf-8",
+    )
+    g, sg, w, spw = W3S.load_selector_config(cfg_p)
+    assert g["hnr_db_min"] == 13.5
+    assert g["artic_rate_range"] == (4.1, 5.6)
+    assert sg["cer_abs_max"] == 16.0
+    assert spw == pytest.approx(0.15)
+    assert sum(w.values()) == pytest.approx(1.0)
+
+    bad_cfg = tmp_path / "bad_sel.json"
+    bad_cfg.write_text(json.dumps({"gates": {"tone_bacc_2class": 0.8}}), encoding="utf-8")
+    with pytest.raises(ValueError):
+        W3S.load_selector_config(bad_cfg)
+
+    # 4. admit_raft_winners admission & reject reasons
+    w_ok = _clean_candidate("p1_s0", prompt_id="p1", cer_pct=7.5)
+    w_high_cer = _clean_candidate("p2_s0", prompt_id="p2", cer_pct=14.0, ref_word_count=6)
+    w_soft_bad = _clean_candidate("p3_s0", prompt_id="p3", artic_rate_nuclei_s=3.2, cer_pct=8.0)
+    sel_raft = W3S.select_bo8_winners([w_ok, w_high_cer, w_soft_bad])
+    adm = W3S.admit_raft_winners(sel_raft, max_soft_penalty=1.5, max_winner_cer=12.0, require_hard_pass=False)
+    assert adm["n_admitted"] == 1
+    assert adm["n_rejected"] == 2
+    by_pid = {r["prompt_id"]: r for r in adm["winners"]}
+    assert by_pid["p1"]["raft_admitted"] is True
+    assert by_pid["p2"]["raft_admitted"] is False and "cer_exceeded" in by_pid["p2"]["raft_reject_reason"]
+    assert by_pid["p3"]["raft_admitted"] is False and "soft_penalty_exceeded" in by_pid["p3"]["raft_reject_reason"]
+
+    # 5. summarize-step31 CLI & promotion gates
+    passing_eval = {
+        "tone_bacc_2class": 0.728,
+        "unit_r": 0.495,
+        "cer_pct": 7.8,
+        "tier4_on_means_pass": 6,
+        "tier4_clip_all_pass_rate": 0.4333,
+        "pitch_glitch_rate": 0.0029,
+        "hnr_db": 16.1,
+        "octave_jump_total": 2,
+        "slices": {"asante_24": {"tone_bacc_2class": 0.735}},
+    }
+    passing_cf = {"flip_accuracy": 0.85, "no_voiced_f0_count": 0, "n_pairs_valid": 40, "n_pairs_total": 40}
+    weak_eval = {**passing_eval, "tone_bacc_2class": 0.710, "cer_pct": 9.1, "octave_jump_total": 8}
+
+    s300_ev_p = tmp_path / "s300_eval.json"
+    s300_cf_p = tmp_path / "s300_cf.json"
+    s200_ev_p = tmp_path / "s200_eval.json"
+    s200_cf_p = tmp_path / "s200_cf.json"
+    s300_ev_p.write_text(json.dumps(passing_eval), encoding="utf-8")
+    s300_cf_p.write_text(json.dumps(passing_cf), encoding="utf-8")
+    s200_ev_p.write_text(json.dumps(weak_eval), encoding="utf-8")
+    s200_cf_p.write_text(json.dumps(passing_cf), encoding="utf-8")
+
+    s31_out = tmp_path / "step31_out"
+    rc = W3S.main(
+        [
+            "summarize-step31",
+            "--out-dir",
+            str(s31_out),
+            "--raft-s300-eval",
+            str(s300_ev_p),
+            "--raft-s300-cf40",
+            str(s300_cf_p),
+            "--raft-s200-eval",
+            str(s200_ev_p),
+            "--raft-s200-cf40",
+            str(s200_cf_p),
+        ]
+    )
+    assert rc == 0
+    s31_json = json.loads((s31_out / "step31_summary.json").read_text(encoding="utf-8"))
+    s31_md = (s31_out / "step31_summary.md").read_text(encoding="utf-8")
+    assert s31_json["verdict"] == "PROMOTE"
+    assert s31_json["promoted_arm"] == "raft_s300"
+    assert s31_json["gate_evaluations"]["raft_s300"]["all_pass"] is True
+    assert s31_json["gate_evaluations"]["raft_s200"]["all_pass"] is False
+    assert "PROMOTE" in s31_md and "`raft_s300`" in s31_md
+    # Missing baseline fields on Arm D s300 stay None, are formatted as "—", and are N/A rather than failed
+    arm_d_arm = s31_json["arms"]["arm_d_s300"]
+    arm_d_ge = s31_json["gate_evaluations"]["arm_d_s300"]
+    assert arm_d_arm["asante_24_tone_bacc_2class"] is None
+    assert arm_d_arm["octave_jump_total"] is None
+    assert set(arm_d_ge["na_gates"]) == {"pass_asante_24", "pass_octave_jumps"}
+    assert "pass_asante_24" not in arm_d_ge["failed_gates"]
+    assert "pass_octave_jumps" not in arm_d_ge["failed_gates"]
+    assert arm_d_ge["n_evaluated"] == 9
+    assert arm_d_ge["n_passed"] == 2
+    as24_line = next(line for line in s31_md.splitlines() if "`asante_24`" in line)
+    oct_line = next(line for line in s31_md.splitlines() if "`octave_jump_total`" in line)
+    pass_line = next(line for line in s31_md.splitlines() if "Promotion Gates Passed" in line)
+    assert "| — |" in as24_line
+    assert "| — |" in oct_line
+    assert "2/9 (2 —)" in pass_line
+
+    # 6. score-raft-rollouts CLI end-to-end with mocked SingleLoadScorerBundle
+    wav_r1 = tmp_path / "raft_p1_s0.wav"
+    sf.write(
+        str(wav_r1),
+        _synth_voiced_segments([(0.20, 220.0), (0.20, 150.0), (0.20, 220.0), (0.20, 150.0)], sr=24000, gap_s=0.04),
+        24000,
+    )
+    raft_manifest = tmp_path / "raft_manifest.json"
+    raft_manifest.write_text(
+        json.dumps(
+            {
+                "refs": {},
+                "jobs": [
+                    {
+                        "job_id": "p1_s0",
+                        "phase": "raft_rollout",
+                        "prompt_id": "p1",
+                        "slot": 0,
+                        "ref_id": "waxal_s4_twi_968",
+                        "seed": 42,
+                        "text": "pápàpápà",
+                        "untoned_text": "papapapa",
+                        "wav_path": str(wav_r1),
+                        "token_path": str(tmp_path / "p1_s0.npy"),
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    orig_bundle_cls = W3S.SingleLoadScorerBundle
+
+    def _mock_bundle(*args: Any, **kwargs: Any) -> Any:
+        kwargs["griot_transcribe_fn"] = lambda _w, _m: "papapapa"
+        kwargs["enable_audiobox"] = False
+        kwargs["enable_wavlm_sv"] = False
+        return orig_bundle_cls(*args, **kwargs)
+
+    monkeypatch.setattr(W3S, "SingleLoadScorerBundle", _mock_bundle)
+    raft_out = tmp_path / "raft_scored"
+    rc_raft = W3S.main(
+        [
+            "score-raft-rollouts",
+            "--manifest",
+            str(raft_manifest),
+            "--out-dir",
+            str(raft_out),
+            "--device",
+            "cpu",
+            "--secondary-asr",
+            "none",
+            "--selector-config",
+            str(cfg_p),
+            "--raft-high-yield",
+            "--max-soft-penalty",
+            "1.5",
+            "--max-winner-cer",
+            "12.0",
+            "--no-audiobox",
+            "--no-wavlm-sv",
+        ]
+    )
+    assert rc_raft == 0
+    assert (raft_out / "raft_all_candidates.csv").is_file()
+    assert (raft_out / "raft_winners.csv").is_file()
+    raft_sum = json.loads((raft_out / "raft_selection_summary.json").read_text(encoding="utf-8"))
+    assert raft_sum["n_candidates"] == 1
+    assert raft_sum["n_winners"] == 1
+    assert raft_sum["selector_config"]["raft_high_yield"] is True
+    assert raft_sum["selector_config"]["gates"]["pitch_glitch_rate_max"] == pytest.approx(0.0055)
+
+
+def test_worker_emits_pretrim_cliff_and_trim_ratio_telemetry(tmp_path: Path):
+    class _CliffMockOmniVoice(_FakeMockOmniVoice):
+        def generate(self, text: str, language: str | None = None, voice_clone_prompt: Any = None, **kwargs: Any) -> list[np.ndarray]:
+            self.gen_calls.append({"text": text, **kwargs})
+            # Return a brick-wall hard tail cliff with extra leading/trailing silence
+            return [_synth_hard_tail_cliff_wav(sr=24000, amp=0.20)]
+
+    ref_wav = _make_ref_wav(tmp_path / "ref.wav")
+    refs = {"r1": {"ref_wav": str(ref_wav), "ref_text": "Kòfí bà fíé."}}
+    tel_p = tmp_path / "worker_telemetry.jsonl"
+    jobs = [
+        {
+            "job_id": "j_cliff",
+            "phase": "raft_rollout",
+            "prompt_id": "p001",
+            "text": "Pápá yɛ́ àdùàné.",
+            "ref_id": "r1",
+            "seed": 42,
+            "save_tokens": False,
+            "wav_path": str(tmp_path / "j_cliff.wav"),
+        }
+    ]
+    summary = W3W.run_bo8_manifest(
+        jobs,
+        refs,
+        work_dir=tmp_path / "w",
+        telemetry_path=tel_p,
+        soften_tail_cliff=True,
+        model=_CliffMockOmniVoice(),
+        lang_ids=set(),
+    )
+    assert summary["n_completed"] == 1
+    row = summary["results"][0]
+    tel_row = json.loads(tel_p.read_text(encoding="utf-8").strip().splitlines()[0])
+    for rec in (row, tel_row):
+        assert rec["raw_is_hard_tail_cliff"] is True
+        assert rec["raw_tail_max_20ms_drop_db"] > 25.0
+        assert rec["is_hard_tail_cliff"] is False
+        assert rec["tail_max_20ms_drop_db"] <= 25.0
+        assert rec["trim_removed_s"] >= 0.0
+        assert 0.0 < rec["trim_kept_ratio"] <= 1.0
+    assert summary["raw_is_hard_tail_cliff"] is True
+    assert summary["n_raw_hard_tail_cliff"] == 1
+    assert summary["raw_tail_max_20ms_drop_db"] > 25.0
+    assert summary["trim_removed_s"] >= 0.0
+    assert 0.0 < summary["trim_kept_ratio"] <= 1.0
+
+
+def test_selector_v2_identical_winners_with_or_without_prepopulated_tail_char_cer():
+    """P1-3 regression: live pre-populated tail_char_cer_18 and offline lazy replay must pick identical winners."""
+    # Mirrors k027 tie-break case: both pass hard gates, equal last_3_word_recall=1.0, different tail_char_cer_18
+    ref_txt = "Nnipa nnan bi gyinagyina baabi. Baako kuta adeɛ wɔ ne nsam."
+    hyp_a = "Nnipa nnan bi gyinagyina baabi. Baako kuta adeɛ wɔ nsam."  # slightly higher tail CER (~17-22%), higher tone
+    hyp_b = "Nnipa nnan bi gyinagyina baabi. Baako kuta adeɛ wɔ ne nsam."  # 0% tail CER, lower CER, weaker tone
+    c_a_offline = _clean_candidate(
+        "k027_s2",
+        prompt_id="k027",
+        slot=2,
+        text=ref_txt,
+        untoned_text=ref_txt,
+        hyp_griot=hyp_a,
+        cer_pct=11.27,
+        secondary_cer_pct=10.5,
+        len_ratio=1.00,
+        last_3_word_recall=1.0,
+        opening_word_recall=1.0,
+        cmd_tone_bacc_2class=0.84,
+        cmd_hl_delta_st=3.4,
+        rf_range_st=13.25,
+        rf_resid_sd=4.05,
+        hnr_db=16.0,
+        pitch_glitch_rate=0.0020,
+        hf412_to_mid_db=-18.0,
+        audiobox_pq=7.8,
+        audiobox_ce=6.8,
+        wavlm_sv_cos=0.84,
+        artic_rate_nuclei_s=4.65,
+        pause_ratio=0.22,
+        fast_burst_pct=9.0,
+    )
+    c_b_offline = _clean_candidate(
+        "k027_s7",
+        prompt_id="k027",
+        slot=7,
+        text=ref_txt,
+        untoned_text=ref_txt,
+        hyp_griot=hyp_b,
+        cer_pct=10.56,
+        secondary_cer_pct=10.0,
+        len_ratio=0.95,
+        last_3_word_recall=1.0,
+        opening_word_recall=0.8,
+        cmd_tone_bacc_2class=0.68,
+        cmd_hl_delta_st=1.4,
+        rf_range_st=13.90,
+        rf_resid_sd=3.85,
+        hnr_db=16.8,
+        pitch_glitch_rate=0.0015,
+        hf412_to_mid_db=-20.0,
+        audiobox_pq=7.2,
+        audiobox_ce=6.2,
+        wavlm_sv_cos=0.88,
+        artic_rate_nuclei_s=4.80,
+        pause_ratio=0.19,
+        fast_burst_pct=7.0,
+    )
+    # Remove tail_char_cer_18 to simulate offline Step 3.0 CSV replay
+    c_a_offline.pop("tail_char_cer_18", None)
+    c_b_offline.pop("tail_char_cer_18", None)
+    # Also include a real truncation candidate that MUST still fail hard gate in both modes
+    c_trunc_offline = _clean_candidate(
+        "k027_s0",
+        prompt_id="k027",
+        slot=0,
+        text=ref_txt,
+        untoned_text=ref_txt,
+        hyp_griot="Nnipa nnan bi gyinagyina baabi.",
+        cer_pct=2.0,
+        cmd_tone_bacc_2class=0.99,
+        cmd_hl_delta_st=5.0,
+        last_3_word_recall=1.0,
+    )
+    c_trunc_offline.pop("tail_char_cer_18", None)
+
+    offline_rows = [c_trunc_offline, c_a_offline, c_b_offline]
+    live_rows = [
+        {**r, "tail_char_cer_18": W3S.compute_tail_char_cer(r["untoned_text"], r["hyp_griot"], n_chars=18)}
+        for r in offline_rows
+    ]
+    assert live_rows[0]["tail_char_cer_18"] > 45.0
+    assert live_rows[1]["tail_char_cer_18"] != live_rows[2]["tail_char_cer_18"]
+
+    sel_offline = W3S.select_bo8_winners(offline_rows)
+    sel_live = W3S.select_bo8_winners(live_rows)
+
+    assert sel_offline["n_hard_survived_groups"] == sel_live["n_hard_survived_groups"] == 1
+    assert sel_offline["winners"][0]["job_id"] == sel_live["winners"][0]["job_id"] == "k027_s2"
+    assert sel_offline["winners"][0]["rank_asr"] == sel_live["winners"][0]["rank_asr"]
+    assert sel_offline["winners"][0]["bo8_composite_score"] == sel_live["winners"][0]["bo8_composite_score"]
+    # Truncation candidate must still fail tail_char_cer_18 hard gate in both modes
+    trunc_off = next(r for r in sel_offline["annotated_candidates"] if r["job_id"] == "k027_s0")
+    trunc_live = next(r for r in sel_live["annotated_candidates"] if r["job_id"] == "k027_s0")
+    assert trunc_off["hard_gate_pass"] is False and "tail_char_cer_18" in trunc_off["hard_gate_failed_reasons"]
+    assert trunc_live["hard_gate_pass"] is False and "tail_char_cer_18" in trunc_live["hard_gate_failed_reasons"]
+
+
+def test_score_bo8_k1_deduplicates_eval30_and_corpus_griot_asr(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """P2-5b: K=1 score-bo8 reuses single-take paired Eval-30 and corpus Griot ASR once instead of 3x."""
+    sr = 24000
+    real_dir = tmp_path / "real_wavs"
+    real_dir.mkdir(parents=True, exist_ok=True)
+    cand_dir = tmp_path / "cand_wavs"
+    cand_dir.mkdir(parents=True, exist_ok=True)
+
+    sig_hl = _synth_voiced_segments([(0.20, 220.0), (0.20, 150.0), (0.20, 220.0), (0.20, 150.0)], sr=sr, gap_s=0.04)
+    for k in (100, 106):
+        sf.write(str(real_dir / f"{k:03d}.wav"), sig_hl, sr)
+        sf.write(str(cand_dir / f"k{k:03d}_s0.wav"), sig_hl, sr)
+
+    sentences_p = tmp_path / "eval_sentences.json"
+    sentences_p.write_text(
+        json.dumps(
+            [
+                {"k": 100, "id": "k100", "text": "papapapa"},
+                {"k": 106, "id": "k106", "text": "papapapa"},
+            ]
+        ),
+        encoding="utf-8",
+    )
+    manifest_p = tmp_path / "k1_manifest.json"
+    manifest_p.write_text(
+        json.dumps(
+            {
+                "refs": {},
+                "jobs": [
+                    {
+                        "job_id": "k100_s0",
+                        "phase": "eval30_k1",
+                        "prompt_id": "k100",
+                        "k": 100,
+                        "slot": 0,
+                        "ref_id": "r1",
+                        "seed": 11,
+                        "text": "pápàpápà",
+                        "untoned_text": "papapapa",
+                        "wav_path": str(cand_dir / "k100_s0.wav"),
+                    },
+                    {
+                        "job_id": "k106_s0",
+                        "phase": "eval30_k1",
+                        "prompt_id": "k106",
+                        "k": 106,
+                        "slot": 0,
+                        "ref_id": "r1",
+                        "seed": 12,
+                        "text": "pápàpápà",
+                        "untoned_text": "papapapa",
+                        "wav_path": str(cand_dir / "k106_s0.wav"),
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    orig_bundle_cls = W3S.SingleLoadScorerBundle
+
+    def _mock_bundle(*args: Any, **kwargs: Any) -> Any:
+        kwargs["griot_transcribe_fn"] = lambda _w, _m: "papapapa"
+        kwargs["enable_audiobox"] = False
+        kwargs["enable_wavlm_sv"] = False
+        return orig_bundle_cls(*args, **kwargs)
+
+    call_counts = {"paired": 0, "oracle": 0, "corpus_asr": 0}
+    orig_paired = W3S._score_paired_eval30_rows
+    orig_oracle = W3S.select_oracle_bo8_upper_bound
+    orig_corpus_asr = W3S.run_eval30_corpus_griot_asr
+
+    def _counted_paired(*args: Any, **kwargs: Any) -> Any:
+        call_counts["paired"] += 1
+        return orig_paired(*args, **kwargs)
+
+    def _counted_oracle(*args: Any, **kwargs: Any) -> Any:
+        call_counts["oracle"] += 1
+        return orig_oracle(*args, **kwargs)
+
+    def _counted_corpus_asr(*args: Any, **kwargs: Any) -> Any:
+        call_counts["corpus_asr"] += 1
+        return orig_corpus_asr(*args, **kwargs)
+
+    monkeypatch.setattr(W3S, "SingleLoadScorerBundle", _mock_bundle)
+    monkeypatch.setattr(W3S, "_score_paired_eval30_rows", _counted_paired)
+    monkeypatch.setattr(W3S, "select_oracle_bo8_upper_bound", _counted_oracle)
+    monkeypatch.setattr(W3S, "run_eval30_corpus_griot_asr", _counted_corpus_asr)
+
+    out_dir = tmp_path / "k1_out"
+    rc = W3S.main(
+        [
+            "score-bo8",
+            "--manifest", str(manifest_p),
+            "--out-dir", str(out_dir),
+            "--sentences", str(sentences_p),
+            "--real-dir", str(real_dir),
+            "--device", "cpu",
+            "--secondary-asr", "none",
+            "--no-audiobox",
+            "--no-wavlm-sv",
+        ]
+    )
+    assert rc == 0
+    assert call_counts == {"paired": 1, "oracle": 0, "corpus_asr": 1}
+
+    summary = json.loads((out_dir / "step30_summary.json").read_text(encoding="utf-8"))
+    sg = summary["support_gate"]
+    st = sg["single_take"]
+    rf = sg["ref_free_bo8"]
+    ora = sg["oracle_bo8"]
+    assert st["set_name"] == "step30_single_take"
+    assert rf["set_name"] == "step30_ref_free_bo8"
+    assert ora["set_name"] == "oracle_bo8"
+    assert ora["diagnostic_only"] is True
+    for key in ("n_scored", "tone_bacc_2class", "unit_r", "cer_pct", "wer_pct", "hnr_db", "tier4_clip_all_pass_rate"):
+        assert st[key] == rf[key] == ora[key]
+    for csv_name, expected_set in (
+        ("eval30_single_take_per_clip.csv", "step30_single_take"),
+        ("eval30_ref_free_bo8_per_clip.csv", "step30_ref_free_bo8"),
+        ("eval30_oracle_bo8_per_clip.csv", "oracle_bo8"),
+    ):
+        rows_csv = list(csv.DictReader((out_dir / csv_name).open(encoding="utf-8")))
+        assert len(rows_csv) == 2
+        assert all(r["set"] == expected_set for r in rows_csv)
+
+
+def test_selector_config_overrides_propagate_to_catastrophic_and_raft_admission():
+    """P2-6: overridden gate thresholds propagate to _is_catastrophic_defect and admit_raft_winners."""
+    # Tightened tail_char_cer_18_max=20.0 flags tcer=30.0 as catastrophic in both fallback and admission
+    c_tcer30 = _clean_candidate("c_t30", prompt_id="p_ov", artic_rate_nuclei_s=4.05, tail_char_cer_18=30.0, cmd_tone_bacc_2class=0.98, cer_pct=2.0)
+    c_clean_fb = _clean_candidate("c_clean", prompt_id="p_ov", artic_rate_nuclei_s=4.05, tail_char_cer_18=10.0, cmd_tone_bacc_2class=0.70, cer_pct=7.0)
+    assert W3S._is_catastrophic_defect(c_tcer30) is False
+    assert W3S._is_catastrophic_defect(c_tcer30, gates={"tail_char_cer_18_max": 20.0}) is True
+
+    sel_default = W3S.select_bo8_winners([c_tcer30, c_clean_fb])
+    assert sel_default["winners"][0]["job_id"] == "c_t30"  # not catastrophic under default 45.0
+    sel_tight = W3S.select_bo8_winners([c_tcer30, c_clean_fb], gates={"tail_char_cer_18_max": 20.0})
+    assert sel_tight["winners"][0]["job_id"] == "c_clean"  # c_t30 excluded as catastrophic under 20.0
+
+    # admit_raft_winners respects overridden thresholds (tightened tail_cer, relaxed octave & tail cliff)
+    w_tcer30 = _clean_candidate("w_t30", prompt_id="p1", tail_char_cer_18=30.0, cer_pct=5.0)
+    w_oct1_cliff28 = _clean_candidate("w_oc", prompt_id="p2", octave_jump_count=1, tail_max_20ms_drop_db=28.0, max_bigram_repeat_excess=2, cer_pct=5.0)
+    sel_adm = W3S.select_bo8_winners(
+        [w_tcer30, w_oct1_cliff28],
+        gates={
+            "tail_char_cer_18_max": 20.0,
+            "max_bigram_repeat_excess_max": 2,
+            "octave_jump_count_max": 1,
+            "tail_max_20ms_drop_db_max": 30.0,
+        },
+    )
+    adm_default = W3S.admit_raft_winners(sel_adm)
+    by_p_def = {r["prompt_id"]: r for r in adm_default["winners"]}
+    assert by_p_def["p2"]["raft_admitted"] is False
+    assert "octave_jump" in by_p_def["p2"]["raft_reject_reason"]
+    assert "hard_tail_cliff" in by_p_def["p2"]["raft_reject_reason"]
+    assert "catastrophic_bigram_loop" in by_p_def["p2"]["raft_reject_reason"]
+
+    adm_override = W3S.admit_raft_winners(
+        sel_adm,
+        gates={
+            "tail_char_cer_18_max": 20.0,
+            "max_bigram_repeat_excess_max": 2,
+            "octave_jump_count_max": 1,
+            "tail_max_20ms_drop_db_max": 30.0,
+        },
+    )
+    by_p_ov = {r["prompt_id"]: r for r in adm_override["winners"]}
+    assert by_p_ov["p1"]["raft_admitted"] is False
+    assert "catastrophic_tail_cer" in by_p_ov["p1"]["raft_reject_reason"]
+    assert by_p_ov["p2"]["raft_admitted"] is True
+    assert by_p_ov["p2"]["raft_reject_reason"] == ""
 
 
 def test_bo8_selector_strict_anti_leakage():

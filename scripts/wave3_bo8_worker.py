@@ -800,6 +800,7 @@ def run_bo8_manifest(
             attempt = 0
             best_wav: np.ndarray | None = None
             best_raw_dur = 0.0
+            best_raw_cliff: dict[str, Any] | None = None
             best_tok: np.ndarray | None = None
             best_tok_meta: dict[str, Any] = {}
             best_cap_mode = "none"
@@ -840,6 +841,7 @@ def run_bo8_manifest(
 
                     raw_wav = W2._to_f32_mono(out)
                     raw_dur = float(len(raw_wav) / float(sr)) if sr > 0 else 0.0
+                    raw_cliff = W2.measure_tail_cliff_db(raw_wav, sr, drop_threshold_db=float(tail_cliff_drop_db))
                     trimmed_wav = W2.trim_generated_audio_f32(
                         raw_wav,
                         sr,
@@ -866,6 +868,7 @@ def run_bo8_manifest(
                     if best_wav is None or (vf is not None and (best_voiced_frac is None or vf > best_voiced_frac)):
                         best_wav = trimmed_wav
                         best_raw_dur = raw_dur
+                        best_raw_cliff = raw_cliff
                         best_tok = tok_arr
                         best_tok_meta = tok_meta
                         best_cap_mode = str(cap_state["mode"])
@@ -880,7 +883,13 @@ def run_bo8_manifest(
                 assert best_wav is not None
                 _write_wav_pcm16_atomic(wav_path, best_wav, sr)
                 trimmed_dur = float(len(best_wav) / float(sr)) if sr > 0 else 0.0
+                trim_removed_s = round(max(0.0, best_raw_dur - trimmed_dur), 4)
+                trim_kept_ratio = round(trimmed_dur / max(best_raw_dur, 1e-6), 4)
                 cliff_post = W2.measure_tail_cliff_db(best_wav, sr, drop_threshold_db=float(tail_cliff_drop_db))
+                raw_cliff_final = best_raw_cliff or {
+                    "tail_max_20ms_drop_db": 0.0,
+                    "is_hard_tail_cliff": False,
+                }
 
                 token_capture_ok = False
                 token_shape: list[int] | None = None
@@ -914,7 +923,11 @@ def run_bo8_manifest(
                     "passed_duration_s": round(passed_duration, 4) if passed_duration is not None else None,
                     "raw_duration_s": round(best_raw_dur, 4),
                     "trimmed_duration_s": round(trimmed_dur, 4),
+                    "trim_removed_s": trim_removed_s,
+                    "trim_kept_ratio": trim_kept_ratio,
                     "voiced_frac_check": round(best_voiced_frac, 4) if best_voiced_frac is not None else None,
+                    "raw_tail_max_20ms_drop_db": raw_cliff_final["tail_max_20ms_drop_db"],
+                    "raw_is_hard_tail_cliff": bool(raw_cliff_final["is_hard_tail_cliff"]),
                     "tail_max_20ms_drop_db": cliff_post["tail_max_20ms_drop_db"],
                     "is_hard_tail_cliff": cliff_post["is_hard_tail_cliff"],
                     "save_tokens": save_tokens,
@@ -940,6 +953,10 @@ def run_bo8_manifest(
                     "ref_id": ref_id,
                     "status": "error",
                     "error": err_msg,
+                    "raw_tail_max_20ms_drop_db": None,
+                    "raw_is_hard_tail_cliff": None,
+                    "trim_removed_s": None,
+                    "trim_kept_ratio": None,
                     "wav_path": str(wav_path),
                     "token_path": str(token_path) if token_path is not None else None,
                     "synth_secs": round(time.perf_counter() - t_job, 4),
@@ -959,6 +976,12 @@ def run_bo8_manifest(
             except ImportError:
                 pass
 
+    ok_rows = [r for r in results if r.get("status") == "ok"]
+    raw_drop_vals = [float(r["raw_tail_max_20ms_drop_db"]) for r in ok_rows if r.get("raw_tail_max_20ms_drop_db") is not None and math.isfinite(float(r["raw_tail_max_20ms_drop_db"]))]
+    trim_rem_vals = [float(r["trim_removed_s"]) for r in ok_rows if r.get("trim_removed_s") is not None and math.isfinite(float(r["trim_removed_s"]))]
+    trim_kept_vals = [float(r["trim_kept_ratio"]) for r in ok_rows if r.get("trim_kept_ratio") is not None and math.isfinite(float(r["trim_kept_ratio"]))]
+    n_raw_hard_tail_cliff = sum(1 for r in ok_rows if bool(r.get("raw_is_hard_tail_cliff")))
+
     return {
         "n_total": len(jobs),
         "n_skipped_cached": len(skipped_jobs),
@@ -966,6 +989,11 @@ def run_bo8_manifest(
         "n_failed": n_failed,
         "n_token_captured": n_token_captured,
         "n_retries_total": n_retries_total,
+        "raw_tail_max_20ms_drop_db": round(float(np.mean(raw_drop_vals)), 4) if raw_drop_vals else None,
+        "raw_is_hard_tail_cliff": bool(n_raw_hard_tail_cliff > 0),
+        "n_raw_hard_tail_cliff": int(n_raw_hard_tail_cliff),
+        "trim_removed_s": round(float(np.mean(trim_rem_vals)), 4) if trim_rem_vals else None,
+        "trim_kept_ratio": round(float(np.mean(trim_kept_vals)), 4) if trim_kept_vals else None,
         "refs_cached": sorted(ref_cache.keys()),
         "model_load_secs": round(model_load_secs, 3),
         "wall_secs": round(time.perf_counter() - t_start, 3),
