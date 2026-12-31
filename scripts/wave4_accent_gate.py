@@ -22,14 +22,17 @@ was 8.05% on strongly Anglicized Twi speech):
        - `U_codec` (`k_codec <= 4`): top right singular vectors of paired Higgs-codec roundtrip
          differences `phi(higgs_rt(x)) - phi(x)`
        - Combined orthonormal basis `U_nuis = QR([U_spk, U_codec])`, `z(x) = phi(x) - U_nuis (U_nuis^T phi(x))`
-  4. Three-Axis Metric Architecture:
+  4. Three-Axis Metric Architecture (v2):
        - Axis 1 (`native_manifold_score`, `native_mahal_z`): One-class native phonetic manifold
          (speaker-equal-weighted mean + shrinkage covariance, speaker-held-out OOF median/IQR
-         standardization, ZERO TTS exposure during fitting).
-       - Axis 2 (`accent_native_prob`, `accent_logit`): L2-regularized speaker-balanced GroupKFold
-         logistic probe with OOF NLL temperature calibration on real+Higgs-RT positives vs
-         multi-family Anglicized/English negatives.
-       - Headline composite: `native_accent_score = 0.50 * native_manifold_score + 0.50 * accent_native_prob`.
+         standardization, ZERO TTS exposure during fitting). Logged strictly as a diagnostic in v2
+         (`COMPOSITE_MANIFOLD_WEIGHT = 0.0`) because mode-seeking TTS collapses toward the native
+         centroid and inverts one-class Mahalanobis distance (`mahal_z` lower than unseen real speakers).
+       - Axis 2 (`accent_native_prob`, `accent_logit`, `accent_logit_z`): L2-regularized speaker-balanced
+         GroupKFold logistic probe calibrated via nested speaker-held-out OOF native positive raw logit
+         median/IQR z-score (`native_oof_logit_z`) on real+Higgs-RT positives vs multi-family
+         Anglicized/English negatives (avoiding Twi-vs-English NLL temperature saturation at T=0.25).
+       - Headline composite: `native_accent_score = 0.00 * native_manifold_score + 1.00 * accent_native_prob`.
        - Axis 3 (CPU diagnostics): `vowel_diphthong_bark`, `vowel_dispersion_bark`,
          `rhythm_npvi_v`, `rhythm_varco_ini`, `stop_aspiration_proxy_ms`, `griot_atr_eo_conf_rate`,
          plus optional `atr_open_close_f1_bark` and `diag_cluster_ssl_mahal_z`.
@@ -109,11 +112,20 @@ DEFAULT_SHRINKAGE_ALPHA: float = 0.15
 DEFAULT_EIG_FLOOR: float = 1e-4
 DEFAULT_C_GRID: tuple[float, ...] = (0.01, 0.03, 0.1, 0.3, 1.0, 3.0)
 
-# Headline metric & Axis 1 logistic parameters (from accent-gate-design spec)
+# Schema version & v2 Axis 2 native-OOF logit-z calibration parameters
+ACCENT_GATE_SCHEMA_VERSION: str = "wave4_accent_gate_v2"
+PROBE_OOF_SLOPE: float = 2.0
+PROBE_OOF_OFFSET_Z: float = 1.45
+PROBE_OOF_SIGMA_FLOOR: float = 0.25
+
+# Headline metric & Axis 1 logistic parameters
+# Note: Axis 1 (`native_manifold_score`/`native_mahal_z`) is retained strictly as a logged diagnostic
+# (`COMPOSITE_MANIFOLD_WEIGHT = 0.0`) because mode-seeking TTS yields smaller Mahalanobis distance
+# to the native centroid than unseen real speakers (mode-seeking TTS inversion).
 MANIFOLD_SLOPE: float = 0.90
 MANIFOLD_OFFSET_Z: float = 1.50
-COMPOSITE_MANIFOLD_WEIGHT: float = 0.50
-COMPOSITE_PROBE_WEIGHT: float = 0.50
+COMPOSITE_MANIFOLD_WEIGHT: float = 0.0
+COMPOSITE_PROBE_WEIGHT: float = 1.0
 
 # Provisional Wave 4 promotion threshold (calibrated empirically on Colab controls)
 PROVISIONAL_PROMOTION_THRESHOLD: float = 0.75
@@ -1012,7 +1024,7 @@ def fit_discriminative_probe(
             best_c = float(c_val)
             best_oof_logits = oof_logits
 
-    # Temperature scaling on OOF logits minimizing NLL
+    # Temperature scaling on OOF logits minimizing NLL (retained in metadata for diagnostics/v1 compat)
     temp_res = minimize(
         lambda t_arr: _nll_from_logits(best_oof_logits, y, sw, math.exp(float(t_arr[0]))),
         np.array([0.0], dtype=np.float64),
@@ -1023,10 +1035,25 @@ def fit_discriminative_probe(
 
     # Final refit on all training data with best C
     w_final, b_final = _fit_l2_logistic_numpy(x, y, sw, best_c)
+
+    # v2 calibration: native speaker-held-out OOF positive raw logit median & IQR sigma
+    oof_pos_logits = best_oof_logits[y == 1.0]
+    oof_pos_logits = oof_pos_logits[np.isfinite(oof_pos_logits)]
+    if len(oof_pos_logits) < 4:
+        oof_pos_logits = x[y == 1.0] @ w_final + b_final
+    oof_pos_median = float(np.median(oof_pos_logits))
+    q75_p, q25_p = np.percentile(oof_pos_logits, [75.0, 25.0])
+    oof_pos_iqr_sigma = max(float((q75_p - q25_p) / 1.349), PROBE_OOF_SIGMA_FLOOR)
+
     return {
         "weights": w_final,
         "bias": float(b_final),
         "temperature": temperature,
+        "oof_pos_median": oof_pos_median,
+        "oof_pos_iqr_sigma": oof_pos_iqr_sigma,
+        "oof_slope": PROBE_OOF_SLOPE,
+        "oof_offset_z": PROBE_OOF_OFFSET_Z,
+        "calibration_mode": "native_oof_logit_z",
         "best_c": best_c,
         "oof_nll_raw": round(float(best_oof_nll), 5),
         "oof_nll_calibrated": round(float(cal_oof_nll), 5),
@@ -1038,8 +1065,18 @@ def fit_discriminative_probe(
 
 def score_discriminative_probe(z: np.ndarray, probe: Mapping[str, Any]) -> tuple[np.ndarray, np.ndarray]:
     z2 = np.atleast_2d(np.asarray(z, dtype=np.float64))
+    raw_logits = z2 @ np.asarray(probe["weights"], dtype=np.float64) + float(probe["bias"])
+    if probe.get("oof_pos_median") is not None and probe.get("oof_pos_iqr_sigma") is not None:
+        oof_med = float(probe["oof_pos_median"])
+        oof_sigma = max(float(probe["oof_pos_iqr_sigma"]), PROBE_OOF_SIGMA_FLOOR)
+        slope = float(probe.get("oof_slope", PROBE_OOF_SLOPE))
+        offset_z = float(probe.get("oof_offset_z", PROBE_OOF_OFFSET_Z))
+        logit_z = (raw_logits - oof_med) / oof_sigma
+        probs = _sigmoid(slope * (logit_z + offset_z))
+        return probs, raw_logits
+    # Legacy v1 fallback when OOF native logit-z keys are absent
     temp = max(float(probe["temperature"]), 1e-3)
-    logits = (z2 @ np.asarray(probe["weights"], dtype=np.float64) + float(probe["bias"])) / temp
+    logits = raw_logits / temp
     probs = _sigmoid(logits)
     return probs, logits
 
@@ -1609,10 +1646,25 @@ class AccentGateModel:
         temperature = float(np.clip(math.exp(float(temp_res.x[0])), 0.25, 10.0))
         cal_oof_nll = _nll_from_logits(best_oof_logits, y_all, sw, temperature)
         w_final, b_final = _fit_l2_logistic_numpy(z_all, y_all, sw, best_c)
+
+        # v2 calibration: nested speaker-held-out OOF positive raw logit median & IQR sigma
+        oof_pos_logits = best_oof_logits[y_all == 1.0]
+        oof_pos_logits = oof_pos_logits[np.isfinite(oof_pos_logits)]
+        if len(oof_pos_logits) < 4:
+            oof_pos_logits = z_all[y_all == 1.0] @ w_final + b_final
+        oof_pos_median = float(np.median(oof_pos_logits))
+        q75_p, q25_p = np.percentile(oof_pos_logits, [75.0, 25.0])
+        oof_pos_iqr_sigma = max(float((q75_p - q25_p) / 1.349), PROBE_OOF_SIGMA_FLOOR)
+
         probe = {
             "weights": w_final,
             "bias": float(b_final),
             "temperature": temperature,
+            "oof_pos_median": oof_pos_median,
+            "oof_pos_iqr_sigma": oof_pos_iqr_sigma,
+            "oof_slope": PROBE_OOF_SLOPE,
+            "oof_offset_z": PROBE_OOF_OFFSET_Z,
+            "calibration_mode": "native_oof_logit_z",
             "best_c": best_c,
             "oof_nll_raw": round(float(best_oof_nll), 5),
             "oof_nll_calibrated": round(float(cal_oof_nll), 5),
@@ -1631,7 +1683,7 @@ class AccentGateModel:
             fit_meta=fit_meta,
         )
 
-    def score_streams(self, streams: Mapping[str, np.ndarray]) -> dict[str, float]:
+    def score_streams(self, streams: Mapping[str, np.ndarray]) -> dict[str, float | None]:
         phi = self.pca_encoder.transform_one(streams)
         z = apply_nuisance_projection(phi, self.nuisance["u_nuis"])
         m_score, m_z = score_native_manifold(z, self.manifold)
@@ -1640,6 +1692,11 @@ class AccentGateModel:
         mz = float(m_z[0])
         pp = float(p_prob[0])
         pl = float(p_logit[0])
+        if self.probe.get("oof_pos_median") is not None and self.probe.get("oof_pos_iqr_sigma") is not None:
+            oof_sigma = max(float(self.probe["oof_pos_iqr_sigma"]), PROBE_OOF_SIGMA_FLOOR)
+            pl_z: float | None = round(float((pl - float(self.probe["oof_pos_median"])) / oof_sigma), 4)
+        else:
+            pl_z = None
         composite = COMPOSITE_MANIFOLD_WEIGHT * ms + COMPOSITE_PROBE_WEIGHT * pp
         return {
             "native_accent_score": round(float(composite), 5),
@@ -1647,6 +1704,7 @@ class AccentGateModel:
             "native_mahal_z": round(mz, 4),
             "accent_native_prob": round(pp, 5),
             "accent_logit": round(pl, 4),
+            "accent_logit_z": pl_z,
         }
 
     def score_wav(
@@ -1671,6 +1729,7 @@ class AccentGateModel:
             "native_mahal_z": None,
             "accent_native_prob": None,
             "accent_logit": None,
+            "accent_logit_z": None,
         }
         if extractor.backbone != "acoustic_only":
             streams = extractor.extract_streams(prep["wav_16k"], prep["sr"], prep["active_mask_50hz"], clip_meta)
@@ -1704,7 +1763,7 @@ class AccentGateModel:
         npz_sha = sha256_file(npz_path)
 
         meta = {
-            "schema_version": "wave4_accent_gate_v1",
+            "schema_version": ACCENT_GATE_SCHEMA_VERSION,
             "saved_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "backbone": self.backbone,
             "stream_names": list(self.pca_encoder.stream_names),
@@ -2078,6 +2137,7 @@ def summarize_scored_clips(
         "native_mahal_z",
         "accent_native_prob",
         "accent_logit",
+        "accent_logit_z",
         "vowel_diphthong_bark",
         "vowel_dispersion_bark",
         "rhythm_npvi_v",
@@ -2332,6 +2392,7 @@ def cmd_score(args: argparse.Namespace) -> int:
                 "native_mahal_z": None,
                 "accent_native_prob": None,
                 "accent_logit": None,
+                "accent_logit_z": None,
                 "duration_s": prep["duration_s"],
                 "active_frame_frac": prep["active_frame_frac"],
                 "active_rms_dbfs": prep["active_rms_dbfs"],

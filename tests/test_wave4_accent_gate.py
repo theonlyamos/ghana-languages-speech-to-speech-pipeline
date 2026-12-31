@@ -276,6 +276,11 @@ def test_accent_gate_model_fit_codec_invariance_and_persistence(tmp_path: Path):
     saved = model.save(tmp_path / "gate_bundle")
     loaded = AG.AccentGateModel.load(tmp_path / "gate_bundle", verify_sha256=True)
     assert loaded.score_streams(ctrl_b[0]) == model.score_streams(ctrl_b[0])
+    meta_doc = json.loads((tmp_path / "gate_bundle" / "accent_gate_meta.json").read_text(encoding="utf-8"))
+    assert meta_doc["schema_version"] == AG.ACCENT_GATE_SCHEMA_VERSION == "wave4_accent_gate_v2"
+    assert model.probe["calibration_mode"] == "native_oof_logit_z"
+    assert "accent_logit_z" in model.score_streams(ctrl_b[0])
+    assert model.score_streams(ctrl_b[0])["accent_logit_z"] is not None
 
     # Tamper with npz -> SHA-256 check must fail
     npz_p = Path(saved["npz_path"])
@@ -724,3 +729,167 @@ def test_fold_pure_u_codec_excludes_heldout_speaker_pairs_in_oof(tmp_path: Path,
     assert len(captured_pairs) == 2
     assert all(len(t) == 3 for t in captured_pairs)
     assert [t[2] for t in captured_pairs] == ["jw_fit::spk_0", "jw_fit::spk_1"]
+
+
+def test_v2_native_oof_logit_z_fixes_temperature_saturation_and_mode_seeking_tts_inversion(tmp_path: Path):
+    """Regression test reproducing the two proven v1 scoring-head root causes:
+      1. Twi-vs-English NLL temperature scaling collapses to T=0.25, saturating sigmoid(logit/T)
+         at ~1.0 for BOTH native Twi and Anglicized Twi TTS (positive raw logits slightly below native).
+      2. One-class Mahalanobis (native_manifold_score) is inverted on mode-seeking TTS whose
+         acoustic variance is narrower than unseen real speakers (smaller mahal_z than unseen natives).
+    Verifies v2 (`wave4_accent_gate_v2`, `COMPOSITE_MANIFOLD_WEIGHT=0.0`, `COMPOSITE_PROBE_WEIGHT=1.0`,
+    `native_oof_logit_z`) passes all 6 Gate-of-the-Gate checks (including Control D cross-arch),
+    roundtrips schema_version=='wave4_accent_gate_v2', and preserves legacy v1 fallback.
+    """
+    assert AG.ACCENT_GATE_SCHEMA_VERSION == "wave4_accent_gate_v2"
+    assert AG.COMPOSITE_MANIFOLD_WEIGHT == pytest.approx(0.0)
+    assert AG.COMPOSITE_PROBE_WEIGHT == pytest.approx(1.0)
+    assert AG.PROBE_OOF_SLOPE == pytest.approx(2.0)
+    assert AG.PROBE_OOF_OFFSET_Z == pytest.approx(1.45)
+    assert AG.PROBE_OOF_SIGMA_FLOOR == pytest.approx(0.25)
+
+    rng = np.random.default_rng(2026)
+    d = 40
+    accent_dir = np.zeros(d)
+    accent_dir[0:3] = [1.5, -1.1, 1.3]
+    accent_dir /= np.linalg.norm(accent_dir)
+    codec_dir = np.zeros(d)
+    codec_dir[4] = 1.4
+
+    def _real_noise(scale_acc: float = 0.55, scale_orth: float = 0.65) -> np.ndarray:
+        n = np.zeros(d)
+        n[0:3] = rng.normal(0.0, scale_acc, size=3)
+        n[12:d] = rng.normal(0.0, scale_orth, size=d - 12)
+        return n
+
+    fit_recs = []
+    codec_pairs = []
+    # 16 native Twi speakers (y=1, raw + Higgs-RT), broad real-speech + speaker variance
+    for s in range(16):
+        spk_bias = np.zeros(d)
+        spk_bias[6:12] = rng.normal(0.0, 0.9, size=6)
+        for u in range(5):
+            raw = 3.6 * accent_dir + spk_bias + _real_noise()
+            rt = raw + codec_dir + rng.normal(0.0, 0.02, size=d)
+            raw_s = {"afrihubert": raw, "wavlm": raw * 0.85 + rng.normal(0.0, 0.15, size=d)}
+            rt_s = {"afrihubert": rt, "wavlm": rt * 0.85 + rng.normal(0.0, 0.15, size=d)}
+            fit_recs.append({"id": f"twi_s{s}_{u}", "speaker_id": f"s{s}", "corpus": "twi_fit", "label": 1, "is_tts": False, "streams": raw_s})
+            fit_recs.append({"id": f"twi_rt_s{s}_{u}", "speaker_id": f"s{s}", "corpus": "twi_fit", "label": 1, "is_tts": False, "streams": rt_s})
+            if u < 2:
+                codec_pairs.append((raw_s, rt_s, f"twi_fit::s{s}"))
+
+    # 16 real English speakers (y=0, zero TTS in fit), far negative along accent_dir -> T collapses to 0.25
+    for s in range(16):
+        spk_bias = np.zeros(d)
+        spk_bias[6:12] = rng.normal(0.0, 0.9, size=6)
+        for u in range(5):
+            eng = -4.2 * accent_dir + spk_bias + (codec_dir if s % 2 == 0 else 0.0) + _real_noise()
+            eng_s = {"afrihubert": eng, "wavlm": eng * 0.85 + rng.normal(0.0, 0.15, size=d)}
+            fit_recs.append({"id": f"en_s{s}_{u}", "speaker_id": f"en_{s}", "corpus": "libri_en", "label": 0, "is_tts": False, "streams": eng_s})
+
+    model = AG.AccentGateModel.fit_from_streams(
+        backbone="afrihubert+wavlm",
+        stream_records=fit_recs,
+        paired_codec_stream_records=codec_pairs,
+        pca_dim=20,
+        k_spk=4,
+        k_codec=2,
+    )
+    assert model.probe["temperature"] == pytest.approx(0.25, abs=0.05)
+    assert model.probe["calibration_mode"] == "native_oof_logit_z"
+    assert model.probe["oof_pos_iqr_sigma"] >= AG.PROBE_OOF_SIGMA_FLOOR
+    assert model.probe["oof_slope"] == pytest.approx(AG.PROBE_OOF_SLOPE)
+    assert model.probe["oof_offset_z"] == pytest.approx(AG.PROBE_OOF_OFFSET_Z)
+
+    # Also verify standalone fit_discriminative_probe writes identical v2 metadata keys
+    z_standalone = np.stack([model.pca_encoder.transform_one(r["streams"]) for r in fit_recs], axis=0)
+    y_standalone = np.array([r["label"] for r in fit_recs], dtype=np.float64)
+    g_standalone = [f"{r['corpus']}::{r['speaker_id']}" for r in fit_recs]
+    p_standalone = AG.fit_discriminative_probe(z_standalone, y_standalone, g_standalone)
+    for req_k in ("oof_pos_median", "oof_pos_iqr_sigma", "oof_slope", "oof_offset_z", "calibration_mode", "temperature"):
+        assert req_k in p_standalone
+    assert p_standalone["calibration_mode"] == "native_oof_logit_z"
+
+    # Held-out Controls:
+    # A1 (unseen WAXAL s4 raw), B (A1 + Higgs-RT), A2 (unseen multi-speaker native)
+    # C (mode-seeking Anglicized 3.2c: positive raw logit slightly below native, pulled toward centroid -> inverted mahal_z!)
+    # D (cross-arch mode-seeking Anglicized F5: positive raw logit slightly below native, no Higgs codec)
+    unseen_s4 = np.zeros(d)
+    unseen_s4[6:12] = rng.normal(0.0, 0.8, size=6)
+    neutral_mode = np.zeros(d)
+    neutral_mode[12:d] = 2.4 / math.sqrt(d - 12)  # matches L2 norm while staying near native centroid
+    res_a1, res_b, res_a2, res_c, res_d = [], [], [], [], []
+    for u in range(30):
+        a2_spk = np.zeros(d)
+        a2_spk[6:12] = rng.normal(0.0, 0.9, size=6)
+        raw_a1 = 3.5 * accent_dir + unseen_s4 + _real_noise()
+        rt_b = raw_a1 + codec_dir + rng.normal(0.0, 0.02, size=d)
+        raw_a2 = 3.6 * accent_dir + a2_spk + _real_noise()
+        # Mode-seeking Anglicized TTS: positive along accent_dir (+1.20 vs +3.6 native, -4.2 English)
+        # with collapsed orthogonal variance near centroid -> strictly smaller mahal_z than unseen A1!
+        ang_c = 1.20 * accent_dir + neutral_mode + 0.15 * unseen_s4 + codec_dir + _real_noise(scale_acc=0.18, scale_orth=0.12)
+        ang_d = 1.25 * accent_dir + neutral_mode + 0.15 * unseen_s4 + _real_noise(scale_acc=0.18, scale_orth=0.12)
+
+        w_n = rng.normal(0.0, 0.15, size=d)
+        res_a1.append(model.score_streams({"afrihubert": raw_a1, "wavlm": raw_a1 * 0.85 + w_n}))
+        res_b.append(model.score_streams({"afrihubert": rt_b, "wavlm": rt_b * 0.85 + w_n}))
+        res_a2.append(model.score_streams({"afrihubert": raw_a2, "wavlm": raw_a2 * 0.85 + rng.normal(0.0, 0.15, size=d)}))
+        res_c.append(model.score_streams({"afrihubert": ang_c, "wavlm": ang_c * 0.85 + rng.normal(0.0, 0.05, size=d)}))
+        res_d.append(model.score_streams({"afrihubert": ang_d, "wavlm": ang_d * 0.85 + rng.normal(0.0, 0.05, size=d)}))
+
+    # Confirm we genuinely reproduced BOTH v1 failure modes:
+    # (1) Mode-seeking TTS has strictly LOWER mahal_z (closer to native centroid!) than unseen real speakers
+    assert float(np.median([r["native_mahal_z"] for r in res_c])) < float(np.median([r["native_mahal_z"] for r in res_a1]))
+    # (2) Anglicized TTS has POSITIVE raw logit (so v1 T=0.25 would saturate sigmoid(logit/0.25) > 0.95)
+    med_raw_c = float(np.median([r["accent_logit"] for r in res_c]))
+    med_raw_b = float(np.median([r["accent_logit"] for r in res_b]))
+    assert med_raw_c > 0.5 and med_raw_c < med_raw_b
+    v1_prob_c = float(AG._sigmoid(np.array([med_raw_c / model.probe["temperature"]]))[0])
+    assert v1_prob_c > 0.95  # proves v1 T=0.25 would saturate Anglicized TTS!
+
+    # Now verify v2 passes ALL 6 Gate-of-the-Gate checks with all 6 thresholds unchanged
+    s_a1 = [r["native_accent_score"] for r in res_a1]
+    s_b = [r["native_accent_score"] for r in res_b]
+    s_a2 = [r["native_accent_score"] for r in res_a2]
+    s_c = [r["native_accent_score"] for r in res_c]
+    s_d = [r["native_accent_score"] for r in res_d]
+    paired_deltas = [a - b for a, b in zip(s_a1, s_b)]
+
+    cal = AG.evaluate_calibration_gate(
+        {
+            "control_a1_waxal_s4_raw": s_a1,
+            "control_a2_unseen_native": s_a2,
+            "control_b_waxal_s4_higgs_rt": s_b,
+            "control_c_anglicized_32c": s_c,
+            "control_d_f5_anglicized": s_d,
+        },
+        paired_a1_b_deltas=paired_deltas,
+    )
+    assert cal["gate_of_the_gate_passed"] is True, f"v2 failed Gate-of-the-Gate: {cal}"
+    assert cal["checks"]["check4_cross_arch_anglicized_rejection"]["skipped"] is False
+    for cname, cinfo in cal["checks"].items():
+        assert cinfo["passed"] is True, f"Failed check {cname}: {cinfo}"
+
+    # Verify save/load roundtrip preserves schema_version=='wave4_accent_gate_v2' & exact scores
+    bundle_dir = tmp_path / "v2_gate_bundle"
+    model.save(bundle_dir)
+    saved_meta = json.loads((bundle_dir / "accent_gate_meta.json").read_text(encoding="utf-8"))
+    assert saved_meta["schema_version"] == "wave4_accent_gate_v2"
+    assert saved_meta["composite_weights"] == {"native_manifold_score": 0.0, "accent_native_prob": 1.0}
+    reloaded = AG.AccentGateModel.load(bundle_dir, verify_sha256=True)
+    probe_sample = {"afrihubert": 3.1 * accent_dir + unseen_s4, "wavlm": (3.1 * accent_dir + unseen_s4) * 0.85}
+    assert reloaded.score_streams(probe_sample) == model.score_streams(probe_sample)
+    assert reloaded.score_streams(probe_sample)["accent_logit_z"] is not None
+
+    # Verify legacy v1 fallback when OOF keys are absent
+    legacy_probe = {k: v for k, v in model.probe.items() if k not in ("oof_pos_median", "oof_pos_iqr_sigma", "oof_slope", "oof_offset_z", "calibration_mode")}
+    legacy_model = AG.AccentGateModel(
+        backbone=model.backbone,
+        pca_encoder=model.pca_encoder,
+        nuisance=model.nuisance,
+        manifold=model.manifold,
+        probe=legacy_probe,
+    )
+    legacy_scores = legacy_model.score_streams(probe_sample)
+    assert legacy_scores["accent_logit_z"] is None
+    assert 0.0 <= legacy_scores["accent_native_prob"] <= 1.0

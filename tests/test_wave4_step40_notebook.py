@@ -283,16 +283,21 @@ def test_step40_cell0_isolated_exec_13_readonly_roots_cu_cap_and_locks():
     assert ns["DRIVE_OUT"].endswith("wave4_accent/step40_probe")
     ns["_assert_not_readonly_drive_write"](f"{ns['DRIVE_OUT']}/step40_summary.json")
 
-    # Operational locks & generous CU_CAP (>=1.5x-2.0x expected ~4.45 CU)
+    # Operational locks & generous CU_CAP (10.5 CU covering 5.738 CU prior pass + ~2.0-2.8 CU resume headroom)
     assert ns["BRANCH"] == "stage3-wave4-accent"
     assert ns["DENOISE"] is False
     assert ns["AUTO_DISCONNECT"] is True
-    assert ns["CU_CAP"] == pytest.approx(8.5)
-    assert ns["CU_CAP"] >= 8.0
+    assert ns["CU_CAP"] == pytest.approx(10.5)
+    assert ns["CU_CAP"] >= 10.0
+    assert ns["ALLOW_PROVISIONAL_ACCENT_GATE"] is True
+    assert ns["FORCE_REFIT_ACCENT_GATE"] is False
     assert ns["LEDGER_FILENAME"] == "cu_ledger_step40.json"
     assert ns["ARM_A_STEPS"] == 400
     assert ns["ARM_B_EPOCHS"] == 3
     assert tuple(ns["EAR_CHECK_KS"]) == (11, 100, 106, 124, 172, 182, 189)
+
+    _, nb = _load_nb()
+    assert "10.5 CU" in nb.cells[0].source and "CU_CAP = 10.5" in nb.cells[0].source
 
     # Operational invariants across notebook
     assert "runtime.unassign()" in all_code
@@ -426,12 +431,79 @@ def test_step40_cell5_round2_defect_contracts():
     assert eval30_vrpo_expr in c5 and ear_expr in c5
     assert c5.index(eval30_vrpo_expr) < c5.index(ear_expr)
 
-    # Defect 6: calibrate runs with check=False and syncs to Drive BEFORE asserting returncode / pass
+    # Defect 6 + v2 warn-and-continue: calibrate runs with check=False and syncs to Drive
+    # with skip_existing_same_size=False BEFORE inspecting returncode / gate_of_the_gate_passed
     cal_idx = c5.index('"calibrate"')
     check_false_idx = c5.index("check=False", cal_idx)
-    sync_model_idx = c5.index("sync_dir_atomic(ag_model_dir, drive_ag_model", check_false_idx)
-    sync_cal_idx = c5.index("sync_dir_atomic(ag_cal_dir, drive_ag_cal", sync_model_idx)
-    rc_assert_idx = c5.index("cal_res.returncode == 0", sync_cal_idx)
-    gate_assert_idx = c5.index('cal_report.get("gate_of_the_gate_passed") is True', rc_assert_idx)
-    assert cal_idx < check_false_idx < sync_model_idx < sync_cal_idx < rc_assert_idx < gate_assert_idx
+    sync_model_idx = c5.index("sync_dir_atomic(ag_model_dir, drive_ag_model, skip_existing_same_size=False)", check_false_idx)
+    sync_cal_idx = c5.index("sync_dir_atomic(ag_cal_dir, drive_ag_cal, skip_existing_same_size=False)", sync_model_idx)
+    rc_check_idx = c5.index("cal_res.returncode", sync_cal_idx)
+    gate_check_idx = c5.index('cal_report.get("gate_of_the_gate_passed") is True', rc_check_idx)
+    assert cal_idx < check_false_idx < sync_model_idx < sync_cal_idx < rc_check_idx < gate_check_idx
     assert "drive_ag_cal / 'calibration_report.json'" in c5
+
+
+def test_step40_resume_safe_cu_reserve_f5_skip_v2_cache_invalidation_and_provisional_gate(tmp_path: Path):
+    """Verify v2 Accent Gate cache invalidation, warn-and-continue provisional mode, and resume-safe
+    CU reserve / F5 prepare_cmd skip across Cells 7, 9, and 11."""
+    cells = _code_cells_by_id()
+    c3, c4, c5 = cells["code-step40-3"], cells["code-step40-4"], cells["code-step40-5"]
+
+    # Cell 7 (Arm A): reserve=0.0 when Drive checkpoint already exists, else EVAL_RESERVE_CU
+    assert 'Path(DRIVE_CKPT_DIR) / f"arm_a_s{ARM_A_STEPS}" / "model.safetensors"' in c3
+    assert 'check_cu_cap("arm-a-init-and-train", reserve=0.0 if _arm_a_drive_done else EVAL_RESERVE_CU)' in c3
+
+    # Cell 9 (Arm B): reserve=0.0 when Drive checkpoint exists; sync Drive ckpt BEFORE prepare_cmd;
+    # skip prepare_cmd (raw.arrow) when ARM_B_FINAL_CKPT & ARM_B_FINAL_VOCAB exist and assert Chao bars directly
+    assert 'Path(DRIVE_CKPT_DIR) / "arm_b_f5_chao" / "model_last.pt"' in c4
+    assert 'check_cu_cap("arm-b-f5-chao-train", reserve=0.0 if _arm_b_drive_done else EVAL_RESERVE_CU)' in c4
+    sync_drive_b_idx = c4.index("sync_dir_atomic(drive_arm_b_ckpt, LOCAL_ARM_B_F5_CKPT")
+    prep_cmd_idx = c4.index('arm_b_cmds["prepare_cmd"]')
+    assert sync_drive_b_idx < prep_cmd_idx, "Must sync cached Arm B checkpoint BEFORE deciding whether to run prepare_cmd"
+    assert "if ARM_B_FINAL_CKPT.is_file() and ARM_B_FINAL_VOCAB.is_file():" in c4
+    assert "ARM_B_FINAL_VOCAB.read_text(" in c4
+    assert "LOCAL_WAXAL_REHYDRATED_META" in c4
+    assert "ARM_B_FINAL_SHA256 != F5_R1_SHA256" in c4
+
+    # Cell 11 (Accent Gate v2 cache invalidation & warn-and-continue)
+    assert "import wave4_accent_gate as W4G" in c5
+    assert "W4G.ACCENT_GATE_SCHEMA_VERSION" in c5
+    assert "FORCE_REFIT_ACCENT_GATE" in c5
+    assert "accent_gate_calibration_status.json" in c5
+    assert "if not ALLOW_PROVISIONAL_ACCENT_GATE:" in c5
+    assert "raise AssertionError(" in c5
+    assert "[WARN: Accent Gate PROVISIONAL]" in c5
+
+    # Extract and execute _is_valid_cached_accent_gate from Cell 11 AST to prove v2 cache invalidation behavior
+    tree = ast.parse(c5, filename=f"{NB_STEP40_NAME}#code-step40-5")
+    fn_node = next(
+        n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_is_valid_cached_accent_gate"
+    )
+    fn_mod = ast.Module(body=[fn_node], type_ignores=[])
+    ns: dict[str, Any] = {"Path": Path, "json": json, "W4G": W4G, "FORCE_REFIT_ACCENT_GATE": False}
+    exec(compile(fn_mod, f"{NB_STEP40_NAME}#_is_valid_cached_accent_gate", "exec"), ns)
+    is_valid = ns["_is_valid_cached_accent_gate"]
+
+    m_dir = tmp_path / "model"
+    c_dir = tmp_path / "cal"
+    m_dir.mkdir()
+    c_dir.mkdir()
+    (m_dir / "accent_gate_model.npz").write_bytes(b"npz")
+
+    # 1. Stale v1 schema -> rejected even if calibration passed
+    (m_dir / "accent_gate_meta.json").write_text(json.dumps({"schema_version": "wave4_accent_gate_v1"}), encoding="utf-8")
+    (c_dir / "calibration_report.json").write_text(json.dumps({"gate_of_the_gate_passed": True}), encoding="utf-8")
+    assert is_valid(m_dir, c_dir) is False
+
+    # 2. v2 schema but failed calibration -> rejected
+    (m_dir / "accent_gate_meta.json").write_text(json.dumps({"schema_version": W4G.ACCENT_GATE_SCHEMA_VERSION}), encoding="utf-8")
+    (c_dir / "calibration_report.json").write_text(json.dumps({"gate_of_the_gate_passed": False}), encoding="utf-8")
+    assert is_valid(m_dir, c_dir) is False
+
+    # 3. v2 schema + passed calibration + FORCE_REFIT=False -> accepted
+    (c_dir / "calibration_report.json").write_text(json.dumps({"gate_of_the_gate_passed": True}), encoding="utf-8")
+    assert is_valid(m_dir, c_dir) is True
+
+    # 4. FORCE_REFIT_ACCENT_GATE=True -> rejected even when v2 + passed
+    ns["FORCE_REFIT_ACCENT_GATE"] = True
+    assert is_valid(m_dir, c_dir) is False
