@@ -1715,13 +1715,31 @@ class AccentGateModel:
         untoned_text: str | None = None,
         hyp_griot: str | None = None,
         clip_meta: Mapping[str, Any] | None = None,
+        griot_lookup: Mapping[str, Mapping[Any, Mapping[str, str]]] | None = None,
     ) -> dict[str, Any]:
+        eff_untoned = untoned_text
+        eff_hyp = hyp_griot
+        if griot_lookup is not None and (not eff_hyp or not eff_untoned):
+            meta_rec: dict[str, Any] = dict(clip_meta) if clip_meta else {}
+            if eff_untoned:
+                meta_rec.setdefault("untoned_text", eff_untoned)
+            if eff_hyp:
+                meta_rec.setdefault("hyp_griot", eff_hyp)
+            res_u, res_h, _ = resolve_griot_transcript(
+                meta_rec,
+                griot_lookup,
+                wav_path=wav_path,
+            )
+            if not eff_untoned:
+                eff_untoned = res_u
+            if not eff_hyp:
+                eff_hyp = res_h
         prep = read_and_preprocess_wav(wav_path)
         diag = compute_acoustic_diagnostics(
             prep["wav_16k"],
             prep["sr"],
-            untoned_text=untoned_text,
-            hyp_griot=hyp_griot,
+            untoned_text=eff_untoned,
+            hyp_griot=eff_hyp,
         )
         scores: dict[str, Any] = {
             "native_accent_score": None,
@@ -2345,6 +2363,202 @@ def cmd_calibrate(args: argparse.Namespace) -> int:
     return 0 if report["gate_of_the_gate_passed"] else 2
 
 
+_GRIOT_HYP_KEYS: tuple[str, ...] = ("hyp_griot", "griot_hyp", "asr_hyp", "hypothesis", "hyp")
+_GRIOT_REF_KEYS: tuple[str, ...] = ("untoned_text", "ref_text", "text")
+
+
+def _griot_row_priority(row: Mapping[str, Any]) -> int:
+    """Priority for multi-slot candidate tables: explicit winner > slot 0 > other slots."""
+    raw_win = row.get("is_winner")
+    if isinstance(raw_win, bool):
+        if raw_win:
+            return 3
+    elif raw_win is not None and str(raw_win).strip().lower() in ("1", "true", "yes"):
+        return 3
+    raw_slot = row.get("slot")
+    if raw_slot is not None and str(raw_slot).strip() != "":
+        try:
+            if int(raw_slot) == 0:
+                return 2
+        except (TypeError, ValueError):
+            pass
+    return 1
+
+
+def _parse_int_or_none(val: Any) -> int | None:
+    if val is None:
+        return None
+    s = str(val).strip()
+    if not s:
+        return None
+    try:
+        return int(float(s))
+    except (TypeError, ValueError):
+        return None
+
+
+def load_griot_transcript_lookup(path: Path | str) -> dict[str, dict[Any, dict[str, str]]]:
+    """Load Griot ASR hypotheses from CSV/TSV/JSON/JSONL into multi-key lookup tables.
+
+    Supported inputs include `wave3_score_batch.py`'s `bo8_winners.csv` /
+    `bo8_all_candidates.csv`, JSON lists/dicts (`records`/`jobs`/`clips`/`items`),
+    and JSONL files. Resolution precedence: `job_id` -> `wav_stem` -> `wav_path` -> `k`.
+    For multi-slot tables, `is_winner` and `slot == 0` rows take precedence.
+    """
+    p = Path(path)
+    if not p.is_file():
+        raise FileNotFoundError(f"Griot transcripts file not found: {p}")
+
+    suf = p.suffix.lower()
+    if suf in (".csv", ".tsv"):
+        delim = "\t" if suf == ".tsv" else ","
+        with open(p, "r", encoding="utf-8", newline="") as fh:
+            raw_rows = [dict(r) for r in csv.DictReader(fh, delimiter=delim)]
+    else:
+        raw_rows = load_manifest_records(p)
+
+    by_job_id: dict[str, dict[str, str]] = {}
+    by_job_prio: dict[str, int] = {}
+    by_wav_stem: dict[str, dict[str, str]] = {}
+    by_stem_prio: dict[str, int] = {}
+    by_wav_path: dict[str, dict[str, str]] = {}
+    by_path_prio: dict[str, int] = {}
+    by_k: dict[int, dict[str, str]] = {}
+    by_k_prio: dict[int, int] = {}
+
+    def _put(store: dict[Any, dict[str, str]], prio_map: dict[Any, int], key: Any, entry: dict[str, str], prio: int) -> None:
+        if key not in store or prio > prio_map.get(key, -1):
+            store[key] = entry
+            prio_map[key] = prio
+
+    for row in raw_rows:
+        hyp = ""
+        for hk in _GRIOT_HYP_KEYS:
+            v = row.get(hk)
+            if v is not None and str(v).strip():
+                hyp = str(v).strip()
+                break
+        if not hyp:
+            continue
+
+        ref_t = ""
+        for rk in _GRIOT_REF_KEYS:
+            v = row.get(rk)
+            if v is not None and str(v).strip():
+                ref_t = str(v).strip()
+                break
+
+        entry = {"hyp_griot": hyp, "untoned_text": ref_t}
+        prio = _griot_row_priority(row)
+
+        for idk in ("job_id", "id", "clip_id"):
+            raw_id = row.get(idk)
+            if raw_id is not None and str(raw_id).strip():
+                _put(by_job_id, by_job_prio, str(raw_id).strip(), entry, prio)
+
+        wav_raw = row.get("wav_path") or row.get("wav")
+        wav_stem = ""
+        if wav_raw is not None and str(wav_raw).strip():
+            ws = str(wav_raw).strip()
+            wp = Path(ws)
+            wav_stem = wp.stem
+            if wav_stem:
+                _put(by_wav_stem, by_stem_prio, wav_stem, entry, prio)
+            _put(by_wav_path, by_path_prio, ws, entry, prio)
+            _put(by_wav_path, by_path_prio, wp.as_posix(), entry, prio)
+
+        k_val = _parse_int_or_none(row.get("k"))
+        if k_val is None:
+            for cand in (row.get("job_id"), row.get("id"), row.get("prompt_id"), wav_stem):
+                if cand:
+                    k_val = _parse_k_from_id(str(cand))
+                    if k_val is not None:
+                        break
+        if k_val is not None:
+            _put(by_k, by_k_prio, int(k_val), entry, prio)
+
+    return {
+        "by_job_id": by_job_id,
+        "by_wav_stem": by_wav_stem,
+        "by_wav_path": by_wav_path,
+        "by_k": by_k,
+    }
+
+
+def resolve_griot_transcript(
+    rec: Mapping[str, Any],
+    lookup: Mapping[str, Mapping[Any, Mapping[str, str]]] | None,
+    *,
+    clip_id: str | None = None,
+    wav_path: Path | str | None = None,
+    k_val: int | None = None,
+) -> tuple[str | None, str | None, bool]:
+    """Resolve `(untoned_text, hyp_griot, matched_from_lookup)` for a clip record.
+
+    Preserves inline `rec["hyp_griot"]` if already present; otherwise joins `lookup`
+    with precedence `job_id -> wav_stem -> wav_path -> k`. Falls back to the matched
+    lookup row's `untoned_text` only when `rec` has no `untoned_text`/`text`.
+    """
+    untoned_t: str | None = None
+    for rk in ("untoned_text", "text", "ref_text"):
+        v = rec.get(rk)
+        if v is not None and str(v).strip():
+            untoned_t = str(v).strip()
+            break
+
+    inline_hyp: str | None = None
+    for hk in _GRIOT_HYP_KEYS:
+        v = rec.get(hk)
+        if v is not None and str(v).strip():
+            inline_hyp = str(v).strip()
+            break
+    if inline_hyp is not None:
+        return untoned_t, inline_hyp, False
+
+    if not lookup:
+        return untoned_t, None, False
+
+    matched: Mapping[str, str] | None = None
+    by_job_id = lookup.get("by_job_id") or {}
+    by_wav_stem = lookup.get("by_wav_stem") or {}
+    by_wav_path = lookup.get("by_wav_path") or {}
+    by_k = lookup.get("by_k") or {}
+
+    for idk in (rec.get("job_id"), rec.get("id"), rec.get("clip_id"), clip_id):
+        if idk is not None and str(idk).strip() in by_job_id:
+            matched = by_job_id[str(idk).strip()]
+            break
+
+    eff_wav = wav_path or rec.get("wav_path") or rec.get("wav")
+    if matched is None and eff_wav:
+        wp = Path(str(eff_wav))
+        if wp.stem in by_wav_stem:
+            matched = by_wav_stem[wp.stem]
+        elif str(eff_wav) in by_wav_path:
+            matched = by_wav_path[str(eff_wav)]
+        elif wp.as_posix() in by_wav_path:
+            matched = by_wav_path[wp.as_posix()]
+
+    if matched is None:
+        eff_k = k_val if k_val is not None else _parse_int_or_none(rec.get("k"))
+        if eff_k is None and clip_id:
+            eff_k = _parse_k_from_id(clip_id)
+        if eff_k is None and eff_wav:
+            eff_k = _parse_k_from_id(Path(str(eff_wav)).stem)
+        if eff_k is not None and int(eff_k) in by_k:
+            matched = by_k[int(eff_k)]
+
+    if matched is None:
+        return untoned_t, None, False
+
+    ext_hyp = str(matched.get("hyp_griot") or "").strip() or None
+    if not untoned_t:
+        ext_ref = str(matched.get("untoned_text") or "").strip()
+        if ext_ref:
+            untoned_t = ext_ref
+    return untoned_t, ext_hyp, ext_hyp is not None
+
+
 def cmd_score(args: argparse.Namespace) -> int:
     model = AccentGateModel.load(args.model_dir) if args.model_dir else None
     backbone = args.backbone or (model.backbone if model is not None else "acoustic_only")
@@ -2352,6 +2566,12 @@ def cmd_score(args: argparse.Namespace) -> int:
         backbone=backbone,
         device=args.device,
         enable_mms_aligner=bool(args.enable_mms_aligner),
+    )
+
+    griot_lookup = (
+        load_griot_transcript_lookup(args.griot_transcripts)
+        if getattr(args, "griot_transcripts", None)
+        else None
     )
 
     items: list[dict[str, Any]] = []
@@ -2364,18 +2584,28 @@ def cmd_score(args: argparse.Namespace) -> int:
         raise SystemExit("error: provide --manifest or --wav-dir")
 
     per_clip: list[dict[str, Any]] = []
+    n_griot_matched = 0
     for rec in items:
         wav_p = rec.get("wav_path") or rec.get("wav")
         cid = str(rec.get("id") or rec.get("job_id") or Path(str(wav_p)).stem)
         k_val = rec.get("k")
         if k_val is None:
             k_val = _parse_k_from_id(cid)
+        untoned_t, hyp_g, matched_ext = resolve_griot_transcript(
+            rec,
+            griot_lookup,
+            clip_id=cid,
+            wav_path=wav_p,
+            k_val=k_val,
+        )
+        if matched_ext:
+            n_griot_matched += 1
         if model is not None:
             res = model.score_wav(
                 wav_p,
                 extractor,
-                untoned_text=rec.get("untoned_text") or rec.get("text"),
-                hyp_griot=rec.get("hyp_griot"),
+                untoned_text=untoned_t,
+                hyp_griot=hyp_g,
                 clip_meta=rec,
             )
         else:
@@ -2383,8 +2613,8 @@ def cmd_score(args: argparse.Namespace) -> int:
             diag = compute_acoustic_diagnostics(
                 prep["wav_16k"],
                 prep["sr"],
-                untoned_text=rec.get("untoned_text") or rec.get("text"),
-                hyp_griot=rec.get("hyp_griot"),
+                untoned_text=untoned_t,
+                hyp_griot=hyp_g,
             )
             res = {
                 "native_accent_score": None,
@@ -2403,6 +2633,9 @@ def cmd_score(args: argparse.Namespace) -> int:
     summary = summarize_scored_clips(per_clip, promotion_threshold=float(args.promotion_threshold))
     summary["backbone"] = backbone
     summary["model_dir"] = str(args.model_dir) if args.model_dir else None
+    if getattr(args, "griot_transcripts", None):
+        summary["griot_transcripts_source"] = str(args.griot_transcripts)
+        summary["griot_transcripts_matched"] = int(n_griot_matched)
 
     out_p = Path(args.out_dir)
     out_p.mkdir(parents=True, exist_ok=True)
@@ -2467,6 +2700,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ps.add_argument("--device", default="auto")
     ps.add_argument("--promotion-threshold", type=float, default=PROVISIONAL_PROMOTION_THRESHOLD)
     ps.add_argument("--enable-mms-aligner", action="store_true")
+    ps.add_argument(
+        "--griot-transcripts",
+        default=None,
+        help=(
+            "Optional CSV/TSV/JSON/JSONL with Griot ASR hypotheses (e.g. wave3_score_batch "
+            "bo8_winners.csv / bo8_all_candidates.csv) joined by job_id -> wav_stem -> wav_path -> k"
+        ),
+    )
 
     ph = sub.add_parser("higgs-roundtrip", help="Encode->decode real WAVs through Higgs codec for Control B / U_codec")
     ph.add_argument("--in-dir", required=True, help="Input directory of real native WAVs")

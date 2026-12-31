@@ -1041,12 +1041,26 @@ def build_arm_a_train_config(
     steps: int = 400,
     save_steps: int = 200,
     eval_steps: int = 200,
+    keep_last_n_checkpoints: int = 2,
     learning_rate: float = 1.5e-5,
+    warmup_ratio: float = 0.08,
     batch_tokens: int = 8192,
+    gradient_accumulation_steps: int = 1,
     seed: int = 42,
+    waxal_repeat: int = 1,
+    jw_repeat: int = 1,
+    jw_dataset_name: str = "jw_twi_4shards_atomic_v3_2cl",
+    resume_from_checkpoint: Path | str | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Emit Arm A Full-SFT `train_config.json` (100% unfrozen) and 50/50 `data_config.json`."""
-    train_cfg = {
+    """Emit Arm A Full-SFT `train_config.json` (100% unfrozen) and balanced `data_config.json`."""
+    if not isinstance(waxal_repeat, int) or isinstance(waxal_repeat, bool) or waxal_repeat < 1:
+        raise ValueError(f"waxal_repeat must be a positive integer, got {waxal_repeat!r}")
+    if not isinstance(jw_repeat, int) or isinstance(jw_repeat, bool) or jw_repeat < 1:
+        raise ValueError(f"jw_repeat must be a positive integer, got {jw_repeat!r}")
+    if int(keep_last_n_checkpoints) < 1:
+        raise ValueError(f"keep_last_n_checkpoints must be >= 1, got {keep_last_n_checkpoints!r}")
+
+    train_cfg: dict[str, Any] = {
         **ARM_A_TRAIN_DEFAULTS,
         "init_from_checkpoint": str(init_checkpoint_dir),
         "output_dir": str(output_dir),
@@ -1054,21 +1068,27 @@ def build_arm_a_train_config(
         "steps": int(steps),
         "save_steps": int(save_steps),
         "eval_steps": int(eval_steps),
+        "keep_last_n_checkpoints": int(keep_last_n_checkpoints),
         "learning_rate": float(learning_rate),
+        "warmup_ratio": float(warmup_ratio),
         "batch_tokens": int(batch_tokens),
+        "gradient_accumulation_steps": int(gradient_accumulation_steps),
         "seed": int(seed),
     }
+    if resume_from_checkpoint is not None and str(resume_from_checkpoint).strip():
+        train_cfg["resume_from_checkpoint"] = str(resume_from_checkpoint)
+
     data_cfg: dict[str, Any] = {
         "train": [
             {
                 "name": "waxal_twi_atomic_v3_2cl",
                 "manifest_path": [str(waxal_train_lst)],
-                "repeat": 1,
+                "repeat": int(waxal_repeat),
             },
             {
-                "name": "jw_twi_4shards_atomic_v3_2cl",
+                "name": str(jw_dataset_name),
                 "manifest_path": [str(jw_train_lst)],
-                "repeat": 1,
+                "repeat": int(jw_repeat),
             },
         ]
     }
@@ -1717,9 +1737,16 @@ def cmd_build_arm_a_config(args: argparse.Namespace) -> int:
         steps=args.steps,
         save_steps=args.save_steps,
         eval_steps=args.eval_steps,
+        keep_last_n_checkpoints=args.keep_last_n_checkpoints,
         learning_rate=args.lr,
+        warmup_ratio=args.warmup_ratio,
         batch_tokens=args.batch_tokens,
+        gradient_accumulation_steps=args.grad_accum,
         seed=args.seed,
+        waxal_repeat=args.waxal_repeat,
+        jw_repeat=args.jw_repeat,
+        jw_dataset_name=args.jw_dataset_name,
+        resume_from_checkpoint=args.resume_from,
     )
     out_p = Path(args.config_out_dir)
     out_p.mkdir(parents=True, exist_ok=True)
@@ -2091,9 +2118,16 @@ def build_arg_parser() -> argparse.ArgumentParser:
     pc.add_argument("--steps", type=int, default=400)
     pc.add_argument("--save-steps", type=int, default=200)
     pc.add_argument("--eval-steps", type=int, default=200)
+    pc.add_argument("--keep-last-n-checkpoints", type=int, default=2)
     pc.add_argument("--lr", type=float, default=1.5e-5)
+    pc.add_argument("--warmup-ratio", type=float, default=0.08)
     pc.add_argument("--batch-tokens", type=int, default=8192)
+    pc.add_argument("--grad-accum", type=int, default=1)
     pc.add_argument("--seed", type=int, default=42)
+    pc.add_argument("--waxal-repeat", type=int, default=1)
+    pc.add_argument("--jw-repeat", type=int, default=1)
+    pc.add_argument("--jw-dataset-name", default="jw_twi_4shards_atomic_v3_2cl")
+    pc.add_argument("--resume-from", default=None)
 
     pb = sub.add_parser("build-arm-b-commands", help="Emit Arm B F5-TTS Chao-toned prepare & train commands")
     pb.add_argument("--python-exe", default=sys.executable)
