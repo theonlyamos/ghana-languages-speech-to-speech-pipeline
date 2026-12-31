@@ -1418,3 +1418,297 @@ def test_p2_2_s400_accent_gate_readonly_fallback_when_winners_absent():
         ns["_assert_not_readonly_drive_write"](
             f"{ns['DRIVE_STEP40_ARM_A_EVAL']}/accent_gate/accent_gate_summary.json"
         )
+
+
+def test_drive_fuse_copy_file_atomic_uses_copyfile_unique_tmp_and_retries(tmp_path: Path):
+    import os
+    import shutil
+    import types
+    import uuid
+
+    cells = _step41_code_cells()
+    c1 = cells["code-step41-1"]
+    tree1 = ast.parse(c1, filename=f"{NB_STEP41_NAME}#code-step41-1")
+    copy_node = next(n for n in ast.walk(tree1) if isinstance(n, ast.FunctionDef) and n.name == "copy_file_atomic")
+    copy_src = ast.unparse(copy_node)
+    assert "copy2" not in copy_src, "copy_file_atomic must not call shutil.copy2 (copystat/utime breaks Drive FUSE)"
+    assert "copyfile" in copy_src, "copy_file_atomic must use shutil.copyfile"
+    assert ".tmp." in copy_src
+
+    src_file = tmp_path / "train_config.json"
+    src_file.write_text('{"steps": 2000}\n', encoding="utf-8")
+    dst_dir = tmp_path / "drive_ckpt"
+    dst_file = dst_dir / "train_config.json"
+
+    seen_tmps: list[str] = []
+    sleeps: list[float] = []
+    attempts = {"copy": 0}
+
+    def _flaky_copyfile(src: Path | str, dst: Path | str) -> Path | str:
+        dp = Path(dst)
+        seen_tmps.append(dp.name)
+        attempts["copy"] += 1
+        # Simulate FUSE transient FileNotFoundError on attempt 1 and OSError on attempt 2 (leaving partial tmp behind)
+        dp.write_bytes(b"partial")
+        if attempts["copy"] == 1:
+            raise FileNotFoundError("simulated Drive FUSE missing tmp")
+        if attempts["copy"] == 2:
+            raise OSError("simulated Drive FUSE transient I/O error")
+        return shutil.copyfile(src, dst)
+
+    fake_shutil = types.SimpleNamespace(
+        copyfile=_flaky_copyfile,
+        copy2=lambda *a, **k: (_ for _ in ()).throw(AssertionError("shutil.copy2 must never be called")),
+    )
+    fake_time = types.SimpleNamespace(sleep=lambda sec: sleeps.append(float(sec)))
+    ns: dict[str, Any] = {
+        "Path": Path,
+        "os": os,
+        "shutil": fake_shutil,
+        "time": fake_time,
+        "uuid": uuid,
+        "_assert_not_readonly_drive_write": lambda p: None,
+    }
+    copy_fn = _extract_fn_from_cell(c1, "copy_file_atomic", ns)
+
+    out_p = copy_fn(src_file, dst_file)
+    assert out_p == dst_file
+    assert dst_file.read_text(encoding="utf-8") == '{"steps": 2000}\n'
+    assert attempts["copy"] == 3
+    assert len(seen_tmps) == 3
+    assert len(set(seen_tmps)) == 3, f"Expected unique tmp filename per attempt, got {seen_tmps}"
+    assert all(name.startswith(f".{dst_file.name}.tmp.") for name in seen_tmps)
+    assert sleeps == [pytest.approx(0.5), pytest.approx(1.0)]
+    assert not [p for p in dst_dir.iterdir() if ".tmp." in p.name], "Leftover .tmp. files found after retry success"
+
+    # Persistent failure across all 3 attempts re-raises and leaves no .tmp. files behind
+    dst_fail = dst_dir / "always_fail.json"
+    fail_shutil = types.SimpleNamespace(
+        copyfile=lambda s, d: (Path(d).write_bytes(b"x"), (_ for _ in ()).throw(OSError("permanent fuse error")))[1],
+    )
+    ns_fail = {**ns, "shutil": fail_shutil, "time": types.SimpleNamespace(sleep=lambda sec: None)}
+    copy_fail_fn = _extract_fn_from_cell(c1, "copy_file_atomic", ns_fail)
+    with pytest.raises(OSError, match="permanent fuse error"):
+        copy_fail_fn(src_file, dst_fail)
+    assert not [p for p in dst_dir.iterdir() if ".tmp." in p.name], "Leftover .tmp. files found after final failure"
+
+    # write_text_atomic also uses unique hidden .tmp. names, retries transient OSError, and leaves no .tmp. files
+    w_seen_tmps: list[str] = []
+    w_sleeps: list[float] = []
+    w_calls = {"replace": 0}
+    real_replace = os.replace
+
+    def _flaky_replace(src: Path | str, dst: Path | str) -> None:
+        w_seen_tmps.append(Path(src).name)
+        w_calls["replace"] += 1
+        if w_calls["replace"] <= 2:
+            raise FileNotFoundError("simulated FUSE replace race")
+        real_replace(src, dst)
+
+    fake_os = types.SimpleNamespace(
+        getpid=os.getpid,
+        fsync=os.fsync,
+        replace=_flaky_replace,
+    )
+    w_ns: dict[str, Any] = {
+        "Path": Path,
+        "os": fake_os,
+        "time": types.SimpleNamespace(sleep=lambda sec: w_sleeps.append(float(sec))),
+        "uuid": uuid,
+        "_assert_not_readonly_drive_write": lambda p: None,
+    }
+    write_fn = _extract_fn_from_cell(c1, "write_text_atomic", w_ns)
+    w_dst = dst_dir / "ledger.json"
+    write_fn(w_dst, '{"ok": true}\n')
+    assert w_dst.read_text(encoding="utf-8") == '{"ok": true}\n'
+    assert len(set(w_seen_tmps)) >= 2
+    assert all(name.startswith(f".{w_dst.name}.tmp.") for name in w_seen_tmps)
+    assert w_sleeps == [pytest.approx(0.5)]
+    assert not [p for p in dst_dir.iterdir() if ".tmp." in p.name]
+
+
+def test_disconnect_runtime_safely_flushes_drive_before_unassign(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    import types
+
+    cells = _step41_code_cells()
+    c1 = cells["code-step41-1"]
+
+    def _run_disconnect(*, include_drive: bool, raise_on_flush: bool = False) -> list[str]:
+        events: list[str] = []
+        fake_colab = types.ModuleType("google.colab")
+        fake_runtime = types.ModuleType("google.colab.runtime")
+        fake_runtime.unassign = lambda: events.append("unassign")  # type: ignore[attr-defined]
+        fake_colab.runtime = fake_runtime  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, "google.colab", fake_colab)
+        monkeypatch.setitem(sys.modules, "google.colab.runtime", fake_runtime)
+
+        if include_drive:
+            fake_drive = types.ModuleType("google.colab.drive")
+
+            def _flush() -> None:
+                events.append("flush_and_unmount")
+                if raise_on_flush:
+                    raise RuntimeError("FUSE unmount timeout")
+
+            fake_drive.flush_and_unmount = _flush  # type: ignore[attr-defined]
+            fake_colab.drive = fake_drive  # type: ignore[attr-defined]
+            monkeypatch.setitem(sys.modules, "google.colab.drive", fake_drive)
+        else:
+            monkeypatch.delitem(sys.modules, "google.colab.drive", raising=False)
+
+        ns: dict[str, Any] = {
+            "Path": Path,
+            "AUTO_DISCONNECT": True,
+            "_RUNTIME_DISCONNECTED": False,
+            "SMI_LOG_PATH": tmp_path / "missing_smi.csv",
+            "DRIVE_LOGS_DIR": str(tmp_path / "logs"),
+            "LEDGER_PATH": tmp_path / "cu_ledger_step41.json",
+            "CU_CAP": 18.0,
+            "total_cu": lambda: 10.0,
+            "save_ledger": lambda: events.append("save_ledger"),
+            "copy_file_atomic": lambda src, dst: events.append("copy_smi"),
+        }
+        disc_fn = _extract_fn_from_cell(c1, "disconnect_runtime_safely", ns)
+        disc_fn("test_reason")
+        return events
+
+    # 1. When google.colab.drive is available, flush_and_unmount() runs AFTER save_ledger() and BEFORE unassign()
+    ev_ok = _run_disconnect(include_drive=True, raise_on_flush=False)
+    assert ev_ok == ["save_ledger", "flush_and_unmount", "unassign"]
+
+    # 2. When flush_and_unmount() raises, runtime.unassign() is still called
+    ev_err = _run_disconnect(include_drive=True, raise_on_flush=True)
+    assert ev_err == ["save_ledger", "flush_and_unmount", "unassign"]
+
+    # 3. When google.colab.drive is absent, runtime.unassign() is still called cleanly
+    ev_absent = _run_disconnect(include_drive=False)
+    assert ev_absent == ["save_ledger", "unassign"]
+
+
+def test_sync_milestone_clears_partial_drive_dir_preserves_complete_and_verifies_weights(tmp_path: Path):
+    import hashlib
+    import os
+    import shutil
+    import tarfile
+
+    cells = _step41_code_cells()
+    c3 = cells["code-step41-3"]
+
+    # Cell 3 must import shutil for partial-dir rmtree cleanup
+    tree3 = ast.parse(c3, filename=f"{NB_STEP41_NAME}#code-step41-3")
+    imported_mods = {
+        alias.name
+        for node in tree3.body
+        if isinstance(node, ast.Import)
+        for alias in node.names
+    }
+    assert "shutil" in imported_mods, "code-step41-3 must import shutil"
+
+    local_run = tmp_path / "arm_a_run"
+    drive_ckpts = tmp_path / "drive_ckpts"
+    drive_logs = tmp_path / "drive_logs"
+    drive_logs.mkdir(parents=True)
+    local_work = tmp_path / "local_work"
+    local_work.mkdir(parents=True)
+
+    loc_c = local_run / "checkpoint-2000"
+    loc_c.mkdir(parents=True)
+    weights_bytes = b"MODEL_WEIGHTS_S2000_" * 64
+    (loc_c / "model.safetensors").write_bytes(weights_bytes)
+    (loc_c / "config.json").write_text('{"ok": true}\n', encoding="utf-8")
+    (loc_c / "tokenizer_config.json").write_text('{"ok": true}\n', encoding="utf-8")
+
+    def _sha256(p: Path | str) -> str:
+        return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+
+    def _make_sync_milestone(sync_impl: Any, synced_steps: set[int], ro_checked: list[Path]) -> Any:
+        ns: dict[str, Any] = {
+            "Path": Path,
+            "os": os,
+            "shutil": shutil,
+            "tarfile": tarfile,
+            "LOCAL_ARM_A_RUN": str(local_run),
+            "DRIVE_CKPT_DIR": str(drive_ckpts),
+            "DRIVE_LOGS_DIR": str(drive_logs),
+            "LOCAL_WORK": str(local_work),
+            "ARM_A_STEPS": 2000,
+            "ARM_A_INIT_SHA256": "0" * 64,
+            "CHECKPOINT_SHA256": {},
+            "CU_CAP": 18.0,
+            "resume_tar_drive": tmp_path / "latest_ckpt.tar",
+            "synced_steps": synced_steps,
+            "_wait_checkpoint_quiescent": lambda *a, **k: True,
+            "_assert_not_readonly_drive_write": lambda p: ro_checked.append(Path(p)),
+            "sync_dir_atomic": sync_impl,
+            "sha256_file": _sha256,
+            "write_json_atomic": lambda dst, payload: Path(dst).write_text(json.dumps(payload), encoding="utf-8"),
+            "copy_file_atomic": lambda s, d: shutil.copyfile(s, d),
+            "save_ledger": lambda: None,
+            "total_cu": lambda: 5.0,
+        }
+        return _extract_fn_from_cell(c3, "_sync_milestone", ns)
+
+    def _real_sync_dir(src_dir: Path | str, dst_dir: Path | str, *, skip_existing_same_size: bool = False) -> int:
+        sr, dr = Path(src_dir), Path(dst_dir)
+        dr.mkdir(parents=True, exist_ok=True)
+        for p in sorted(sr.rglob("*")):
+            if p.is_file():
+                dp = dr / p.relative_to(sr)
+                dp.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(p, dp)
+        return 1
+
+    # 1. Incomplete drv_c (missing model.safetensors, has stale FUSE debris) -> wiped before sync, then verified
+    drv_c = drive_ckpts / "arm_a_s2000"
+    drv_c.mkdir(parents=True)
+    (drv_c / "train_config.json").write_text("stale", encoding="utf-8")
+    (drv_c / "stale_fuse_debris.json").write_text("stale", encoding="utf-8")
+
+    synced_a: set[int] = set()
+    ro_checked_a: list[Path] = []
+    fn_a = _make_sync_milestone(_real_sync_dir, synced_a, ro_checked_a)
+    fn_a(2000, save_resume_tar=False, proc_running=False)
+
+    assert drv_c in ro_checked_a, "Must check _assert_not_readonly_drive_write(drv_c) before rmtree"
+    assert not (drv_c / "stale_fuse_debris.json").exists(), "Incomplete drv_c should have been wiped before sync"
+    assert (drv_c / "model.safetensors").read_bytes() == weights_bytes
+    assert 2000 in synced_a
+
+    # 2. Complete drv_c (already has model.safetensors) -> NOT wiped before sync
+    sentinel = drv_c / "existing_complete_marker.txt"
+    sentinel.write_text("keep", encoding="utf-8")
+    synced_b: set[int] = set()
+    ro_checked_b: list[Path] = []
+    fn_b = _make_sync_milestone(_real_sync_dir, synced_b, ro_checked_b)
+    fn_b(2000, save_resume_tar=False, proc_running=False)
+
+    assert sentinel.is_file(), "Complete drv_c with model.safetensors must NOT be wiped"
+    assert drv_c not in ro_checked_b
+    assert 2000 in synced_b
+
+    # 3. Post-sync verification fails loudly if model.safetensors is missing or wrong size on Drive
+    def _truncated_sync_dir(src_dir: Path | str, dst_dir: Path | str, *, skip_existing_same_size: bool = False) -> int:
+        dr = Path(dst_dir)
+        dr.mkdir(parents=True, exist_ok=True)
+        (dr / "model.safetensors").write_bytes(b"TRUNCATED")
+        return 1
+
+    shutil.rmtree(drv_c)
+    synced_c: set[int] = set()
+    fn_c = _make_sync_milestone(_truncated_sync_dir, synced_c, [])
+    with pytest.raises(AssertionError):
+        fn_c(2000, save_resume_tar=False, proc_running=False)
+    assert 2000 not in synced_c
+
+    def _missing_weights_sync_dir(src_dir: Path | str, dst_dir: Path | str, *, skip_existing_same_size: bool = False) -> int:
+        dr = Path(dst_dir)
+        dr.mkdir(parents=True, exist_ok=True)
+        (dr / "config.json").write_text("{}", encoding="utf-8")
+        return 1
+
+    shutil.rmtree(drv_c)
+    synced_d: set[int] = set()
+    fn_d = _make_sync_milestone(_missing_weights_sync_dir, synced_d, [])
+    with pytest.raises(AssertionError):
+        fn_d(2000, save_resume_tar=False, proc_running=False)
+    assert 2000 not in synced_d
